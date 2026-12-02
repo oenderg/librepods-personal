@@ -26,6 +26,10 @@ const val EXTRA_COLOROS_BATTERY_ARRAY = "battery"
 const val PREF_HIRES_BLOCK_SCO = "hires_block_sco"
 /** Sent by the module to LibrePods when it refused an app's Bluetooth-mic request (extra: uid). */
 const val ACTION_HIRES_SCO_REDIRECTED = "me.kavishdevar.librepods.HIRES_SCO_REDIRECTED"
+/** Remote pref (research): keep app calls (VoIP) off the AirPods' call link so they can use A2DP + the hi-res mic. */
+const val PREF_HIRES_VOIP = "hires_voip"
+/** Sent by the module (system_server) when it kept an app's call off the AirPods' call link (extras: uid). */
+const val ACTION_HIRES_VOIP_SCO_BLOCKED = "me.kavishdevar.librepods.HIRES_VOIP_SCO_BLOCKED"
 private const val AACP_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
 
 @SuppressLint("DiscouragedApi", "PrivateApi")
@@ -38,6 +42,82 @@ class KotlinModule: XposedModule() {
     override fun onModuleLoaded(param: ModuleLoadedParam) {
         log(Log.INFO, TAG, "module initialized at :: ${param.processName}")
         log(Log.INFO, TAG, "framework: $frameworkName($frameworkVersionCode) API $apiVersion")
+    }
+
+    override fun onSystemServerStarting(param: io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam) {
+        hookVoipScoBlock(param.classLoader)
+    }
+
+    /**
+     * Research: an app call (not a phone call) that asks for the AirPods as its communication device would open
+     * the Bluetooth call link (SCO), which suspends A2DP and drops the mic to call quality. When the remote pref
+     * is on, drop that request so the call stays on A2DP; LibrePods then routes call audio there and feeds the
+     * hi-res mic. Phone calls (Telecom managed calls) are never touched.
+     */
+    private fun hookVoipScoBlock(cl: ClassLoader) {
+        val cls = try {
+            Class.forName("com.android.server.audio.AudioDeviceBroker", false, cl)
+        } catch (_: ClassNotFoundException) {
+            log(Log.INFO, TAG, "AudioDeviceBroker not found; skipping VoIP SCO hook")
+            return
+        }
+        val methods = cls.declaredMethods.filter { it.name == "setCommunicationRouteForClient" }
+        if (methods.isEmpty()) {
+            log(Log.WARN, TAG, "setCommunicationRouteForClient not found; skipping VoIP SCO hook")
+            return
+        }
+        val adaCls = Class.forName("android.media.AudioDeviceAttributes", false, cl)
+        for (m in methods) {
+            try {
+                hook(m).intercept { chain ->
+                    val args = chain.args
+                    val device = args.firstOrNull { it != null && adaCls.isInstance(it) }
+                    val type = device?.let { runCatching { adaCls.getMethod("getType").invoke(it) as Int }.getOrNull() }
+                    if (device == null || type != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return@intercept chain.proceed()
+                    val enabled = runCatching {
+                        getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_VOIP, false)
+                    }.getOrDefault(false)
+                    if (!enabled) return@intercept chain.proceed()
+                    val uid = args.firstNotNullOfOrNull { a ->
+                        when (a) {
+                            is android.content.AttributionSource -> a.uid
+                            else -> null
+                        }
+                    } ?: (args.getOrNull(1) as? Int) ?: -1
+                    val ctx = runCatching {
+                        val f = cls.getDeclaredField("mContext"); f.isAccessible = true; f.get(chain.thisObject) as Context
+                    }.getOrNull()
+                    val token = android.os.Binder.clearCallingIdentity()
+                    try {
+                        val address = runCatching { adaCls.getMethod("getAddress").invoke(device) as String }.getOrNull()
+                        val airPods = address != null && runCatching {
+                            @Suppress("DEPRECATION")
+                            BluetoothAdapter.getDefaultAdapter().getRemoteDevice(address).uuids
+                                ?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true
+                        }.getOrDefault(false)
+                        val managedCall = ctx != null && runCatching {
+                            (ctx.getSystemService(Context.TELECOM_SERVICE) as android.telecom.TelecomManager).isInManagedCall
+                        }.getOrDefault(true)
+                        if (!airPods || managedCall || uid < 10000) {
+                            log(Log.INFO, TAG, "VoIP SCO hook: letting SCO through (uid $uid, airPods=$airPods, managedCall=$managedCall)")
+                            return@intercept chain.proceed()
+                        }
+                        log(Log.INFO, TAG, "VoIP SCO hook: kept uid $uid off the AirPods call link (stays on A2DP)")
+                        runCatching {
+                            ctx?.sendBroadcast(
+                                Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid)
+                            )
+                        }.onFailure { log(Log.WARN, TAG, "VoIP SCO hook: broadcast failed: ${it.message}") }
+                    } finally {
+                        android.os.Binder.restoreCallingIdentity(token)
+                    }
+                    null
+                }
+                log(Log.INFO, TAG, "Hooked AudioDeviceBroker.setCommunicationRouteForClient (${m.parameterTypes.joinToString { it.simpleName }})")
+            } catch (t: Throwable) {
+                log(Log.ERROR, TAG, "VoIP SCO hook failed: ${t.message}")
+            }
+        }
     }
 
     @SuppressLint("UnsafeDynamicallyLoadedCode")

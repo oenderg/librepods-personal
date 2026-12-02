@@ -932,6 +932,9 @@ class LibrePodsService: Service() {
                 "me.kavishdevar.librepods.debug.HIRES_ENABLE" ->
                     getSharedPreferences(HiResMicManager.PREFS, MODE_PRIVATE).edit()
                         .putBoolean(HiResMicManager.KEY_ENABLED, intent.getBooleanExtra("enabled", false)).apply()
+                "me.kavishdevar.librepods.debug.HIRES_VOIP" ->
+                    getSharedPreferences(HiResMicManager.PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(HiResMicManager.KEY_VOIP, intent.getBooleanExtra("enabled", false)).apply()
                 "me.kavishdevar.librepods.debug.AACP_CONTROL",
                 "me.kavishdevar.librepods.debug.DUMP_STATE" -> {
                     val device = devices.value.values.filterIsInstance<AppleDevice>()
@@ -985,6 +988,7 @@ class LibrePodsService: Service() {
             addAction("me.kavishdevar.librepods.debug.AACP_CONTROL")
             addAction("me.kavishdevar.librepods.debug.DUMP_STATE")
             addAction("me.kavishdevar.librepods.debug.HIRES_ENABLE")
+            addAction("me.kavishdevar.librepods.debug.HIRES_VOIP")
             addAction("me.kavishdevar.librepods.debug.HFP_RECORD")
             addAction("me.kavishdevar.librepods.debug.A2DP_SUSPEND_CYCLE")
         }

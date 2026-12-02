@@ -56,6 +56,8 @@ class HiResMicManager(private val context: Context) {
         const val KEY_ENABLED = "enabled"
         /** true: only recordings whose Bluetooth-mic request the module redirected get the hi-res mic. */
         const val KEY_ONLY_BT_APPS = "only_bt_apps"
+        /** Research: keep app calls on A2DP with the hi-res mic (module blocks their SCO). Off by default. */
+        const val KEY_VOIP = "voip"
         // Set while Conversation Awareness is off because of the stream, so it's restored even if the app dies.
         private const val KEY_CA_PAUSED = "ca_paused_by_stream"
         private const val REDIRECT_WINDOW_MS = 10_000L
@@ -90,6 +92,10 @@ class HiResMicManager(private val context: Context) {
     private var worn = false
     private var enabled = prefs.getBoolean(KEY_ENABLED, false)
     @Volatile private var onlyBtApps = prefs.getBoolean(KEY_ONLY_BT_APPS, true)
+    @Volatile private var voip = prefs.getBoolean(KEY_VOIP, false)
+    // An app call whose call link the module blocked: allowed to use the hi-res mic in MODE_IN_COMMUNICATION.
+    @Volatile private var voipCall = false
+    private val voipRoute = VoipA2dpRoute(context)
     // Set when the module refuses an app's Bluetooth-mic request; the next recording gets the hi-res mic.
     @Volatile private var redirectedAt = 0L
     @Volatile private var redirectSession = false
@@ -120,6 +126,11 @@ class HiResMicManager(private val context: Context) {
             Log.i(TAG, "enabled=$enabled")
             reconcile()
         }
+        if (key == KEY_VOIP) {
+            voip = p.getBoolean(KEY_VOIP, false)
+            Log.i(TAG, "voip=$voip")
+            reconcile()
+        }
     }
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
@@ -131,7 +142,29 @@ class HiResMicManager(private val context: Context) {
     // Calls: once Android opens the Bluetooth call link (HFP/SCO) the AirPods ignore the 0x58 stream,
     // and 0x58 START/STOP sent during a call was followed by the AirPods dropping the whole connection
     // when the next call opened SCO (2026-12-02 17:49). So stay disarmed while a call is set up.
-    private val modeListener = AudioManager.OnModeChangedListener { reconcile() }
+    private val modeListener = AudioManager.OnModeChangedListener { mode ->
+        if (mode == AudioManager.MODE_NORMAL && voipCall) {
+            voipCall = false
+            voipRoute.stop()
+            Log.i(TAG, "app call ended")
+        }
+        reconcile()
+    }
+
+    // From the module in system_server: it kept an app call off the AirPods' call link.
+    private val voipReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            val uid = intent.getIntExtra("uid", -1)
+            Log.i(TAG, "app call (uid $uid) kept off the call link; routing it over A2DP with the hi-res mic")
+            synchronized(this@HiResMicManager) {
+                voipCall = true
+                voipRoute.start()
+                redirectedAt = System.currentTimeMillis()
+                reconcile()
+                if (policy != null) onRecorders(am.activeRecordingConfigurations)
+            }
+        }
+    }
     private val commDeviceListener = AudioManager.OnCommunicationDeviceChangedListener { reconcile() }
 
     // Some apps open the Bluetooth call link without a mode change or communication device
@@ -168,7 +201,7 @@ class HiResMicManager(private val context: Context) {
 
     fun callActive(): Boolean =
         scoState != BluetoothHeadset.STATE_AUDIO_DISCONNECTED ||
-            am.mode != AudioManager.MODE_NORMAL ||
+            (am.mode != AudioManager.MODE_NORMAL && !(voipCall && am.mode == AudioManager.MODE_IN_COMMUNICATION)) ||
             am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
 
     init {
@@ -183,6 +216,11 @@ class HiResMicManager(private val context: Context) {
             redirectReceiver, IntentFilter(me.kavishdevar.librepods.utils.ACTION_HIRES_SCO_REDIRECTED),
             "android.permission.BLUETOOTH_PRIVILEGED", null, Context.RECEIVER_EXPORTED
         )
+        // Sent by system_server, which holds every permission.
+        context.registerReceiver(
+            voipReceiver, IntentFilter(me.kavishdevar.librepods.utils.ACTION_HIRES_VOIP_SCO_BLOCKED),
+            "android.permission.BLUETOOTH_PRIVILEGED", null, Context.RECEIVER_EXPORTED
+        )
     }
 
     fun release() {
@@ -191,6 +229,8 @@ class HiResMicManager(private val context: Context) {
         runCatching { am.removeOnCommunicationDeviceChangedListener(commDeviceListener) }
         runCatching { context.unregisterReceiver(scoReceiver) }
         runCatching { context.unregisterReceiver(redirectReceiver) }
+        runCatching { context.unregisterReceiver(voipReceiver) }
+        voipRoute.stop()
         synchronized(this) { disarm("service destroyed") }
     }
 
@@ -210,9 +250,11 @@ class HiResMicManager(private val context: Context) {
 
     // Tell the Xposed module (Bluetooth process) whether to refuse assistant SCO for the AirPods.
     private var syncedBlockSco: Boolean? = null
+    private var syncedVoip: Boolean? = null
     private var syncRetryJob: Job? = null
     private fun syncModulePref() {
-        if (syncedBlockSco == enabled) return
+        val wantVoip = enabled && voip
+        if (syncedBlockSco == enabled && syncedVoip == wantVoip) return
         val pref = me.kavishdevar.librepods.data.xposed.XposedRemotePrefImpl()
         if (!pref.isAvailable()) {
             // The Xposed service binds a moment after the app starts; try again shortly.
@@ -224,8 +266,14 @@ class HiResMicManager(private val context: Context) {
             }
             return
         }
-        runCatching { pref.putBoolean(me.kavishdevar.librepods.utils.PREF_HIRES_BLOCK_SCO, enabled) }
-            .onSuccess { syncedBlockSco = enabled; Log.i(TAG, "module: block assistant SCO = $enabled") }
+        runCatching {
+            pref.putBoolean(me.kavishdevar.librepods.utils.PREF_HIRES_BLOCK_SCO, enabled)
+            pref.putBoolean(me.kavishdevar.librepods.utils.PREF_HIRES_VOIP, wantVoip)
+        }
+            .onSuccess {
+                syncedBlockSco = enabled; syncedVoip = wantVoip
+                Log.i(TAG, "module: block assistant SCO = $enabled, keep app calls on A2DP = $wantVoip")
+            }
             .onFailure { Log.w(TAG, "module pref sync failed", it) }
     }
 
