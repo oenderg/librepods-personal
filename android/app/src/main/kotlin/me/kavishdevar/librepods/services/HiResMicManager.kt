@@ -155,10 +155,11 @@ class HiResMicManager(private val context: Context) {
     private val voipReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val uid = intent.getIntExtra("uid", -1)
-            Log.i(TAG, "app call (uid $uid) kept off the call link; routing it over A2DP with the hi-res mic")
+            Log.i(TAG, "app call (uid $uid) on the AirPods over A2DP; giving it the hi-res mic")
             synchronized(this@HiResMicManager) {
                 voipCall = true
-                voipRoute.start()
+                // Routing is done by the module (audio policy sees MODE_NORMAL); the render mix couldn't move call
+                // audio here because A2DP is offloaded on the primary output (VoipA2dpRoute, kept for reference).
                 redirectedAt = System.currentTimeMillis()
                 reconcile()
                 if (policy != null) onRecorders(am.activeRecordingConfigurations)

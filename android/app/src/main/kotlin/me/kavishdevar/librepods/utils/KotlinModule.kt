@@ -46,7 +46,73 @@ class KotlinModule: XposedModule() {
 
     override fun onSystemServerStarting(param: io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam) {
         hookVoipScoBlock(param.classLoader)
+        hookVoipPhoneState(param.classLoader)
     }
+
+    private fun voipEnabled(): Boolean = runCatching {
+        getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_VOIP, false)
+    }.getOrDefault(false)
+
+    /** AirPods connected over A2DP right now (checked through the Bluetooth service, not AudioService). */
+    private fun airPodsOnA2dp(): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        val adapter = BluetoothAdapter.getDefaultAdapter() ?: return false
+        if (adapter.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) != android.bluetooth.BluetoothProfile.STATE_CONNECTED) return false
+        adapter.bondedDevices.any { d ->
+            d.uuids?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true &&
+                (d.javaClass.getMethod("isConnected").invoke(d) as Boolean)
+        }
+    }.getOrDefault(false)
+
+    private fun notifyVoipCall(ctx: Context?, uid: Int) {
+        val token = android.os.Binder.clearCallingIdentity()
+        try {
+            ctx?.sendBroadcast(Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid))
+        } catch (t: Throwable) {
+            log(Log.WARN, TAG, "VoIP: broadcast failed: ${t.message}")
+        } finally {
+            android.os.Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    /**
+     * Research: during any call (MODE_IN_COMMUNICATION included) the audio policy engine removes A2DP from the
+     * phone strategy, and on this phone A2DP is offloaded on the primary output, so a render policy mix can't
+     * override it either. For an app call (uid >= 10000) while the AirPods are on A2DP, tell the native policy
+     * NORMAL instead: call audio then follows the media rules (AirPods by default, earpiece/speaker still selectable).
+     * AudioService keeps the real mode. Same idea as the MicBypass LSPosed module.
+     */
+    private fun hookVoipPhoneState(cl: ClassLoader) {
+        val cls = try {
+            Class.forName("com.android.server.audio.AudioSystemAdapter", false, cl)
+        } catch (_: ClassNotFoundException) {
+            log(Log.INFO, TAG, "AudioSystemAdapter not found; skipping VoIP phone-state hook")
+            return
+        }
+        val m = cls.declaredMethods.firstOrNull {
+            it.name == "setPhoneState" && it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType))
+        } ?: run {
+            log(Log.WARN, TAG, "AudioSystemAdapter.setPhoneState(int, int) not found; skipping VoIP phone-state hook")
+            return
+        }
+        try {
+            hook(m).intercept { chain ->
+                val mode = chain.args[0] as Int
+                val uid = chain.args[1] as Int
+                if (mode != android.media.AudioManager.MODE_IN_COMMUNICATION || uid < 10000 || !voipEnabled() || !airPodsOnA2dp()) {
+                    return@intercept chain.proceed()
+                }
+                log(Log.INFO, TAG, "VoIP: app call (uid $uid) on the AirPods; telling the audio policy NORMAL so it stays on A2DP")
+                notifyVoipCall(voipContext, uid)
+                chain.proceed(arrayOf(android.media.AudioManager.MODE_NORMAL, uid))
+            }
+            log(Log.INFO, TAG, "Hooked AudioSystemAdapter.setPhoneState for app calls")
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "VoIP phone-state hook failed: ${t.message}")
+        }
+    }
+
+    @Volatile private var voipContext: Context? = null
 
     /**
      * Research: an app call (not a phone call) that asks for the AirPods as its communication device would open
@@ -77,7 +143,8 @@ class KotlinModule: XposedModule() {
                     val enabled = runCatching {
                         getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_VOIP, false)
                     }.getOrDefault(false)
-                    if (!enabled) return@intercept chain.proceed()
+                    // Only when the AirPods are on A2DP: otherwise blocking SCO would leave the call no way to them.
+                    if (!enabled || !airPodsOnA2dp()) return@intercept chain.proceed()
                     val uid = args.firstNotNullOfOrNull { a ->
                         when (a) {
                             is android.content.AttributionSource -> a.uid
@@ -87,6 +154,7 @@ class KotlinModule: XposedModule() {
                     val ctx = runCatching {
                         val f = cls.getDeclaredField("mContext"); f.isAccessible = true; f.get(chain.thisObject) as Context
                     }.getOrNull()
+                    if (ctx != null) voipContext = ctx
                     val token = android.os.Binder.clearCallingIdentity()
                     try {
                         val address = runCatching { adaCls.getMethod("getAddress").invoke(device) as String }.getOrNull()
@@ -102,16 +170,15 @@ class KotlinModule: XposedModule() {
                             log(Log.INFO, TAG, "VoIP SCO hook: letting SCO through (uid $uid, airPods=$airPods, managedCall=$managedCall)")
                             return@intercept chain.proceed()
                         }
-                        log(Log.INFO, TAG, "VoIP SCO hook: kept uid $uid off the AirPods call link (stays on A2DP)")
-                        runCatching {
-                            ctx?.sendBroadcast(
-                                Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid)
-                            )
-                        }.onFailure { log(Log.WARN, TAG, "VoIP SCO hook: broadcast failed: ${it.message}") }
+                        log(Log.INFO, TAG, "VoIP SCO hook: kept uid $uid off the AirPods call link; clearing its route so it goes to A2DP")
                     } finally {
                         android.os.Binder.restoreCallingIdentity(token)
                     }
-                    null
+                    notifyVoipCall(ctx, uid)
+                    // Same request without a device: drops any earpiece/speaker choice, so the call follows the
+                    // default route, which is A2DP while the policy thinks the mode is NORMAL.
+                    val newArgs = args.toTypedArray().also { a -> a[a.indexOfFirst { it != null && adaCls.isInstance(it) }] = null }
+                    chain.proceed(newArgs)
                 }
                 log(Log.INFO, TAG, "Hooked AudioDeviceBroker.setCommunicationRouteForClient (${m.parameterTypes.joinToString { it.simpleName }})")
             } catch (t: Throwable) {
