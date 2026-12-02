@@ -412,6 +412,13 @@ class HiResMicManager(private val context: Context) {
                 Log.i(TAG, "no recorders left; stopping stream in ${LINGER_MS / 1000}s unless one comes back")
                 // Nobody is talking into the mic any more, so Conversation Awareness can work again during the linger.
                 resumeConversationAwareness(device)
+                // Apps like Bluetooth Ear take the call link without ever entering call mode, so the mode listener
+                // never ends their "call"; end it here once their recording is gone.
+                if (voipCall && am.mode == AudioManager.MODE_NORMAL) {
+                    voipCall = false
+                    voipRoute.stop()
+                    Log.i(TAG, "app call ended (recording stopped, no call mode)")
+                }
                 stopJob = scope.launch {
                     delay(LINGER_MS)
                     synchronized(this@HiResMicManager) {
