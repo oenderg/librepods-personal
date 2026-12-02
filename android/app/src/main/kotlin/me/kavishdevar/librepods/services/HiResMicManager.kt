@@ -95,7 +95,6 @@ class HiResMicManager(private val context: Context) {
     @Volatile private var voip = prefs.getBoolean(KEY_VOIP, false)
     // An app call whose call link the module blocked: allowed to use the hi-res mic in MODE_IN_COMMUNICATION.
     @Volatile private var voipCall = false
-    private val voipRoute = VoipA2dpRoute(context)
     // Set when the module refuses an app's Bluetooth-mic request; the next recording gets the hi-res mic.
     @Volatile private var redirectedAt = 0L
     @Volatile private var redirectSession = false
@@ -145,28 +144,62 @@ class HiResMicManager(private val context: Context) {
     private val modeListener = AudioManager.OnModeChangedListener { mode ->
         if (mode == AudioManager.MODE_NORMAL && voipCall) {
             voipCall = false
-            voipRoute.stop()
             Log.i(TAG, "app call ended")
+            // Conversation Awareness stayed off for the whole call; bring it back now, not after the linger.
+            resumeConversationAwareness(device)
         }
+        if (!voipCall && appCallOnA2dp()) startVoipCall("call mode with the AirPods' A2DP link as call device")
         reconcile()
+    }
+
+    /**
+     * An app call the module keeps on A2DP: AudioService then reports the AirPods' A2DP link as the communication
+     * device, which it never does otherwise (A2DP isn't a valid call device). Checked here too because the module's
+     * broadcast can be late: right after a boot it waited 77 s behind a stuck boot broadcast (2026-12-02 22:44), so most
+     * of that call used the phone mic.
+     */
+    private fun appCallOnA2dp(): Boolean =
+        enabled && voip && am.mode == AudioManager.MODE_IN_COMMUNICATION &&
+            am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+
+    /** The app call left the AirPods (earpiece or speaker): the phone mic takes over, like with Bluetooth headphones. */
+    @Synchronized
+    private fun endVoipCall(why: String) {
+        if (!voipCall) return
+        voipCall = false
+        Log.i(TAG, "app call off the AirPods ($why); phone mic")
+        resumeConversationAwareness(device)
+        reconcile()
+    }
+
+    @Synchronized
+    private fun startVoipCall(why: String) {
+        val first = !voipCall
+        voipCall = true
+        if (first) Log.i(TAG, "app call on the AirPods over A2DP ($why); giving it the hi-res mic")
+        // Off for the whole call (incl. while muted), like during a call on the iPhone.
+        device?.let { pauseConversationAwareness(it) }
+        // Routing is done by the module (audio policy sees MODE_NORMAL); the render mix couldn't move call
+        // audio here because A2DP is offloaded on the primary output (VoipA2dpRoute, kept for reference).
+        redirectedAt = System.currentTimeMillis()
+        reconcile()
+        if (policy != null) onRecorders(am.activeRecordingConfigurations)
     }
 
     // From the module in system_server: it kept an app call off the AirPods' call link.
     private val voipReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             val uid = intent.getIntExtra("uid", -1)
-            Log.i(TAG, "app call (uid $uid) on the AirPods over A2DP; giving it the hi-res mic")
-            synchronized(this@HiResMicManager) {
-                voipCall = true
-                // Routing is done by the module (audio policy sees MODE_NORMAL); the render mix couldn't move call
-                // audio here because A2DP is offloaded on the primary output (VoipA2dpRoute, kept for reference).
-                redirectedAt = System.currentTimeMillis()
-                reconcile()
-                if (policy != null) onRecorders(am.activeRecordingConfigurations)
-            }
+            if (intent.getBooleanExtra("onAirPods", true)) startVoipCall("module, uid $uid")
+            else endVoipCall("the call app picked the earpiece or speaker")
         }
     }
-    private val commDeviceListener = AudioManager.OnCommunicationDeviceChangedListener { reconcile() }
+    // Only used to notice the start of an app call on the AirPods. Leaving the AirPods comes from the module's
+    // broadcast: the call device AudioService dispatches can be stale during a switch (2026-12-02 22:59:13 it said
+    // "earpiece" right after the app went speaker -> AirPods, while audio was on A2DP, and the mic fell back to the phone).
+    private val commDeviceListener = AudioManager.OnCommunicationDeviceChangedListener {
+        if (!voipCall && appCallOnA2dp()) startVoipCall("A2DP link became the call device") else reconcile()
+    }
 
     // Some apps open the Bluetooth call link without a mode change or communication device
     // (Gemini voice, 2026-12-02 18:33: mode 7, SCO opened by the stack); the headset's audio
@@ -197,8 +230,11 @@ class HiResMicManager(private val context: Context) {
         }
     }
 
+    // During an app call on the AirPods, every recorder gets the hi-res mic: apps like Nagram close their recorder on
+    // mute and open a new one on unmute, long after their one Bluetooth-mic request (2026-12-02 22:17, unmuted after
+    // 3.5 min and stayed on the phone mic).
     private fun redirectPending(): Boolean =
-        redirectSession || System.currentTimeMillis() - redirectedAt < REDIRECT_WINDOW_MS
+        voipCall || redirectSession || System.currentTimeMillis() - redirectedAt < REDIRECT_WINDOW_MS
 
     fun callActive(): Boolean =
         scoState != BluetoothHeadset.STATE_AUDIO_DISCONNECTED ||
@@ -231,7 +267,6 @@ class HiResMicManager(private val context: Context) {
         runCatching { context.unregisterReceiver(scoReceiver) }
         runCatching { context.unregisterReceiver(redirectReceiver) }
         runCatching { context.unregisterReceiver(voipReceiver) }
-        voipRoute.stop()
         synchronized(this) { disarm("service destroyed") }
     }
 
@@ -410,16 +445,21 @@ class HiResMicManager(private val context: Context) {
                     device?.let { pauseConversationAwareness(it) }
                 }
             } else if (streaming && stopJob == null) {
-                Log.i(TAG, "no recorders left; stopping stream in ${LINGER_MS / 1000}s unless one comes back")
-                // Nobody is talking into the mic any more, so Conversation Awareness can work again during the linger.
-                resumeConversationAwareness(device)
                 // Apps like Bluetooth Ear take the call link without ever entering call mode, so the mode listener
                 // never ends their "call"; end it here once their recording is gone.
                 if (voipCall && am.mode == AudioManager.MODE_NORMAL) {
                     voipCall = false
-                    voipRoute.stop()
                     Log.i(TAG, "app call ended (recording stopped, no call mode)")
                 }
+                // Muting an app call closes its recorder; keep the stream until the call ends (the mode listener
+                // calls reconcile then), so unmuting is instant and the buds don't need an A2DP restart mid-call.
+                if (voipCall) {
+                    Log.i(TAG, "app call muted or between recorders; keeping the stream until the call ends")
+                    return
+                }
+                // Nobody is talking into the mic any more, so Conversation Awareness can work again during the linger.
+                resumeConversationAwareness(device)
+                Log.i(TAG, "no recorders left; stopping stream in ${LINGER_MS / 1000}s unless one comes back")
                 stopJob = scope.launch {
                     delay(LINGER_MS)
                     synchronized(this@HiResMicManager) {
@@ -497,7 +537,7 @@ class HiResMicManager(private val context: Context) {
                 .onSuccess { A2dpStreamRestart.afterMicStop(context, scope, ::callActive) }
                 .onFailure { Log.w(TAG, "STOP failed", it) }
         }
-        resumeConversationAwareness(device)
+        if (!voipCall) resumeConversationAwareness(device)
         collectJob?.cancel(); collectJob = null
         workerRunning = false
         worker?.join(1000); worker = null

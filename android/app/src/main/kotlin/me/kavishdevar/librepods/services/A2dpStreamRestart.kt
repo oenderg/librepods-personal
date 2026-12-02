@@ -21,18 +21,24 @@ object A2dpStreamRestart {
     private const val AFTER_STOP_MS = 800L
     private const val GAP_MS = 400L
 
-    fun afterMicStop(context: Context, scope: CoroutineScope, callActive: () -> Boolean = { false }) {
+    /**
+     * [callActive] says whether a call owns the Bluetooth link (then AudioService holds A2dpSuspended itself, so
+     * this mustn't touch it). Without it, any mode other than NORMAL counts as a call. An app call kept on A2DP
+     * (mode IN_COMMUNICATION, no SCO) needs the restart too: skipping it left only the left bud playing
+     * (2026-12-02 22:22, Nagram call after a mute).
+     */
+    fun afterMicStop(context: Context, scope: CoroutineScope, callActive: (() -> Boolean)? = null) {
         val am = context.getSystemService(AudioManager::class.java)
+        val inCall = callActive ?: { am.mode != AudioManager.MODE_NORMAL }
         scope.launch {
             delay(AFTER_STOP_MS)
-            // During a call AudioService holds A2dpSuspended itself; don't touch it.
-            if (am.mode != AudioManager.MODE_NORMAL || callActive()) {
+            if (inCall()) {
                 Log.i(TAG, "A2DP restart skipped: call or Bluetooth call link active (mode ${am.mode})")
                 return@launch
             }
             am.setParameters("A2dpSuspended=true")
             delay(GAP_MS)
-            if (am.mode != AudioManager.MODE_NORMAL || callActive()) {
+            if (inCall()) {
                 Log.i(TAG, "A2DP restart: call started during the gap, leaving resume to the system")
                 return@launch
             }
