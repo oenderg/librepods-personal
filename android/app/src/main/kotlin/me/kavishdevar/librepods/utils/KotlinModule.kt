@@ -44,9 +44,42 @@ class KotlinModule: XposedModule() {
         log(Log.INFO, TAG, "framework: $frameworkName($frameworkVersionCode) API $apiVersion")
     }
 
+    // Set only in system_server: the classloader its hooks were installed with.
+    @Volatile private var systemServerClassLoader: ClassLoader? = null
+
     override fun onSystemServerStarting(param: io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam) {
+        systemServerClassLoader = param.classLoader
         hookVoipScoBlock(param.classLoader)
         hookVoipPhoneState(param.classLoader)
+    }
+
+    /**
+     * Hot reload (autoHotReload): only system_server takes part. Its hooks are plain Java hooks with no threads,
+     * receivers or native state, so the new generation can just replace them. The Bluetooth process has a native
+     * hook (libfluoride_hooks) and a broadcast receiver that can't be retired safely, and Settings has nothing worth
+     * it, so those decline and keep the old code until the process restarts.
+     */
+    override fun onHotReloading(param: io.github.libxposed.api.XposedModuleInterface.HotReloadingParam): Boolean {
+        val cl = systemServerClassLoader ?: run {
+            log(Log.INFO, TAG, "hot reload declined in this process (only system_server reloads)")
+            return false
+        }
+        param.setSavedInstanceState(cl)
+        log(Log.INFO, TAG, "hot reload: handing system_server over to the new module code")
+        return true
+    }
+
+    override fun onHotReloaded(param: io.github.libxposed.api.XposedModuleInterface.HotReloadedParam) {
+        val cl = param.savedInstanceState as? ClassLoader
+        param.oldHookHandles.forEach { runCatching { it.unhook() } }
+        if (cl == null) {
+            log(Log.WARN, TAG, "hot reloaded without a system_server classloader; old hooks removed")
+            return
+        }
+        systemServerClassLoader = cl
+        hookVoipScoBlock(cl)
+        hookVoipPhoneState(cl)
+        log(Log.INFO, TAG, "hot reloaded: system_server hooks replaced (${param.oldHookHandles.size} old hooks removed)")
     }
 
     private fun voipEnabled(): Boolean = runCatching {
@@ -65,9 +98,14 @@ class KotlinModule: XposedModule() {
     }.getOrDefault(false)
 
     private fun notifyVoipCall(ctx: Context?, uid: Int) {
+        val context = ctx ?: runCatching {
+            // system_server's own context, for calls that never asked for SCO (no AudioDeviceBroker context yet).
+            val at = Class.forName("android.app.ActivityThread")
+            at.getMethod("getSystemContext").invoke(at.getMethod("currentActivityThread").invoke(null)) as Context
+        }.getOrNull()
         val token = android.os.Binder.clearCallingIdentity()
         try {
-            ctx?.sendBroadcast(Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid))
+            context?.sendBroadcast(Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid))
         } catch (t: Throwable) {
             log(Log.WARN, TAG, "VoIP: broadcast failed: ${t.message}")
         } finally {
