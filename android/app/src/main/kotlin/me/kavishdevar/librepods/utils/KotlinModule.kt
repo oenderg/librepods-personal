@@ -32,6 +32,9 @@ const val PREF_HIRES_VOIP = "hires_voip"
 const val ACTION_HIRES_VOIP_SCO_BLOCKED = "me.kavishdevar.librepods.HIRES_VOIP_SCO_BLOCKED"
 private const val AACP_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
 
+/** Where the app in an app call wants its audio, as it would pick it with Bluetooth headphones connected. */
+private enum class VoipRoute { AIRPODS, EARPIECE, SPEAKER }
+
 @SuppressLint("DiscouragedApi", "PrivateApi")
 class KotlinModule: XposedModule() {
     private val injectedBatteryByMac = ConcurrentHashMap<String, IntArray>()
@@ -47,10 +50,21 @@ class KotlinModule: XposedModule() {
     // Set only in system_server: the classloader its hooks were installed with.
     @Volatile private var systemServerClassLoader: ClassLoader? = null
 
+    /**
+     * In system_server, the "audio" service is the AudioService object itself, loaded by the services classloader.
+     * Elsewhere it's a binder proxy, so this returns null (Settings also runs as uid 1000).
+     */
+    private fun findSystemServerClassLoader(): ClassLoader? = runCatching {
+        val svc = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "audio")
+        svc?.takeIf { it.javaClass.name == "com.android.server.audio.AudioService" }?.javaClass?.classLoader
+    }.getOrNull()
+
     override fun onSystemServerStarting(param: io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam) {
         systemServerClassLoader = param.classLoader
         hookVoipScoBlock(param.classLoader)
         hookVoipPhoneState(param.classLoader)
+        hookVoipVolumeStream(param.classLoader)
+        hookVoipRouteChoice(param.classLoader)
     }
 
     /**
@@ -60,17 +74,25 @@ class KotlinModule: XposedModule() {
      * it, so those decline and keep the old code until the process restarts.
      */
     override fun onHotReloading(param: io.github.libxposed.api.XposedModuleInterface.HotReloadingParam): Boolean {
-        val cl = systemServerClassLoader ?: run {
+        val cl = systemServerClassLoader ?: findSystemServerClassLoader() ?: run {
             log(Log.INFO, TAG, "hot reload declined in this process (only system_server reloads)")
             return false
         }
-        param.setSavedInstanceState(cl)
+        param.setSavedInstanceState(arrayOf<Any?>(cl, voipModeHidden, audioService, voipUid, voipRoute.name, phoneStateAdapter))
         log(Log.INFO, TAG, "hot reload: handing system_server over to the new module code")
         return true
     }
 
     override fun onHotReloaded(param: io.github.libxposed.api.XposedModuleInterface.HotReloadedParam) {
-        val cl = param.savedInstanceState as? ClassLoader
+        // Older module versions saved just the classloader; fall back to finding it if the state is missing.
+        val raw = param.savedInstanceState
+        val saved = raw as? Array<*>
+        val cl = saved?.getOrNull(0) as? ClassLoader ?: raw as? ClassLoader ?: findSystemServerClassLoader()
+        voipModeHidden = saved?.getOrNull(1) as? Boolean ?: false
+        audioService = saved?.getOrNull(2)
+        voipUid = saved?.getOrNull(3) as? Int ?: -1
+        voipRoute = (saved?.getOrNull(4) as? String)?.let { n -> VoipRoute.entries.firstOrNull { it.name == n } } ?: VoipRoute.AIRPODS
+        phoneStateAdapter = saved?.getOrNull(5)
         param.oldHookHandles.forEach { runCatching { it.unhook() } }
         if (cl == null) {
             log(Log.WARN, TAG, "hot reloaded without a system_server classloader; old hooks removed")
@@ -79,6 +101,8 @@ class KotlinModule: XposedModule() {
         systemServerClassLoader = cl
         hookVoipScoBlock(cl)
         hookVoipPhoneState(cl)
+        hookVoipVolumeStream(cl)
+        hookVoipRouteChoice(cl)
         log(Log.INFO, TAG, "hot reloaded: system_server hooks replaced (${param.oldHookHandles.size} old hooks removed)")
     }
 
@@ -91,13 +115,29 @@ class KotlinModule: XposedModule() {
         @Suppress("DEPRECATION")
         val adapter = BluetoothAdapter.getDefaultAdapter() ?: return false
         if (adapter.getProfileConnectionState(android.bluetooth.BluetoothProfile.A2DP) != android.bluetooth.BluetoothProfile.STATE_CONNECTED) return false
-        adapter.bondedDevices.any { d ->
+        val d = adapter.bondedDevices.firstOrNull { d ->
             d.uuids?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true &&
                 (d.javaClass.getMethod("isConnected").invoke(d) as Boolean)
-        }
+        } ?: return false
+        airPodsAddress = d.address
+        true
     }.getOrDefault(false)
 
-    private fun notifyVoipCall(ctx: Context?, uid: Int) {
+    @Volatile private var airPodsAddress: String? = null
+
+    /**
+     * Apps see Bluetooth addresses masked ("XX:XX:XX:XX:12:34", Android 14+) and pass them back that way, so a plain
+     * comparison never matched and picking the AirPods again mid-call did nothing (2026-12-02 22:55). Compare the
+     * part that stays visible.
+     */
+    private fun isAirPodsAddress(address: String?): Boolean {
+        val real = airPodsAddress ?: (if (airPodsOnA2dp()) airPodsAddress else null) ?: return false
+        if (address == null) return false
+        return address.equals(real, ignoreCase = true) ||
+            (address.startsWith("XX:XX:XX:XX:", ignoreCase = true) && address.takeLast(5).equals(real.takeLast(5), ignoreCase = true))
+    }
+
+    private fun notifyVoipCall(ctx: Context?, uid: Int, onAirPods: Boolean = true) {
         val context = ctx ?: runCatching {
             // system_server's own context, for calls that never asked for SCO (no AudioDeviceBroker context yet).
             val at = Class.forName("android.app.ActivityThread")
@@ -105,7 +145,11 @@ class KotlinModule: XposedModule() {
         }.getOrNull()
         val token = android.os.Binder.clearCallingIdentity()
         try {
-            context?.sendBroadcast(Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid))
+            // Foreground queue: the background one was stuck for 77 s right after a boot (2026-12-02 22:44).
+            context?.sendBroadcast(
+                Intent(ACTION_HIRES_VOIP_SCO_BLOCKED).setPackage("me.kavishdevar.librepods").putExtra("uid", uid)
+                    .putExtra("onAirPods", onAirPods).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            )
         } catch (t: Throwable) {
             log(Log.WARN, TAG, "VoIP: broadcast failed: ${t.message}")
         } finally {
@@ -137,12 +181,26 @@ class KotlinModule: XposedModule() {
             hook(m).intercept { chain ->
                 val mode = chain.args[0] as Int
                 val uid = chain.args[1] as Int
+                phoneStateAdapter = chain.thisObject
                 if (mode != android.media.AudioManager.MODE_IN_COMMUNICATION || uid < 10000 || !voipEnabled() || !airPodsOnA2dp()) {
-                    return@intercept chain.proceed()
+                    if (mode != android.media.AudioManager.MODE_IN_COMMUNICATION) { voipUid = -1; voipRoute = VoipRoute.AIRPODS }
+                    val result = chain.proceed()
+                    setVoipModeHidden(false)
+                    return@intercept result
+                }
+                // A new app call starts on the AirPods, like a call app does with Bluetooth headphones connected.
+                if (uid != voipUid) { voipUid = uid; voipRoute = VoipRoute.AIRPODS }
+                if (voipRoute != VoipRoute.AIRPODS) {
+                    // The app picked the earpiece or speaker: real call mode, normal call routing, phone mic.
+                    val result = chain.proceed()
+                    setVoipModeHidden(false)
+                    return@intercept result
                 }
                 log(Log.INFO, TAG, "VoIP: app call (uid $uid) on the AirPods; telling the audio policy NORMAL so it stays on A2DP")
                 notifyVoipCall(voipContext, uid)
-                chain.proceed(arrayOf(android.media.AudioManager.MODE_NORMAL, uid))
+                val result = chain.proceed(arrayOf(android.media.AudioManager.MODE_NORMAL, uid))
+                setVoipModeHidden(true)
+                result
             }
             log(Log.INFO, TAG, "Hooked AudioSystemAdapter.setPhoneState for app calls")
         } catch (t: Throwable) {
@@ -151,6 +209,175 @@ class KotlinModule: XposedModule() {
     }
 
     @Volatile private var voipContext: Context? = null
+
+    /** True while [hookVoipPhoneState] hides an app call's mode from the audio policy (the call is on A2DP). */
+    @Volatile private var voipModeHidden = false
+    /** The AudioService instance, captured by [hookVoipVolumeStream]. */
+    @Volatile private var audioService: Any? = null
+
+    /** The app in the current app call (uid from setPhoneState) and the output it picked. */
+    @Volatile private var voipUid = -1
+    @Volatile private var voipRoute = VoipRoute.AIRPODS
+    /** The AudioSystemAdapter, so the phone state can be sent again when the route changes mid-call. */
+    @Volatile private var phoneStateAdapter: Any? = null
+
+    /**
+     * The call app picked another output. Send the phone state again (the setPhoneState hook hides the mode only on
+     * the AirPods route), tell LibrePods, and let AudioService recompute its call route.
+     */
+    private fun applyVoipRoute(route: VoipRoute, why: String) {
+        val uid = voipUid
+        if (uid < 0 || route == voipRoute) return
+        // Apps clear their call device while hanging up, after AudioService has already left call mode (Nagram
+        // 2026-12-02 23:03:01); re-sending IN_COMMUNICATION then could race the real NORMAL and leave the policy in a call.
+        val mode = runCatching { audioService?.javaClass?.getMethod("getMode")?.invoke(audioService) as? Int }.getOrNull()
+        if (mode != null && mode != android.media.AudioManager.MODE_IN_COMMUNICATION) {
+            log(Log.INFO, TAG, "VoIP route: ignoring $route from uid $uid, the call is over (mode $mode)")
+            return
+        }
+        voipRoute = route
+        log(Log.INFO, TAG, "VoIP route: uid $uid -> $route ($why)")
+        val token = android.os.Binder.clearCallingIdentity()
+        try {
+            phoneStateAdapter?.let { a ->
+                runCatching {
+                    a.javaClass.getDeclaredMethod("setPhoneState", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                        .apply { isAccessible = true }.invoke(a, android.media.AudioManager.MODE_IN_COMMUNICATION, uid)
+                }.onFailure { log(Log.WARN, TAG, "VoIP route: setPhoneState failed: ${it.message}") }
+            }
+            if (route != VoipRoute.AIRPODS) notifyVoipCall(voipContext, uid, onAirPods = false)
+            runCatching {
+                val svc = audioService ?: return@runCatching
+                val f = svc.javaClass.getDeclaredField("mDeviceBroker").apply { isAccessible = true }
+                val broker = f.get(svc) ?: return@runCatching
+                broker.javaClass.getDeclaredMethod("postUpdateCommunicationRouteClient", String::class.java)
+                    .apply { isAccessible = true }.invoke(broker, "LibrePods app call route")
+            }.onFailure { log(Log.WARN, TAG, "VoIP route: route update failed: ${it.message}") }
+        } finally {
+            android.os.Binder.restoreCallingIdentity(token)
+        }
+    }
+
+    /**
+     * Research: let the call app choose between the AirPods, the earpiece and the speaker, as with Bluetooth headphones.
+     *
+     * Call apps (Nagram 2026-12-02, decompiled) show "Bluetooth" only when getCommunicationDevice() is a Bluetooth call
+     * device (SCO / LE / hearing aid); during a hidden app call it was the A2DP link, so the picker showed the earpiece.
+     * Picking the earpiece was a no-op because the policy thought the mode was NORMAL. So: track what the app asks for
+     * (setCommunicationDevice / clearCommunicationDevice / setSpeakerphoneOn), hide the mode only on the AirPods route,
+     * and answer getCommunicationDevice() with the AirPods (SCO) for that app while it is on the AirPods.
+     */
+    private fun hookVoipRouteChoice(cl: ClassLoader) {
+        val cls = try {
+            Class.forName("com.android.server.audio.AudioService", false, cl)
+        } catch (_: ClassNotFoundException) {
+            log(Log.INFO, TAG, "AudioService not found; skipping VoIP route hooks")
+            return
+        }
+        val adaCls = Class.forName("android.media.AudioDeviceAttributes", false, cl)
+        val setDev = cls.declaredMethods.firstOrNull {
+            it.name == "setCommunicationDevice" && it.parameterTypes.size == 3 && it.parameterTypes[1] == adaCls
+        }
+        val speaker = cls.declaredMethods.firstOrNull {
+            it.name == "setSpeakerphoneOn" && it.parameterTypes.size == 3 && it.parameterTypes[1] == Boolean::class.javaPrimitiveType
+        }
+        val getDev = cls.declaredMethods.firstOrNull { it.name == "getCommunicationDevice" && it.parameterTypes.isEmpty() }
+        if (setDev == null || speaker == null || getDev == null) {
+            log(Log.WARN, TAG, "VoIP route hooks: AudioService methods not found (set=${setDev != null} speaker=${speaker != null} get=${getDev != null})")
+            return
+        }
+        try {
+            hook(setDev).intercept { chain ->
+                if (audioService == null) audioService = chain.thisObject
+                val uid = (chain.args[2] as? android.content.AttributionSource)?.uid ?: -1
+                if (uid >= 0 && uid == voipUid) {
+                    val ada = chain.args[1]
+                    val type = ada?.let { runCatching { adaCls.getMethod("getType").invoke(it) as Int }.getOrNull() }
+                    val address = ada?.let { runCatching { adaCls.getMethod("getAddress").invoke(it) as String }.getOrNull() }
+                    when {
+                        ada == null -> applyVoipRoute(VoipRoute.EARPIECE, "app cleared its call device")
+                        type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO && isAirPodsAddress(address) ->
+                            applyVoipRoute(VoipRoute.AIRPODS, "app picked the AirPods")
+                        type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> applyVoipRoute(VoipRoute.SPEAKER, "app picked the speaker")
+                        type == android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> applyVoipRoute(VoipRoute.EARPIECE, "app picked the earpiece")
+                    }
+                }
+                chain.proceed()
+            }
+            hook(speaker).intercept { chain ->
+                val uid = (chain.args[2] as? android.content.AttributionSource)?.uid ?: -1
+                if (uid >= 0 && uid == voipUid) {
+                    val on = chain.args[1] as Boolean
+                    if (on) applyVoipRoute(VoipRoute.SPEAKER, "app turned the speaker on")
+                    // Off only undoes the speaker (Android ignores it for other routes too).
+                    else if (voipRoute == VoipRoute.SPEAKER) applyVoipRoute(VoipRoute.EARPIECE, "app turned the speaker off")
+                }
+                chain.proceed()
+            }
+            hook(getDev).intercept { chain ->
+                // Read before AudioService clears the calling identity.
+                val uid = android.os.Binder.getCallingUid()
+                val address = airPodsAddress
+                if (uid == voipUid && voipModeHidden && voipRoute == VoipRoute.AIRPODS && address != null) {
+                    runCatching {
+                        adaCls.getConstructor(Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
+                            .newInstance(2 /* ROLE_OUTPUT */, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO, address)
+                    }.getOrNull() ?: chain.proceed()
+                } else chain.proceed()
+            }
+            log(Log.INFO, TAG, "Hooked AudioService call device choice for app calls")
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "VoIP route hooks failed: ${t.message}")
+        }
+    }
+
+    private fun setVoipModeHidden(hidden: Boolean) {
+        if (voipModeHidden == hidden) return
+        voipModeHidden = hidden
+        // Let AudioService pick the volume-driving stream again now (it otherwise waits for a playback or route
+        // change, which can come before the mode change at the end of a call and leave the call level on the AirPods).
+        val svc = audioService ?: return
+        runCatching { svc.javaClass.getDeclaredMethod("postUpdateContextualVolumes").apply { isAccessible = true }.invoke(svc) }
+            .onSuccess { log(Log.INFO, TAG, "VoIP volume: ${if (hidden) "call" else "media"} volume drives the AirPods") }
+            .onFailure { log(Log.WARN, TAG, "VoIP volume: postUpdateContextualVolumes failed: ${it.message}") }
+    }
+
+    /**
+     * Research: give an app call on A2DP its own volume, like a call on the Bluetooth call link.
+     *
+     * Over A2DP the AirPods' level is the stream that drives absolute volume (AVRCP). In call mode AudioService picks
+     * VOICE_CALL, except when the call stream goes to A2DP, where it falls back to MUSIC ("TODO(b/382704431): remove
+     * to allow STREAM_VOICE_CALL to drive abs volume over A2DP", same on Android 17 / ColorOS 17). So during our app
+     * calls the media slider set the call level and the call slider and volume keys did nothing (2026-12-02 22:30).
+     * Returning VOICE_CALL makes the call volume drive the AirPods; the audio policy then plays other streams
+     * relative to it (adjustDeviceAttenuationForAbsVolume), so music keeps its own level.
+     */
+    private fun hookVoipVolumeStream(cl: ClassLoader) {
+        val cls = try {
+            Class.forName("com.android.server.audio.AudioService", false, cl)
+        } catch (_: ClassNotFoundException) {
+            log(Log.INFO, TAG, "AudioService not found; skipping VoIP volume hook")
+            return
+        }
+        val m = cls.declaredMethods.firstOrNull {
+            it.name == "getBluetoothContextualVolumeStream" && it.parameterTypes.contentEquals(arrayOf(Int::class.javaPrimitiveType))
+        } ?: run {
+            log(Log.WARN, TAG, "getBluetoothContextualVolumeStream(int) not found; skipping VoIP volume hook")
+            return
+        }
+        try {
+            hook(m).intercept { chain ->
+                if (audioService == null) audioService = chain.thisObject
+                val result = chain.proceed()
+                if (voipModeHidden && chain.args[0] == android.media.AudioManager.MODE_IN_COMMUNICATION &&
+                    result == android.media.AudioManager.STREAM_MUSIC
+                ) android.media.AudioManager.STREAM_VOICE_CALL else result
+            }
+            log(Log.INFO, TAG, "Hooked AudioService.getBluetoothContextualVolumeStream for app call volume")
+        } catch (t: Throwable) {
+            log(Log.ERROR, TAG, "VoIP volume hook failed: ${t.message}")
+        }
+    }
 
     /**
      * Research: an app call (not a phone call) that asks for the AirPods as its communication device would open
