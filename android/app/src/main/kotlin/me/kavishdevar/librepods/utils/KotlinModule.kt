@@ -32,6 +32,12 @@ const val PREF_HOLD_BT_AUTOCONNECT = "hold_bt_autoconnect"
 const val PREF_HIRES_VOIP = "hires_voip"
 /** Sent by the module (system_server) when it kept an app's call off the AirPods' call link (extras: uid). */
 const val ACTION_HIRES_VOIP_SCO_BLOCKED = "me.kavishdevar.librepods.HIRES_VOIP_SCO_BLOCKED"
+// LibrePods -> module: the hi-res mic settings the module acts on (extras "blockSco", "voip"). Remote preferences
+// alone went stale: after turning the hi-res mic off, the Bluetooth process kept refusing Gemini's call link
+// (2026-12-05 19:38), so LibrePods also pushes them. Only senders holding MODIFY_AUDIO_ROUTING are accepted.
+const val ACTION_HIRES_STATE = "me.kavishdevar.librepods.HIRES_STATE"
+// Module -> LibrePods: please send ACTION_HIRES_STATE now (sent once the module's receiver is registered).
+const val ACTION_HIRES_STATE_REQUEST = "me.kavishdevar.librepods.HIRES_STATE_REQUEST"
 private const val AACP_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
 
 /** Where the app in an app call wants its audio, as it would pick it with Bluetooth headphones connected. */
@@ -63,6 +69,7 @@ class KotlinModule: XposedModule() {
 
     override fun onSystemServerStarting(param: io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam) {
         systemServerClassLoader = param.classLoader
+        listenForHiResState("system_server") { systemContext() }
         hookVoipScoBlock(param.classLoader)
         hookVoipPhoneState(param.classLoader)
         hookVoipVolumeStream(param.classLoader)
@@ -105,12 +112,62 @@ class KotlinModule: XposedModule() {
         hookVoipPhoneState(cl)
         hookVoipVolumeStream(cl)
         hookVoipRouteChoice(cl)
+        listenForHiResState("system_server") { systemContext() }
         log(Log.INFO, TAG, "hot reloaded: system_server hooks replaced (${param.oldHookHandles.size} old hooks removed)")
     }
 
-    private fun voipEnabled(): Boolean = runCatching {
+    private fun voipEnabled(): Boolean = pushedVoip ?: runCatching {
         getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_VOIP, false)
     }.getOrDefault(false)
+
+    private fun blockAssistantSco(): Boolean = pushedBlockSco ?: runCatching {
+        getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_BLOCK_SCO, false)
+    }.getOrDefault(false)
+
+    // Last hi-res mic settings LibrePods pushed to this process (null until the first one: then remote preferences).
+    @Volatile private var pushedBlockSco: Boolean? = null
+    @Volatile private var pushedVoip: Boolean? = null
+    private val hiResStateListening = AtomicBoolean(false)
+
+    private fun systemContext(): Context? = runCatching {
+        val at = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null)
+        at?.javaClass?.getMethod("getSystemContext")?.invoke(at) as? Context
+    }.getOrNull()
+
+    private fun currentApplication(): Context? = runCatching {
+        Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
+    }.getOrNull()
+
+    /** Registers for ACTION_HIRES_STATE once the process has a context (retries for up to a minute). */
+    private fun listenForHiResState(where: String, context: () -> Context?) {
+        val main = Handler(Looper.getMainLooper())
+        var tries = 0
+        lateinit var attempt: Runnable
+        attempt = Runnable {
+            if (hiResStateListening.get()) return@Runnable
+            val ctx = context()
+            if (ctx == null) {
+                if (++tries < 60) main.postDelayed(attempt, 1_000)
+                else log(Log.WARN, TAG, "hi-res state: no context in $where; using remote preferences only")
+                return@Runnable
+            }
+            try {
+                ctx.registerReceiver(object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) {
+                        pushedBlockSco = i.getBooleanExtra("blockSco", false)
+                        pushedVoip = i.getBooleanExtra("voip", false)
+                        log(Log.INFO, TAG, "hi-res state in $where: block assistant SCO = $pushedBlockSco, voip = $pushedVoip")
+                    }
+                }, IntentFilter(ACTION_HIRES_STATE), "android.permission.MODIFY_AUDIO_ROUTING", null, Context.RECEIVER_EXPORTED)
+                hiResStateListening.set(true)
+                ctx.sendBroadcast(Intent(ACTION_HIRES_STATE_REQUEST).setPackage("me.kavishdevar.librepods"))
+                log(Log.INFO, TAG, "hi-res state: listening in $where")
+            } catch (e: Throwable) {
+                log(Log.WARN, TAG, "hi-res state: register failed in $where: ${e.message}")
+            }
+        }
+        main.post(attempt)
+    }
 
     /** AirPods connected over A2DP right now (checked through the Bluetooth service, not AudioService). */
     private fun airPodsOnA2dp(): Boolean = runCatching {
@@ -407,9 +464,7 @@ class KotlinModule: XposedModule() {
                     val device = args.firstOrNull { it != null && adaCls.isInstance(it) }
                     val type = device?.let { runCatching { adaCls.getMethod("getType").invoke(it) as Int }.getOrNull() }
                     if (device == null || type != android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return@intercept chain.proceed()
-                    val enabled = runCatching {
-                        getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_VOIP, false)
-                    }.getOrDefault(false)
+                    val enabled = voipEnabled()
                     // Only when the AirPods are on A2DP: otherwise blocking SCO would leave the call no way to them.
                     if (!enabled || !airPodsOnA2dp()) return@intercept chain.proceed()
                     val uid = args.firstNotNullOfOrNull { a ->
@@ -532,6 +587,7 @@ class KotlinModule: XposedModule() {
     // for AirPods so the assistant records through the normal mic path, which LibrePods feeds with the
     // AirPods' hi-res stream. Cellular calls (connectAudio) and VoIP (startScoUsingVirtualVoiceCall) are untouched.
     private fun hookHiResScoBlock(param: PackageLoadedParam) {
+        listenForHiResState("Bluetooth") { currentApplication() }
         val cls = try {
             Class.forName("com.android.bluetooth.hfp.HeadsetService", false, param.defaultClassLoader)
         } catch (_: ClassNotFoundException) {
@@ -542,9 +598,7 @@ class KotlinModule: XposedModule() {
             val m = cls.getDeclaredMethod("startVoiceRecognition", BluetoothDevice::class.java)
             hook(m).intercept { chain ->
                 val device = chain.args.getOrNull(0) as? BluetoothDevice
-                val block = runCatching {
-                    getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HIRES_BLOCK_SCO, false)
-                }.getOrDefault(false)
+                val block = blockAssistantSco()
                 val airPods = device != null && runCatching {
                     device.uuids?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true
                 }.getOrDefault(false)

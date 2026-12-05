@@ -283,6 +283,31 @@ class HiResMicManager(private val context: Context) {
             (am.mode != AudioManager.MODE_NORMAL && !(voipCall && am.mode == AudioManager.MODE_IN_COMMUNICATION)) ||
             am.communicationDevice?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
 
+    // Also pushed as a broadcast: the module's remote preferences went stale in the Bluetooth process, which kept
+    // refusing Gemini's call link after the hi-res mic was turned off (2026-12-05 19:38).
+    private var pushedState: Pair<Boolean, Boolean>? = null
+    private fun pushModuleState(force: Boolean = false) {
+        val state = enabled to (enabled && voip)
+        if (!force && state == pushedState) return
+        runCatching {
+            context.sendBroadcast(
+                Intent(me.kavishdevar.librepods.utils.ACTION_HIRES_STATE)
+                    .putExtra("blockSco", state.first)
+                    .putExtra("voip", state.second)
+            )
+        }.onSuccess {
+            pushedState = state
+            Log.i(TAG, "module state pushed: block assistant SCO = ${state.first}, keep app calls on A2DP = ${state.second}")
+        }.onFailure { Log.w(TAG, "module state push failed", it) }
+    }
+
+    // The module asks when its receiver comes up (Bluetooth or system_server restarted).
+    private val stateRequestReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            synchronized(this@HiResMicManager) { pushModuleState(force = true) }
+        }
+    }
+
     init {
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         am.addOnModeChangedListener(context.mainExecutor, modeListener)
@@ -295,6 +320,11 @@ class HiResMicManager(private val context: Context) {
             redirectReceiver, IntentFilter(me.kavishdevar.librepods.utils.ACTION_HIRES_SCO_REDIRECTED),
             "android.permission.BLUETOOTH_PRIVILEGED", null, Context.RECEIVER_EXPORTED
         )
+        context.registerReceiver(
+            stateRequestReceiver, IntentFilter(me.kavishdevar.librepods.utils.ACTION_HIRES_STATE_REQUEST),
+            "android.permission.BLUETOOTH_PRIVILEGED", null, Context.RECEIVER_EXPORTED
+        )
+        pushModuleState(force = true)
         // Sent by system_server, which holds every permission.
         context.registerReceiver(
             voipReceiver, IntentFilter(me.kavishdevar.librepods.utils.ACTION_HIRES_VOIP_SCO_BLOCKED),
@@ -309,6 +339,7 @@ class HiResMicManager(private val context: Context) {
         runCatching { context.unregisterReceiver(scoReceiver) }
         runCatching { context.unregisterReceiver(redirectReceiver) }
         runCatching { context.unregisterReceiver(voipReceiver) }
+        runCatching { context.unregisterReceiver(stateRequestReceiver) }
         synchronized(this) { disarm("service destroyed") }
     }
 
@@ -331,6 +362,7 @@ class HiResMicManager(private val context: Context) {
     private var syncedVoip: Boolean? = null
     private var syncRetryJob: Job? = null
     private fun syncModulePref() {
+        pushModuleState()
         val wantVoip = enabled && voip
         if (syncedBlockSco == enabled && syncedVoip == wantVoip) return
         val pref = me.kavishdevar.librepods.data.xposed.XposedRemotePrefImpl()
