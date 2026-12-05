@@ -58,6 +58,8 @@ class HiResMicManager(private val context: Context) {
         const val KEY_ONLY_BT_APPS = "only_bt_apps"
         /** Research: keep app calls on A2DP with the hi-res mic (module blocks their SCO). Off by default. */
         const val KEY_VOIP = "voip"
+        /** DeepFilterNet3 noise suppression on the hi-res mic. Off by default. */
+        const val KEY_NOISE_REDUCTION = "noise_reduction"
         // Set while Conversation Awareness is off because of the stream, so it's restored even if the app dies.
         private const val KEY_CA_PAUSED = "ca_paused_by_stream"
         private const val REDIRECT_WINDOW_MS = 10_000L
@@ -93,6 +95,7 @@ class HiResMicManager(private val context: Context) {
     private var enabled = prefs.getBoolean(KEY_ENABLED, false)
     @Volatile private var onlyBtApps = prefs.getBoolean(KEY_ONLY_BT_APPS, true)
     @Volatile private var voip = prefs.getBoolean(KEY_VOIP, false)
+    @Volatile private var noiseReduction = prefs.getBoolean(KEY_NOISE_REDUCTION, false)
     // An app call whose call link the module blocked: allowed to use the hi-res mic in MODE_IN_COMMUNICATION.
     @Volatile private var voipCall = false
     // Set when the module refuses an app's Bluetooth-mic request; the next recording gets the hi-res mic.
@@ -124,6 +127,10 @@ class HiResMicManager(private val context: Context) {
             enabled = p.getBoolean(KEY_ENABLED, false)
             Log.i(TAG, "enabled=$enabled")
             reconcile()
+        }
+        if (key == KEY_NOISE_REDUCTION) {
+            noiseReduction = p.getBoolean(KEY_NOISE_REDUCTION, false)
+            Log.i(TAG, "noiseReduction=$noiseReduction")
         }
         if (key == KEY_VOIP) {
             voip = p.getBoolean(KEY_VOIP, false)
@@ -573,6 +580,20 @@ class HiResMicManager(private val context: Context) {
             }
             var lostAus = 0
             val dump = StageDump.openIfEnabled(context.cacheDir)
+            // Created right at START: the model loads in ~300 ms and the AirPods' first audio takes ~400 ms, so
+            // it's ready before the recorders move over. Created on first use if noise reduction is turned on
+            // mid-stream; audio passes through until the model is loaded.
+            var noiseFilter: HiResNoiseFilter? = if (noiseReduction) HiResNoiseFilter(context) else null
+            // 48 kHz audio on its way to the recorders: noise filter, then the injector. Returns what was sent.
+            fun emit(out: ByteArray): ByteArray {
+                dump?.out?.write(out)
+                val filtered = if (noiseReduction) {
+                    (noiseFilter ?: HiResNoiseFilter(context).also { noiseFilter = it }).process(out)
+                } else out
+                dump?.nr?.write(filtered)
+                injector?.offer(filtered)
+                return filtered
+            }
             fun drainOutput() {
                 while (true) {
                     val o = codec.dequeueOutputBuffer(info, 0)
@@ -586,8 +607,7 @@ class HiResMicManager(private val context: Context) {
                     agc.process(pcm)
                     dump?.agc?.write(pcm)
                     val out = resampler.process(pcm)
-                    dump?.out?.write(out)
-                    injector?.offer(out)
+                    emit(out)
                 }
             }
             try {
@@ -613,7 +633,8 @@ class HiResMicManager(private val context: Context) {
                     if (now - lastLog >= 1000) {
                         Log.i(TAG, "level: ${meter.report()} agcGain=${"%.1f".format(agc.gainDb)} dB aus=$aus" +
                             (injector?.let { " buf=${it.bufferedMs()}ms queue=${it.queuedMs()}ms rate=${it.rate} trimmed=${it.trimmedFrames}" } ?: "") +
-                            if (lostAus > 0) " lostAus=$lostAus" else "")
+                            (if (lostAus > 0) " lostAus=$lostAus" else "") +
+                            (noiseFilter?.takeIf { noiseReduction }?.let { " ${it.report()}" } ?: ""))
                         aus = 0
                         lastLog = now
                     }
@@ -624,6 +645,7 @@ class HiResMicManager(private val context: Context) {
                 }
             } finally {
                 injector?.stop()
+                noiseFilter?.release()
                 dump?.close()
             }
         } catch (t: Throwable) {

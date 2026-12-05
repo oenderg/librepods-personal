@@ -148,6 +148,13 @@ android {
 
     ndkVersion = "30.0.14904198"
 
+    packaging {
+        jniLibs {
+            // DeepFilterNet's x86 builds are only for emulators (~35 MB).
+            excludes += listOf("lib/x86/libdf.so", "lib/x86_64/libdf.so")
+        }
+    }
+
     flavorDimensions += "env"
 }
 
@@ -181,6 +188,8 @@ dependencies {
     implementation(libs.aboutlibraries.compose)
     implementation(libs.aboutlibraries.compose.m3)
     implementation(libs.backdrop)
+    // DeepFilterNet3 noise suppression for the hi-res mic (48 kHz mono PCM16, JNI + bundled model)
+    implementation(libs.deepfilternet)
 //    implementation(libs.hilt)
 //    implementation(libs.hilt.compiler)
     compileOnly(libs.libxposed.api)

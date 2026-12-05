@@ -18,6 +18,8 @@ class StageDump private constructor(private val dir: File) {
     val dec = open("dump_dec64.pcm")
     val agc = open("dump_agc64.pcm")
     val out = open("dump_out48.pcm")
+    /** After noise reduction (same as out when it's off). */
+    val nr = open("dump_nr48.pcm")
     private val t0 = SystemClock.elapsedRealtime()
 
     fun au(b: ByteArray) {
@@ -27,7 +29,7 @@ class StageDump private constructor(private val dir: File) {
     }
 
     fun close() {
-        listOf(aus, times, dec, agc, out).forEach { runCatching { it.close() } }
+        listOf(aus, times, dec, agc, out, nr).forEach { runCatching { it.close() } }
         Log.i("HiResMic", "stage dump written")
     }
 

@@ -41,6 +41,7 @@ fun MicrophoneSettingsRoute(
     val prefs = LocalContext.current.getSharedPreferences(HiResMicManager.PREFS, android.content.Context.MODE_PRIVATE)
     var hiResMic by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ENABLED, false)) }
     var onlyBtApps by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ONLY_BT_APPS, true)) }
+    var noiseReduction by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_NOISE_REDUCTION, false)) }
 
     MicrophoneSettingsScreen(
         hiResMic = hiResMic,
@@ -52,6 +53,11 @@ fun MicrophoneSettingsRoute(
         onOnlyBtAppsChanged = {
             onlyBtApps = it
             prefs.edit().putBoolean(HiResMicManager.KEY_ONLY_BT_APPS, it).apply()
+        },
+        noiseReduction = noiseReduction,
+        onNoiseReductionChanged = {
+            noiseReduction = it
+            prefs.edit().putBoolean(HiResMicManager.KEY_NOISE_REDUCTION, it).apply()
         },
         navigateBack = navigateBack,
         selectedMode = state.controlStates[id]?.getOrNull(0)?.toInt() ?: 0,
@@ -69,7 +75,9 @@ fun MicrophoneSettingsScreen(
     hiResMic: Boolean = false,
     onHiResMicChanged: (Boolean) -> Unit = {},
     onlyBtApps: Boolean = true,
-    onOnlyBtAppsChanged: (Boolean) -> Unit = {}
+    onOnlyBtAppsChanged: (Boolean) -> Unit = {},
+    noiseReduction: Boolean = false,
+    onNoiseReductionChanged: (Boolean) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -124,6 +132,15 @@ fun MicrophoneSettingsScreen(
                 checked = onlyBtApps,
                 enabled = hiResMic,
                 onCheckedChange = onOnlyBtAppsChanged
+            )
+
+            StyledToggle(
+                label = "Noise reduction",
+                description = "Removes background noise like a room full of people, fans or traffic from the hi-res " +
+                    "mic on the phone (DeepFilterNet3). Adds about 20 ms of delay.",
+                checked = noiseReduction,
+                enabled = hiResMic,
+                onCheckedChange = onNoiseReductionChanged
             )
 
             Spacer(modifier = Modifier.height(bottomPadding))
