@@ -26,6 +26,8 @@ const val EXTRA_COLOROS_BATTERY_ARRAY = "battery"
 const val PREF_HIRES_BLOCK_SCO = "hires_block_sco"
 /** Sent by the module to LibrePods when it refused an app's Bluetooth-mic request (extra: uid). */
 const val ACTION_HIRES_SCO_REDIRECTED = "me.kavishdevar.librepods.HIRES_SCO_REDIRECTED"
+/** Remote pref: when Bluetooth turns on, don't let Android reconnect AirPods; LibrePods' connection rules decide. */
+const val PREF_HOLD_BT_AUTOCONNECT = "hold_bt_autoconnect"
 private const val AACP_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
 
 @SuppressLint("DiscouragedApi", "PrivateApi")
@@ -85,6 +87,7 @@ class KotlinModule: XposedModule() {
 
                     hookColorOsBluetoothBattery(param)
                     hookHiResScoBlock(param)
+                    hookBluetoothOnAutoConnect(param)
                 }
             } catch (e: Exception) {
                 log(Log.ERROR, TAG, "Failed to load native library: ${e.message}")
@@ -160,6 +163,77 @@ class KotlinModule: XposedModule() {
         } catch (e: Throwable) {
             log(Log.ERROR, TAG, "Failed to hook startVoiceRecognition: ${e.message}")
         }
+    }
+
+    // When PhonePolicy.autoConnect() last ran (elapsedRealtime). Oplus runs part of it later on another thread
+    // (2026-12-05 15:21: autoConnectA2dp came 100 ms after autoConnect, on a handler thread), so a thread-local
+    // flag missed it: count calls within this window as part of the Bluetooth-on reconnect.
+    @Volatile private var bluetoothOnAutoConnectAt = 0L
+    private val BLUETOOTH_ON_AUTOCONNECT_WINDOW_MS = 10_000L
+
+    private fun isAirPods(device: BluetoothDevice?): Boolean = device != null && runCatching {
+        device.uuids?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true
+    }.getOrDefault(false)
+
+    /**
+     * Whenever Bluetooth turns on (at boot, too), Android reconnects the most recently used audio device:
+     * PhonePolicy.onBluetoothStateChange -> autoConnect -> autoConnectHeadset / autoConnectA2dp / autoConnectHidHost.
+     * That ran ~20 s before LibrePods started, so the AirPods switched to the phone even while a Mac had them
+     * (2026-12-05). With [PREF_HOLD_BT_AUTOCONNECT] on, skip AirPods there and let LibrePods' connection rules
+     * connect them. Oplus' extension also calls the per-profile methods (through PhonePolicyWrapper); calls outside
+     * the window after autoConnect are only logged, so link-loss and other reconnects behave as before.
+     */
+    private fun hookBluetoothOnAutoConnect(param: PackageLoadedParam) {
+        val cls = try {
+            Class.forName("com.android.bluetooth.btservice.PhonePolicy", false, param.defaultClassLoader)
+        } catch (_: ClassNotFoundException) {
+            log(Log.INFO, TAG, "PhonePolicy not found; skipping the Bluetooth-on auto-connect hook")
+            return
+        }
+        try {
+            hook(cls.getDeclaredMethod("autoConnect")).intercept { chain ->
+                bluetoothOnAutoConnectAt = android.os.SystemClock.elapsedRealtime()
+                chain.proceed()
+            }
+        } catch (e: Throwable) {
+            log(Log.ERROR, TAG, "Failed to hook PhonePolicy.autoConnect: ${e.message}")
+            return
+        }
+        var hooked = 0
+        for (name in listOf("autoConnectHeadset", "autoConnectA2dp", "autoConnectHidHost")) {
+            val m = try {
+                cls.getDeclaredMethod(name, BluetoothDevice::class.java)
+            } catch (e: Throwable) {
+                log(Log.WARN, TAG, "PhonePolicy.$name not found: ${e.message}")
+                continue
+            }
+            hook(m).intercept { chain ->
+                val device = chain.args.getOrNull(0) as? BluetoothDevice
+                if (!isAirPods(device)) return@intercept chain.proceed()
+                val who = device?.address?.takeLast(5)
+                val sinceBluetoothOn = android.os.SystemClock.elapsedRealtime() - bluetoothOnAutoConnectAt
+                val fromBluetoothOn = bluetoothOnAutoConnectAt != 0L && sinceBluetoothOn < BLUETOOTH_ON_AUTOCONNECT_WINDOW_MS
+                // Who asked: the Bluetooth app's own frames, minus the hook framework.
+                val caller = Throwable().stackTrace
+                    .filter { (it.className.startsWith("com.android.bluetooth") || it.className.startsWith("com.oplus")) }
+                    .take(4)
+                    .joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+                    .ifEmpty { "unknown caller" }
+                val hold = fromBluetoothOn && runCatching {
+                    getRemotePreferences("me.kavishdevar.librepods").getBoolean(PREF_HOLD_BT_AUTOCONNECT, false)
+                }.getOrDefault(false)
+                if (hold) {
+                    log(Log.INFO, TAG, "auto-connect: skipped $name(..$who) ${sinceBluetoothOn} ms after Bluetooth turned on ($caller); LibrePods' connection rules decide")
+                    null
+                } else {
+                    val why = if (fromBluetoothOn) "setting off" else "not right after Bluetooth turned on"
+                    log(Log.INFO, TAG, "auto-connect: $name(..$who) allowed, $why ($caller)")
+                    chain.proceed()
+                }
+            }
+            hooked++
+        }
+        log(Log.INFO, TAG, "Hooked PhonePolicy auto-connect ($hooked of 3 profile methods)")
     }
 
     private fun hookColorOsBluetoothBattery(param: PackageLoadedParam) {

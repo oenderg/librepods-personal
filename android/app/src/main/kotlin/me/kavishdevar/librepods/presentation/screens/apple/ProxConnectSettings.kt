@@ -28,15 +28,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.StyledScaffold
 import me.kavishdevar.librepods.presentation.components.primitives.StyledToggle
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
+import me.kavishdevar.librepods.utils.PREF_HOLD_BT_AUTOCONNECT
+import me.kavishdevar.librepods.utils.XposedState
 
 @Composable
 fun ProxConnectSettingsRoute(
@@ -44,9 +50,21 @@ fun ProxConnectSettingsRoute(
     navigateBack: (() -> Unit)?,
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    // Read by the LSPosed hook in the Bluetooth app, so it lives in the module's remote preferences.
+    val xposedPref = remember { XposedRemotePrefProvider.create() }
+    val holdAvailable = XposedState.isAvailable && XposedState.bluetoothScopeEnabled
+    var holdBluetoothAutoConnect by remember {
+        mutableStateOf(xposedPref.getBoolean(PREF_HOLD_BT_AUTOCONNECT, false))
+    }
 
     ProxConnectSettingsScreen(
         navigateBack = navigateBack,
+
+        holdBluetoothAutoConnect = holdBluetoothAutoConnect.takeIf { holdAvailable },
+        onHoldBluetoothAutoConnectChanged = { enabled ->
+            xposedPref.putBoolean(PREF_HOLD_BT_AUTOCONNECT, enabled)
+            holdBluetoothAutoConnect = enabled
+        },
 
         alwaysConnectWhenAccessoryDisconnected = uiState.settings.alwaysConnectWhenAccessoryDisconnected,
         onAlwaysConnectWhenAccessoryDisconnectedChanged = { enabled ->
@@ -111,6 +129,10 @@ fun ProxConnectSettingsRoute(
 fun ProxConnectSettingsScreen(
     navigateBack: (() -> Unit)?,
 
+    /** null hides it (needs the LSPosed module with the Bluetooth app in scope). */
+    holdBluetoothAutoConnect: Boolean?,
+    onHoldBluetoothAutoConnectChanged: (Boolean) -> Unit,
+
     alwaysConnectWhenAccessoryDisconnected: Boolean,
     onAlwaysConnectWhenAccessoryDisconnectedChanged: (Boolean) -> Unit,
 
@@ -148,6 +170,15 @@ fun ProxConnectSettingsScreen(
                 checked = alwaysConnectWhenAccessoryDisconnected,
                 onCheckedChange = onAlwaysConnectWhenAccessoryDisconnectedChanged
             )
+
+            if (holdBluetoothAutoConnect != null) {
+                StyledToggle(
+                    label = stringResource(R.string.hold_bt_autoconnect),
+                    description = stringResource(R.string.hold_bt_autoconnect_description),
+                    checked = holdBluetoothAutoConnect,
+                    onCheckedChange = onHoldBluetoothAutoConnectChanged
+                )
+            }
 
             StyledList(
                 title = stringResource(R.string.prox_connect_on_phone),

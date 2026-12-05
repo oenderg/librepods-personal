@@ -451,6 +451,8 @@
     <string name="overlay_more_settings_description">Customize size, position, looks, and behavior of the overlays.</string>
     <string name="always_connect_when_disconnected">Connect when no other device is connected</string>
     <string name="always_connect_when_disconnected_description">If enabled, the app will automatically connect to AirPods when no other device is connected to it.</string>
+    <string name="hold_bt_autoconnect">Only connect by these rules</string>
+    <string name="hold_bt_autoconnect_description">When Bluetooth turns on, after a restart for example, Android reconnects the last used AirPods right away, even while another device is using them. With this on, they connect only when the rules here allow it.</string>
     <string name="prox_connect_on_phone">Phone Call Rules</string>
     <string name="prox_connect_on_phone_description">Choose when to automatically route phone audio to AirPods.</string>
     <string name="prox_connect_on_media">Media Audio Rules</string>
