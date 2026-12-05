@@ -22,9 +22,11 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifi
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.StyledScaffold
 import me.kavishdevar.librepods.presentation.components.primitives.StyledToggle
+import me.kavishdevar.librepods.presentation.components.primitives.StyledSlider
 import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
+import kotlin.math.roundToInt
 
 @Composable
 fun MicrophoneSettingsRoute(
@@ -42,6 +44,12 @@ fun MicrophoneSettingsRoute(
     var hiResMic by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ENABLED, false)) }
     var onlyBtApps by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ONLY_BT_APPS, true)) }
     var noiseReduction by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_NOISE_REDUCTION, false)) }
+    var silentStart by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_SILENT_START, true)) }
+    var lingerS by remember { mutableStateOf(prefs.getInt(HiResMicManager.KEY_LINGER_S, 0)) }
+    var waitForQuiet by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, false)) }
+    var quietMaxS by remember {
+        mutableStateOf(prefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.MIN_QUIET_MAX_S))
+    }
 
     MicrophoneSettingsScreen(
         hiResMic = hiResMic,
@@ -58,6 +66,30 @@ fun MicrophoneSettingsRoute(
         onNoiseReductionChanged = {
             noiseReduction = it
             prefs.edit().putBoolean(HiResMicManager.KEY_NOISE_REDUCTION, it).apply()
+        },
+        silentStart = silentStart,
+        onSilentStartChanged = {
+            silentStart = it
+            prefs.edit().putBoolean(HiResMicManager.KEY_SILENT_START, it).apply()
+        },
+        lingerS = lingerS,
+        onLingerChanged = {
+            if (it != lingerS) {
+                lingerS = it
+                prefs.edit().putInt(HiResMicManager.KEY_LINGER_S, it).apply()
+            }
+        },
+        waitForQuiet = waitForQuiet,
+        onWaitForQuietChanged = {
+            waitForQuiet = it
+            prefs.edit().putBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, it).apply()
+        },
+        quietMaxS = quietMaxS,
+        onQuietMaxChanged = {
+            if (it != quietMaxS) {
+                quietMaxS = it
+                prefs.edit().putInt(HiResMicManager.KEY_QUIET_MAX_S, it).apply()
+            }
         },
         navigateBack = navigateBack,
         selectedMode = state.controlStates[id]?.getOrNull(0)?.toInt() ?: 0,
@@ -77,7 +109,15 @@ fun MicrophoneSettingsScreen(
     onlyBtApps: Boolean = true,
     onOnlyBtAppsChanged: (Boolean) -> Unit = {},
     noiseReduction: Boolean = false,
-    onNoiseReductionChanged: (Boolean) -> Unit = {}
+    onNoiseReductionChanged: (Boolean) -> Unit = {},
+    silentStart: Boolean = true,
+    onSilentStartChanged: (Boolean) -> Unit = {},
+    lingerS: Int = 0,
+    onLingerChanged: (Int) -> Unit = {},
+    waitForQuiet: Boolean = false,
+    onWaitForQuietChanged: (Boolean) -> Unit = {},
+    quietMaxS: Int = 10,
+    onQuietMaxChanged: (Int) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
 
@@ -142,6 +182,57 @@ fun MicrophoneSettingsScreen(
                 enabled = hiResMic,
                 onCheckedChange = onNoiseReductionChanged
             )
+
+            StyledToggle(
+                label = "Start on the AirPods mic",
+                description = "On: voice messages and other recordings use the AirPods mic from the start. The first " +
+                    "moment (about 0.2–0.5 s) is silent while the AirPods' mic starts, as on an iPhone. Off: the phone " +
+                    "mic records that moment, then the recording switches to the AirPods with an audible jump.",
+                checked = silentStart,
+                enabled = hiResMic,
+                onCheckedChange = onSilentStartChanged
+            )
+
+            StyledToggle(
+                label = "Wait until audio stops",
+                description = "Stopping the AirPods' mic briefly interrupts what's playing on them (about 0.4 s). On: " +
+                    "the mic stays on after a recording until no app has played audio for a second, so an " +
+                    "assistant's spoken reply isn't cut. Off: it stops after the time below.",
+                checked = waitForQuiet,
+                enabled = hiResMic,
+                onCheckedChange = onWaitForQuietChanged
+            )
+
+            StyledSlider(
+                label = "Keep the mic on after recording",
+                value = lingerS.toFloat(),
+                onValueChange = { onLingerChanged(it.roundToInt()) },
+                valueRange = 0f..HiResMicManager.MAX_LINGER_S.toFloat(),
+                snapPoints = listOf(0f, 5f, 10f, 15f, 20f, 30f, 45f, 60f),
+                startLabel = "Off",
+                endLabel = "${HiResMicManager.MAX_LINGER_S} s",
+                description = (if (lingerS == 0) "Off: the AirPods' mic stops as soon as a recording ends."
+                    else "The AirPods' mic keeps running for $lingerS s after a recording ends, so the next one " +
+                        "starts without waiting for it."),
+                enabled = hiResMic && !waitForQuiet,
+                independent = true
+            )
+
+            if (waitForQuiet) {
+                StyledSlider(
+                    label = "Stop anyway after",
+                    value = quietMaxS.toFloat(),
+                    onValueChange = { onQuietMaxChanged(it.roundToInt()) },
+                    valueRange = HiResMicManager.MIN_QUIET_MAX_S.toFloat()..HiResMicManager.MAX_QUIET_MAX_S.toFloat(),
+                    snapPoints = listOf(10f, 15f, 20f, 30f, 45f, 60f),
+                    startLabel = "${HiResMicManager.MIN_QUIET_MAX_S} s",
+                    endLabel = "${HiResMicManager.MAX_QUIET_MAX_S} s",
+                    description = "If audio is still playing $quietMaxS s after a recording ends (music, say), " +
+                        "the mic stops anyway.",
+                    enabled = hiResMic,
+                    independent = true
+                )
+            }
 
             Spacer(modifier = Modifier.height(bottomPadding))
         }

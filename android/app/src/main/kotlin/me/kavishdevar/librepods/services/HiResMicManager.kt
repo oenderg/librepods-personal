@@ -46,8 +46,9 @@ import java.util.concurrent.TimeUnit
  * the AACP 0x58 stream but only start the track once the first AirPods audio is decoded (~1 s):
  * until then the recorder keeps the phone mic instead of getting silence, and if the AirPods never
  * deliver it simply stays there. APM then re-routes active recorders to the now-available submix;
- * after that, gaps are filled with silence so the submix input doesn't disappear mid-recording. The stream keeps running for [LINGER_MS] after the last
- * recorder stops. After STOP, [A2dpStreamRestart] suspends and resumes A2DP instead of upstream's disconnect.
+ * after that, gaps are filled with silence so the submix input doesn't disappear mid-recording. With silent start
+ * ([KEY_SILENT_START]) plain recordings get silence right away instead. The stream keeps running for the linger
+ * time ([KEY_LINGER_S]) after the last recorder stops. After STOP, [A2dpStreamRestart] suspends and resumes A2DP instead of upstream's disconnect.
  */
 class HiResMicManager(private val context: Context) {
     companion object {
@@ -60,19 +61,46 @@ class HiResMicManager(private val context: Context) {
         const val KEY_VOIP = "voip"
         /** DeepFilterNet3 noise suppression on the hi-res mic. Off by default. */
         const val KEY_NOISE_REDUCTION = "noise_reduction"
+        /**
+         * Plain recordings start on our submix with silence until the AirPods' audio arrives, so they never switch
+         * mics mid-sentence (the switch reopens the app's input: a gap and an audible jump). The first ~0.2–0.5 s is
+         * silent, as on an iPhone. Off: the phone mic covers that moment, then the recording switches. On by default.
+         */
+        const val KEY_SILENT_START = "silent_start"
+        /** How long the AirPods' mic keeps running after the last recording ends, in seconds (0–60). Default 0. */
+        const val KEY_LINGER_S = "linger_s"
+        const val MAX_LINGER_S = 60
+        /**
+         * Instead of the linger time, stop once no app has played audio for [QUIET_MS], or after [KEY_QUIET_MAX_S]
+         * seconds at the latest. Stopping restarts A2DP 0.8 s later (400 ms of silence), which with a 0 s linger
+         * muted 1.1 s of Gemini's spoken reply (2026-12-05 19:45:56). Off by default.
+         */
+        const val KEY_WAIT_FOR_QUIET = "wait_for_quiet"
+        const val KEY_QUIET_MAX_S = "quiet_max_s"
+        const val MIN_QUIET_MAX_S = 10
+        const val MAX_QUIET_MAX_S = 60
+        private const val QUIET_MS = 1_000L
+        private const val PLAYER_STATE_STARTED = 2  // AudioPlaybackConfiguration.PLAYER_STATE_STARTED (system API)
         // Set while Conversation Awareness is off because of the stream, so it's restored even if the app dies.
         private const val KEY_CA_PAUSED = "ca_paused_by_stream"
         private const val REDIRECT_WINDOW_MS = 10_000L
         private const val SAMPLE_RATE = 64_000
         // The remote submix only takes up to 48 kHz; at 64 kHz it fell back to 8 kHz (phone-call bandwidth).
         private const val INJECT_RATE = 48_000
-        private const val LINGER_MS = 10_000L
         private const val STALL_MS = 2_000L
         private const val START_DELAY_MS = 600L
+        // A2dpStreamRestart's suspend/resume after a STOP is over by then (800 ms + 400 ms gap).
+        private const val A2DP_RESTART_DONE_MS = 1_300L
         private const val MAX_RESTARTS = 3
         private val ELD_ASC = byteArrayOf(0xF8.toByte(), 0xE6.toByte(), 0x30, 0x00)
         private const val RULE_MATCH_ATTRIBUTE_CAPTURE_PRESET = 2
         private const val ROUTE_FLAG_LOOP_BACK = 2
+        // Sources of plain recordings (voice messages, recorder and camera apps). Assistants (VOICE_RECOGNITION) and
+        // calls (VOICE_COMMUNICATION) may open the call link right after their recorder starts; these don't.
+        private val PLAIN_SOURCES = setOf(
+            MediaRecorder.AudioSource.DEFAULT, MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.CAMCORDER,
+            MediaRecorder.AudioSource.UNPROCESSED
+        )
         private val PRESETS = setOf(
             MediaRecorder.AudioSource.DEFAULT, MediaRecorder.AudioSource.MIC,
             MediaRecorder.AudioSource.CAMCORDER, MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -96,10 +124,13 @@ class HiResMicManager(private val context: Context) {
     @Volatile private var onlyBtApps = prefs.getBoolean(KEY_ONLY_BT_APPS, true)
     @Volatile private var voip = prefs.getBoolean(KEY_VOIP, false)
     @Volatile private var noiseReduction = prefs.getBoolean(KEY_NOISE_REDUCTION, false)
+    @Volatile private var silentStart = prefs.getBoolean(KEY_SILENT_START, true)
     // An app call whose call link the module blocked: allowed to use the hi-res mic in MODE_IN_COMMUNICATION.
     @Volatile private var voipCall = false
     // Set when the module refuses an app's Bluetooth-mic request; the next recording gets the hi-res mic.
     @Volatile private var redirectedAt = 0L
+    // When the last STOP was sent: A2dpStreamRestart suspends A2DP 0.8–1.2 s later, so don't START into that.
+    @Volatile private var stoppedAt = 0L
     @Volatile private var redirectSession = false
 
     // Armed state
@@ -131,6 +162,10 @@ class HiResMicManager(private val context: Context) {
         if (key == KEY_NOISE_REDUCTION) {
             noiseReduction = p.getBoolean(KEY_NOISE_REDUCTION, false)
             Log.i(TAG, "noiseReduction=$noiseReduction")
+        }
+        if (key == KEY_SILENT_START) {
+            silentStart = p.getBoolean(KEY_SILENT_START, true)
+            Log.i(TAG, "silentStart=$silentStart")
         }
         if (key == KEY_VOIP) {
             voip = p.getBoolean(KEY_VOIP, false)
@@ -424,6 +459,15 @@ class HiResMicManager(private val context: Context) {
                     Log.i(TAG, "recorders: $desc; AirPods sent no audio earlier, staying on the phone mic")
                 } else if (!streaming && onlyBtApps && !redirectPending()) {
                     Log.i(TAG, "recorders: $desc; no Bluetooth-mic request, leaving them on the phone mic")
+                } else if (!streaming && startJob == null && ours.all { it.clientAudioSource in PLAIN_SOURCES } &&
+                    am.mode == AudioManager.MODE_NORMAL && !redirectPending() &&
+                    System.currentTimeMillis() - stoppedAt > A2DP_RESTART_DONE_MS
+                ) {
+                    // A plain recording with nobody asking for the Bluetooth mic: start right away, so the phone mic
+                    // only covers the AirPods' own start (~400 ms) instead of ~1 s. People start talking right after
+                    // tapping record in a voice message.
+                    Log.i(TAG, "recorder(s) started: $desc; plain recording, starting stream now")
+                    startStream(silent = silentStart)
                 } else if (!streaming && startJob == null) {
                     // Apps that want the Bluetooth mic (Gemini voice) open the call link right after
                     // their recorder starts; even one START/STOP pair at that moment crashed the AirPods
@@ -466,17 +510,60 @@ class HiResMicManager(private val context: Context) {
                 }
                 // Nobody is talking into the mic any more, so Conversation Awareness can work again during the linger.
                 resumeConversationAwareness(device)
-                Log.i(TAG, "no recorders left; stopping stream in ${LINGER_MS / 1000}s unless one comes back")
+                // Read here, so a change applies to the next stop. 0 stops right away (still off this thread: stopping
+                // joins the decode thread).
+                if (prefs.getBoolean(KEY_WAIT_FOR_QUIET, false)) {
+                    val maxS = prefs.getInt(KEY_QUIET_MAX_S, MIN_QUIET_MAX_S).coerceIn(MIN_QUIET_MAX_S, MAX_QUIET_MAX_S)
+                    Log.i(TAG, "no recorders left; stopping stream once audio is quiet (at most ${maxS}s) unless one comes back")
+                    stopJob = scope.launch {
+                        val start = System.currentTimeMillis()
+                        var quietSince = 0L
+                        val reason: String
+                        while (true) {
+                            val now = System.currentTimeMillis()
+                            val playing = othersPlaying()
+                            if (playing.isNotEmpty()) quietSince = 0L else if (quietSince == 0L) quietSince = now
+                            if (quietSince != 0L && now - quietSince >= QUIET_MS) {
+                                reason = "audio quiet after ${(now - start) / 100 / 10.0}s"; break
+                            }
+                            if (now - start >= maxS * 1000L) {
+                                reason = "still playing after ${maxS}s (${playing.joinToString()})"; break
+                            }
+                            delay(200)
+                        }
+                        synchronized(this@HiResMicManager) {
+                            stopJob = null
+                            if (streaming) stopStream(reason, sendStop = true)
+                        }
+                    }
+                    return
+                }
+                val lingerS = prefs.getInt(KEY_LINGER_S, 0).coerceIn(0, MAX_LINGER_S)
+                Log.i(TAG, "no recorders left; stopping stream in ${lingerS}s unless one comes back")
                 stopJob = scope.launch {
-                    delay(LINGER_MS)
+                    delay(lingerS * 1000L)
                     synchronized(this@HiResMicManager) {
                         stopJob = null
-                        if (streaming) stopStream("idle ${LINGER_MS / 1000}s", sendStop = true)
+                        if (streaming) stopStream("idle ${lingerS}s", sendStop = true)
                     }
                 }
             }
         }
     }
+
+    /** Usages of other apps' players that are playing right now (our injector track doesn't count). */
+    private fun othersPlaying(): List<String> = runCatching {
+        val st = android.media.AudioPlaybackConfiguration::class.java.getMethod("getPlayerState")
+        val uidM = android.media.AudioPlaybackConfiguration::class.java.getMethod("getClientUid")
+        val me = android.os.Process.myUid()
+        am.activePlaybackConfigurations
+            .filter { st.invoke(it) as Int == PLAYER_STATE_STARTED && uidM.invoke(it) as Int != me }
+            .map { "usage ${it.audioAttributes.usage}" }
+    }.getOrElse {
+        if (!playerCheckFailed) { playerCheckFailed = true; Log.w(TAG, "can't read player states; treating audio as quiet", it) }
+        emptyList()
+    }
+    private var playerCheckFailed = false
 
     private fun recordersActive(): Boolean =
         am.activeRecordingConfigurations.any { it.clientAudioSource in PRESETS }
@@ -490,8 +577,15 @@ class HiResMicManager(private val context: Context) {
 
     // --- Stream -------------------------------------------------------------------------------
 
-    private fun startStream() {
+    // Set by startStream for the decode loop: feed silence until the AirPods' audio arrives (plain recordings only;
+    // an assistant or call has already been recording the phone mic during the 600 ms wait, so silence would cut it).
+    // A phone-mic bridge instead (recording the phone mic ourselves) got only silence, since Android doesn't let
+    // LibrePods record in the background, and its second recorder made the app's capture drop out (2026-12-05 19:24).
+    @Volatile private var silentThisStream = false
+
+    private fun startStream(silent: Boolean = false) {
         val d = device ?: return
+        silentThisStream = silent
         queue.clear()
         lastAuAt = System.currentTimeMillis()
         collectJob = scope.launch {
@@ -540,6 +634,7 @@ class HiResMicManager(private val context: Context) {
         if (redirectSession) { redirectSession = false; redirectedAt = System.currentTimeMillis() }
         stopJob?.cancel(); stopJob = null
         if (sendStop) {
+            stoppedAt = System.currentTimeMillis()
             runCatching { device?.endMicrophoneStream(resetA2dp = false) }
                 .onSuccess { A2dpStreamRestart.afterMicStop(context, scope, ::callActive) }
                 .onFailure { Log.w(TAG, "STOP failed", it) }
@@ -574,7 +669,7 @@ class HiResMicManager(private val context: Context) {
             val resampler = Resampler64To48()
             val injector = track?.let { t ->
                 HiResInjector(t, INJECT_RATE) {
-                    Log.i(TAG, "first AirPods audio after ${System.currentTimeMillis() - startedAt} ms " +
+                    Log.i(TAG, "first audio in the submix after ${System.currentTimeMillis() - startedAt} ms " +
                         "(capacity ${t.bufferCapacityInFrames * 1000 / INJECT_RATE} ms); recorders move to the AirPods mic")
                 }
             }
@@ -594,6 +689,21 @@ class HiResMicManager(private val context: Context) {
                 injector?.offer(filtered)
                 return filtered
             }
+            // Silent start: keep the injector playing silence until the AirPods' audio arrives. Playing is what moves
+            // the recorders to our submix, so they move right away instead of mid-sentence.
+            var feedSilence = silentThisStream && injector != null
+            val silence10ms = ByteArray(INJECT_RATE / 100 * 2)
+            fun topUpSilence() {
+                val inj = injector ?: return
+                // Enough to start playback (it waits for 100 ms), then only a little, so the AirPods' audio
+                // doesn't queue up behind it.
+                val want = if (inj.playing) 20 else 110
+                while (inj.queuedMs() < want) emit(silence10ms)
+            }
+            if (feedSilence) {
+                Log.i(TAG, "silent start: recorders move to the AirPods mic now, silent until its audio arrives")
+                topUpSilence()
+            }
             fun drainOutput() {
                 while (true) {
                     val o = codec.dequeueOutputBuffer(info, 0)
@@ -607,11 +717,16 @@ class HiResMicManager(private val context: Context) {
                     agc.process(pcm)
                     dump?.agc?.write(pcm)
                     val out = resampler.process(pcm)
+                    if (feedSilence) {
+                        feedSilence = false
+                        Log.i(TAG, "silent start: AirPods audio after ${System.currentTimeMillis() - startedAt} ms")
+                    }
                     emit(out)
                 }
             }
             try {
                 while (workerRunning) {
+                    if (feedSilence) topUpSilence()
                     val au = queue.poll(POLL_MS, TimeUnit.MILLISECONDS)
                     if (au != null) {
                         dump?.au(au)
