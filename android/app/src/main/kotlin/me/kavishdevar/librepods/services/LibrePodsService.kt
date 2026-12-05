@@ -2412,6 +2412,23 @@ class LibrePodsService: Service() {
         }
     }
 
+    /**
+     * A bud going in reconnects audio only if this phone had the AirPods before they came out (LibrePods released
+     * the audio then, or it's still connected), or if the AirPods are connected to no device and the "Connect when
+     * no other device is connected" rule is on. Otherwise a put-in seen over BLE while a Mac had them connected this
+     * phone, bypassing the connection rules.
+     */
+    private fun shouldReconnectOnPutIn(device: Device<*, *, *>): Boolean {
+        val mac = device.macAddress
+        if (mac in audioReleasedByLibrePods) return true
+        if (isAudioConnected(device.bluetoothDevice) != false) return true
+        val apple = device as? AppleDevice ?: return true
+        val accessoryState = apple.state.value.state
+        if (accessoryState == AccessoryState.Disconnected && apple.settings.value.alwaysConnectWhenAccessoryDisconnected) return true
+        Log.i(TAG, "Bud went in, but this phone didn't have ${mac.toRedactedString()} (AirPods: $accessoryState); leaving it to the connection rules")
+        return false
+    }
+
     private fun processComponentStateChange(
         device: Device<*, *, *>,
         previousComponentState: Set<DeviceComponentState>,
@@ -2422,16 +2439,15 @@ class LibrePodsService: Service() {
         val new = earPresenceOf(newComponentState)
         if (old == new) return
 
-        Log.d(TAG, "earPresence: $old -> $new")
-
-        // new != NONE because old!=new
-        if (old == EarPresence.NONE) {
-            showIsland(
-                device = device,
-                type = IslandType.CONNECTED
-            )
-            Log.i(TAG, "User put in at least one component, showing island.")
+        // The state starts empty (unknown) and is never reset to empty, so an empty previous state is the first
+        // reading after LibrePods started, not a bud going in. Treating it as one connected audio right after a
+        // reboot, ignoring the connection rules, while a Mac was playing on the AirPods (2026-12-05 15:25).
+        if (previousComponentState.isEmpty()) {
+            Log.d(TAG, "earPresence: first reading $new for ${device.macAddress.toRedactedString()}; not a put-in")
+            return
         }
+
+        Log.d(TAG, "earPresence: $old -> $new")
 
         if (new == EarPresence.NONE && appDataRepository.settings.value.islandSettings.keepCompactVisible) {
             islandWindow.close()
@@ -2450,7 +2466,16 @@ class LibrePodsService: Service() {
                     )
                 } else if (isAutoConnectPaused(device.macAddress, "ear detection")) {
                     // Disconnected manually; wait for the user to connect again.
+                } else if (!shouldReconnectOnPutIn(device)) {
+                    // The phone didn't have the AirPods; the connection rules decide.
                 } else {
+                    // Only here: the "connected" island showed on every put-in, also when the phone wasn't
+                    // connected and stayed that way (a bud going in while a Mac had the AirPods).
+                    showIsland(
+                        device = device,
+                        type = IslandType.CONNECTED
+                    )
+                    Log.i(TAG, "User put in at least one component, showing island.")
                     Log.d(
                         TAG,
                         "User put in at least one component, enabling audio for device ${device.macAddress.toRedactedString()}"
@@ -2500,7 +2525,11 @@ class LibrePodsService: Service() {
             new == EarPresence.NONE -> {
                 cancelPendingA2dpReceiver(device.macAddress)
                 MediaController.sendPause(force = true)
-                if (disconnectWhenNotWearing) {
+                if (disconnectWhenNotWearing && isAudioConnected(device.bluetoothDevice) == false) {
+                    // Ear state also arrives over BLE while another device has the AirPods. Marking audio as
+                    // released here made the next put-in connect this phone, which never had them.
+                    Log.d(TAG, "All components out of ${device.macAddress.toRedactedString()}, but this phone has no audio connection to them; nothing to release")
+                } else if (disconnectWhenNotWearing) {
                     Log.d(
                         TAG,
                         "Disconnecting audio for device ${device.macAddress.toRedactedString()} because user took out all components and disconnectWhenNotWearing is true"
