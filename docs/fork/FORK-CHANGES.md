@@ -15,6 +15,9 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
   - Adds *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`, **off by default**).
   - When disabled, requires an active `STATE_PLAYING` `MediaSession` (via `LibrePodsNotificationListener`), preventing muted YouTube home-feed previews or games from stealing audio.
+- **No AirPods takeover after a reboot (`7f9b9b4`, `90a6016`):**
+  - When Bluetooth turns on, Android's `PhonePolicy.autoConnect()` reconnects the last used audio device before LibrePods starts, which took the AirPods from a Mac that was playing. *Configure automatic connections → Only connect by these rules* (off by default, needs the LSPosed module for Bluetooth) makes the `com.android.bluetooth` hook skip that reconnect for AirPods within 10 s of Bluetooth turning on (ColorOS runs part of it later on another thread), so LibrePods' connection rules decide.
+  - LibrePods' first ear reading after starting no longer counts as a bud going in, and a bud going in reconnects the phone only if the phone had the AirPods before they came out (or they're connected to no device and *Connect when no other device is connected* is on). The "connected" island shows only when the phone keeps or reconnects them.
 
 ## Stability, BLE & Protocol Fixes
 - **BLE scanner & battery-drain fixes (`076130e`, upstream `#911`):**
