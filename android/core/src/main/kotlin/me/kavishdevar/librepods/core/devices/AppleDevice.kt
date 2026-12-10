@@ -224,9 +224,16 @@ class AppleDevice(
 
     override fun disconnect() {
         cancelConnectionScope()
+        // Forget who had the audio: the AirPods report it again on the next connection, and the service only acts
+        // when it changes. Kept, a reconnect while the Mac was still playing repeated the old "Mac has it" and
+        // nothing handed phone sounds to the speaker, so the next notification took the AirPods from the Mac.
+        val defaults = AppleState()
         _state.update {
             it.copy(
-                lastDisconnected = System.currentTimeMillis()
+                lastDisconnected = System.currentTimeMillis(),
+                owns = defaults.owns,
+                audioSource = defaults.audioSource,
+                connectedDevices = defaults.connectedDevices
             )
         }
         _connectionState.update {

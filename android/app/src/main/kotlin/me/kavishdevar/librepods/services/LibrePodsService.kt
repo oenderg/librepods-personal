@@ -117,6 +117,7 @@ private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
 // their audio source counts as stale while the phone is playing (see shouldClaimInsteadOfYield).
 private const val CLAIM_AFTER_MEDIA_START_MS = 5_000L
 private const val CLAIM_AFTER_A2DP_CONNECT_MS = 10_000L
+private const val PENDING_CLAIM_MAX_AGE_MS = 15_000L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -229,6 +230,12 @@ class LibrePodsService: Service() {
     private var phoneMediaStartedAt = 0L
     @Volatile
     private var phoneA2dpConnectedAt = 0L
+
+    // Phone playback that started before the AirPods listed their other devices: the takeover message goes to those
+    // devices, so it waits until they're known. Without it the Mac never learned the phone took the AirPods, answered
+    // its own play with "Device already routed" and stayed silent (2026-12-10 16:10: play 2 s after connecting).
+    @Volatile
+    private var claimPendingSince = 0L
 
     // Devices disconnected on this phone outside LibrePods, e.g. from Android's
     // Bluetooth menu (A2DP goes through DISCONNECTING only when this phone asks
@@ -989,6 +996,7 @@ class LibrePodsService: Service() {
         // handshake, so sending AACP ownership first lets the AirPods begin
         // tearing down the Mac stream in parallel with Android's PAL route switch.
         if (localMac != null && hasOtherPeer) {
+            claimPendingSince = 0L
             Log.i(TAG, "Smart Routing: claiming ownership & sending hijack request for ${connectedApple.macAddress.toRedactedString()}")
             serviceCoroutineScope.launch {
                 connectedApple.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
@@ -998,6 +1006,9 @@ class LibrePodsService: Service() {
                     connectedApple.aacp.sendHijackRequest(localMac)
                 }
             }
+        } else if (localMac != null && connectedApple.state.value.connectedDevices.isEmpty()) {
+            Log.i(TAG, "Smart Routing: ${connectedApple.macAddress.toRedactedString()} hasn't listed its other devices yet; claiming once it does")
+            claimPendingSince = SystemClock.elapsedRealtime()
         }
 
         if (wasYielded) {
@@ -1194,13 +1205,19 @@ class LibrePodsService: Service() {
 
     private fun onDeviceDisconnected(mac: MacAddress) {
         aclDroppedAt[mac] = SystemClock.elapsedRealtime()
+        if (devices.value[mac] is AppleDevice) claimPendingSince = 0L
         audioYieldedToOtherDevice.remove(mac)
         audioDisconnectingDevices.remove(mac)
         audioReleasedByLibrePods.remove(mac)
         pendingAudioReleaseChecks.remove(mac)?.cancel()
         cancelPendingA2dpReceiver(mac)
-        clearYieldedAudioStrategies()
-        scheduleRestoreSpeakerVolume()
+        // Every ACL disconnect lands here, also short LE links other apps open to trackers. Keep phone audio
+        // on the speaker while AirPods are still handed to another device: undoing it sent the next
+        // notification sound to the AirPods, which took them from the Mac mid-playback.
+        if (audioYieldedToOtherDevice.isEmpty()) {
+            clearYieldedAudioStrategies()
+            scheduleRestoreSpeakerVolume()
+        }
         Log.i(TAG, "Device disconnected: $mac")
         val device = devices.value[mac]?: return
         device.disconnect()
@@ -1669,11 +1686,30 @@ class LibrePodsService: Service() {
                             device.aacp.sendMediaInformationNewDevice(localMac, peer.macAddress.value)
                             device.aacp.sendAddTiPiDevice(localMac, peer.macAddress.value)
                         }
+                        val pendingSince = claimPendingSince
+                        if (newPeers.isNotEmpty() && pendingSince != 0L) {
+                            claimPendingSince = 0L
+                            val age = SystemClock.elapsedRealtime() - pendingSince
+                            if (age < PENDING_CLAIM_MAX_AGE_MS && MediaController.isPhoneMediaPlaying()) {
+                                Log.i(TAG, "Smart Routing: other devices now known; sending the takeover held back ${age} ms ago")
+                                device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
+                                device.aacp.sendMediaInformataion(localMac, streamingState = false)
+                                device.aacp.sendSmartRoutingShowUI(localMac)
+                                device.aacp.sendHijackRequest(localMac)
+                            }
+                        }
                     }
                 }
 
                 if (state.owns != previousState.owns && !state.owns) {
-                    yieldOwnershipToOtherDevice(device, "OWNS_CONNECTION -> false")
+                    if (shouldClaimInsteadOfYield()) {
+                        // Right after the phone starts playing, the AirPods can report "not yours" while they settle
+                        // the takeover; yielding then paused both the phone and the Mac (2026-12-10 16:13:03).
+                        Log.i(TAG, "Smart Routing: ${device.macAddress.toRedactedString()} reports OWNS_CONNECTION false, but this phone just started playing or connected; claiming instead of yielding")
+                        restoreYieldedAudioDevice(forceHijack = true)
+                    } else {
+                        yieldOwnershipToOtherDevice(device, "OWNS_CONNECTION -> false")
+                    }
                 }
 
                 if (state.audioSource != previousState.audioSource) {
