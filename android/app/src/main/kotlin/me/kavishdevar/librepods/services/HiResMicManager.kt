@@ -615,6 +615,9 @@ class HiResMicManager(private val context: Context) {
     // LibrePods record in the background, and its second recorder made the app's capture drop out (2026-12-05 19:24).
     @Volatile private var silentThisStream = false
 
+    /** Called just before each stream START: the AirPods then take this phone as their audio source. */
+    var onStreamStarting: (() -> Unit)? = null
+
     private fun startStream(silent: Boolean = false) {
         val d = device ?: return
         silentThisStream = silent
@@ -632,6 +635,7 @@ class HiResMicManager(private val context: Context) {
         // Debug: cacheDir/hires_codec holds a codec ID to request instead of 130 (0x82).
         val codec = runCatching { java.io.File(context.cacheDir, "hires_codec").readText().trim().toInt() }.getOrDefault(0x82)
         pauseConversationAwareness(d)
+        onStreamStarting?.invoke()
         val sent = d.requestMicrophoneStream(codec)
         Log.i(TAG, "stream START sent=$sent codec=$codec")
     }

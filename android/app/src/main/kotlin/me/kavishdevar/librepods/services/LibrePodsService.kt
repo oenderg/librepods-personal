@@ -889,7 +889,24 @@ class LibrePodsService: Service() {
     }
 
     // --- Hi-res mic (AACP 0x58) -------------------------------------------------------
-    private val hiResMic by lazy { HiResMicManager(this) }
+    private val hiResMic by lazy {
+        HiResMicManager(this).also {
+            it.onStreamStarting = { serviceCoroutineScope.launch(Dispatchers.Main) { claimForHiResMic() } }
+        }
+    }
+
+    /**
+     * The AirPods make this phone their audio source as soon as the mic stream starts, and the Mac pauses
+     * (2026-12-14). Staying yielded then left the phone's sound (an assistant's spoken reply) on the muted speaker,
+     * so take the AirPods over the same way starting playback does.
+     */
+    private fun claimForHiResMic() {
+        val d = devices.value.values.filterIsInstance<AppleDevice>()
+            .firstOrNull { it.connectionState.value == ConnectionState.CONNECTED } ?: return
+        if (!audioYieldedToOtherDevice.contains(d.macAddress) && d.state.value.owns) return
+        Log.i(TAG, "Hi-res mic starting while another device has ${d.macAddress.toRedactedString()}; taking the AirPods over")
+        restoreYieldedAudioDevice(forceHijack = true)
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun observeHiResMic() {
