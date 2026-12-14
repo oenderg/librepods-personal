@@ -1763,7 +1763,18 @@ class LibrePodsService: Service() {
                         localMac != null &&
                         src.mac.value.equals(localMac, ignoreCase = true)
                     ) {
-                        audioYieldedToOtherDevice.remove(device.macAddress)
+                        // The AirPods made this phone their audio source on their own while LibrePods was
+                        // yielded (e.g. the hi-res mic starting). Dropping only the flag left phone audio on the
+                        // muted speaker, and the next play saw nothing to undo (2026-12-14 23:17): undo it all.
+                        if (audioYieldedToOtherDevice.remove(device.macAddress)) {
+                            Log.i(
+                                TAG,
+                                "Smart Routing: ${device.macAddress.toRedactedString()} made this phone its audio source while yielded; undoing the yield"
+                            )
+                            speakerVolumeJob?.cancel()
+                            clearYieldedAudioStrategies()
+                            if (!hasActiveA2dpDevice()) setActiveAudioDevice(device.bluetoothDevice)
+                        }
                     }
                 }
 
