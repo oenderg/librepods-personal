@@ -57,7 +57,7 @@ class HiResMicManager(private val context: Context) {
         const val KEY_ENABLED = "enabled"
         /** true: only recordings whose Bluetooth-mic request the module redirected get the hi-res mic. */
         const val KEY_ONLY_BT_APPS = "only_bt_apps"
-        /** Research: keep app calls on A2DP with the hi-res mic (module blocks their SCO). Off by default. */
+        /** Experimental: keep app calls on A2DP with the hi-res mic (module blocks their SCO). Off by default. */
         const val KEY_VOIP = "voip"
         /** DeepFilterNet3 noise suppression on the hi-res mic. Off by default. */
         const val KEY_NOISE_REDUCTION = "noise_reduction"

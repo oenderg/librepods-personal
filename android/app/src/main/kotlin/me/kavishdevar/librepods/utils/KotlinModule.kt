@@ -28,7 +28,7 @@ const val PREF_HIRES_BLOCK_SCO = "hires_block_sco"
 const val ACTION_HIRES_SCO_REDIRECTED = "me.kavishdevar.librepods.HIRES_SCO_REDIRECTED"
 /** Remote pref: when Bluetooth turns on, don't let Android reconnect AirPods; LibrePods' connection rules decide. */
 const val PREF_HOLD_BT_AUTOCONNECT = "hold_bt_autoconnect"
-/** Remote pref (research): keep app calls (VoIP) off the AirPods' call link so they can use A2DP + the hi-res mic. */
+/** Remote pref (experimental): keep app calls (VoIP) off the AirPods' call link so they can use A2DP + the hi-res mic. */
 const val PREF_HIRES_VOIP = "hires_voip"
 /** Sent by the module (system_server) when it kept an app's call off the AirPods' call link (extras: uid). */
 const val ACTION_HIRES_VOIP_SCO_BLOCKED = "me.kavishdevar.librepods.HIRES_VOIP_SCO_BLOCKED"
@@ -217,7 +217,7 @@ class KotlinModule: XposedModule() {
     }
 
     /**
-     * Research: during any call (MODE_IN_COMMUNICATION included) the audio policy engine removes A2DP from the
+     * Experimental: during any call (MODE_IN_COMMUNICATION included) the audio policy engine removes A2DP from the
      * phone strategy, and on this phone A2DP is offloaded on the primary output, so a render policy mix can't
      * override it either. For an app call (uid >= 10000) while the AirPods are on A2DP, tell the native policy
      * NORMAL instead: call audio then follows the media rules (AirPods by default, earpiece/speaker still selectable).
@@ -318,7 +318,7 @@ class KotlinModule: XposedModule() {
     }
 
     /**
-     * Research: let the call app choose between the AirPods, the earpiece and the speaker, as with Bluetooth headphones.
+     * Experimental: let the call app choose between the AirPods, the earpiece and the speaker, as with Bluetooth headphones.
      *
      * Call apps (Nagram 2026-12-02, decompiled) show "Bluetooth" only when getCommunicationDevice() is a Bluetooth call
      * device (SCO / LE / hearing aid); during a hidden app call it was the A2DP link, so the picker showed the earpiece.
@@ -402,7 +402,7 @@ class KotlinModule: XposedModule() {
     }
 
     /**
-     * Research: give an app call on A2DP its own volume, like a call on the Bluetooth call link.
+     * Experimental: give an app call on A2DP its own volume, like a call on the Bluetooth call link.
      *
      * Over A2DP the AirPods' level is the stream that drives absolute volume (AVRCP). In call mode AudioService picks
      * VOICE_CALL, except when the call stream goes to A2DP, where it falls back to MUSIC ("TODO(b/382704431): remove
@@ -439,7 +439,7 @@ class KotlinModule: XposedModule() {
     }
 
     /**
-     * Research: an app call (not a phone call) that asks for the AirPods as its communication device would open
+     * Experimental: an app call (not a phone call) that asks for the AirPods as its communication device would open
      * the Bluetooth call link (SCO), which suspends A2DP and drops the mic to call quality. When the remote pref
      * is on, drop that request so the call stays on A2DP; LibrePods then routes call audio there and feeds the
      * hi-res mic. Phone calls (Telecom managed calls) are never touched.

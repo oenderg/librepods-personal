@@ -43,6 +43,7 @@ fun MicrophoneSettingsRoute(
     val prefs = LocalContext.current.getSharedPreferences(HiResMicManager.PREFS, android.content.Context.MODE_PRIVATE)
     var hiResMic by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ENABLED, false)) }
     var onlyBtApps by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_ONLY_BT_APPS, true)) }
+    var voip by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_VOIP, false)) }
     var noiseReduction by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_NOISE_REDUCTION, false)) }
     var silentStart by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_SILENT_START, true)) }
     var lingerS by remember { mutableStateOf(prefs.getInt(HiResMicManager.KEY_LINGER_S, 0)) }
@@ -61,6 +62,11 @@ fun MicrophoneSettingsRoute(
         onOnlyBtAppsChanged = {
             onlyBtApps = it
             prefs.edit().putBoolean(HiResMicManager.KEY_ONLY_BT_APPS, it).apply()
+        },
+        voip = voip,
+        onVoipChanged = {
+            voip = it
+            prefs.edit().putBoolean(HiResMicManager.KEY_VOIP, it).apply()
         },
         noiseReduction = noiseReduction,
         onNoiseReductionChanged = {
@@ -108,13 +114,15 @@ fun MicrophoneSettingsScreen(
     onHiResMicChanged: (Boolean) -> Unit = {},
     onlyBtApps: Boolean = true,
     onOnlyBtAppsChanged: (Boolean) -> Unit = {},
+    voip: Boolean = false,
+    onVoipChanged: (Boolean) -> Unit = {},
     noiseReduction: Boolean = false,
     onNoiseReductionChanged: (Boolean) -> Unit = {},
     silentStart: Boolean = true,
     onSilentStartChanged: (Boolean) -> Unit = {},
     lingerS: Int = 0,
     onLingerChanged: (Int) -> Unit = {},
-    waitForQuiet: Boolean = false,
+    waitForQuiet: Boolean = HiResMicManager.DEFAULT_WAIT_FOR_QUIET,
     onWaitForQuietChanged: (Boolean) -> Unit = {},
     quietMaxS: Int = 10,
     onQuietMaxChanged: (Int) -> Unit = {}
@@ -172,6 +180,16 @@ fun MicrophoneSettingsScreen(
                 checked = onlyBtApps,
                 enabled = hiResMic,
                 onCheckedChange = onOnlyBtAppsChanged
+            )
+
+            StyledToggle(
+                label = "App calls on the hi-res mic (experimental)",
+                description = "Calls in apps like WhatsApp, Telegram or Discord stay on the AirPods' music link and " +
+                    "use the hi-res mic instead of switching to the Bluetooth call link. Needs the LSPosed module " +
+                    "with System Framework in its scope. Phone calls are not affected.",
+                checked = voip,
+                enabled = hiResMic,
+                onCheckedChange = onVoipChanged
             )
 
             StyledToggle(

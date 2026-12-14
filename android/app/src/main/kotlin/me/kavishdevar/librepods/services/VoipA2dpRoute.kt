@@ -7,7 +7,7 @@ import android.media.AudioManager
 import android.util.Log
 
 /**
- * Research: sends app-call audio (USAGE_VOICE_COMMUNICATION) to the AirPods' A2DP link.
+ * Experimental: sends app-call audio (USAGE_VOICE_COMMUNICATION) to the AirPods' A2DP link.
  *
  * During a call (MODE_IN_COMMUNICATION counts as "in call") the default audio policy engine removes every A2DP
  * device from the phone strategy, and a preferred device for that strategy can't override it. Dynamic policy
