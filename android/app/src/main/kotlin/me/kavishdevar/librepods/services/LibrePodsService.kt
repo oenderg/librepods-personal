@@ -111,6 +111,7 @@ private const val TAG = "LibrePodsService"
 // A2DP and HFP disconnect within a few hundred ms of each other; wait this long
 // before deciding the user disconnected the device's audio.
 private const val AUDIO_RELEASE_GRACE_MS = 3_000L
+private const val COLOROS_BATTERY_RESEND_DELAY_MS = 1_000L
 private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
 
 // How long after the phone starts media, or after the AirPods' A2DP connects to it, a report that another device is
@@ -1383,6 +1384,14 @@ class LibrePodsService: Service() {
 
     private fun onAudioProfileStateChanged(bluetoothDevice: BluetoothDevice, state: Int, isA2dp: Boolean) {
         val mac = MacAddress(bluetoothDevice.address)
+        if (state == BluetoothProfile.STATE_CONNECTED || state == BluetoothProfile.STATE_DISCONNECTED) {
+            scheduleColorOsBatteryResend(mac)
+            // With a dead control link the AirPods reopen HFP and drop it every ~50 s (2026-12-03, 2026-12-14), and
+            // no Smart Routing report arrives. A profile change is a cheap moment to make sure the link still answers.
+            (devices.value[mac] as? AppleDevice)
+                ?.takeIf { it.connectionState.value == ConnectionState.CONNECTED }
+                ?.aacp?.checkLinkAsync("${if (isA2dp) "A2DP" else "HFP"} ${if (state == BluetoothProfile.STATE_CONNECTED) "connected" else "dropped"}")
+        }
         when (state) {
             BluetoothProfile.STATE_CONNECTED -> {
                 if (manuallyDisconnected.remove(mac)) {
@@ -2667,6 +2676,25 @@ class LibrePodsService: Service() {
             } else {
                 Log.d(TAG, "U SDK Extension <7")
             }
+        }
+    }
+
+    private val colorOsBatteryResendJobs = ConcurrentHashMap<MacAddress, Job>()
+
+    /**
+     * ColorOS clears a headset's status-bar battery whenever one of its audio profiles connects or
+     * drops, and the AirPods drop HFP every ~50 s while another device has them (2026-12-14 14:11).
+     * The levels only came back on the next battery change, so the bar was gone most of the time.
+     * Send them again once the profile change has settled.
+     */
+    private fun scheduleColorOsBatteryResend(mac: MacAddress) {
+        colorOsBatteryResendJobs.remove(mac)?.cancel()
+        colorOsBatteryResendJobs[mac] = serviceCoroutineScope.launch {
+            delay(COLOROS_BATTERY_RESEND_DELAY_MS)
+            colorOsBatteryResendJobs.remove(mac)
+            val device = devices.value[mac] as? AppleDevice ?: return@launch
+            if (device.connectionState.value != ConnectionState.CONNECTED) return@launch
+            broadcastColorOsBattery(device)
         }
     }
 

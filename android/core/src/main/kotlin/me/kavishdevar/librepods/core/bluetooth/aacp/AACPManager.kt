@@ -21,6 +21,7 @@ package me.kavishdevar.librepods.core.bluetooth.aacp
 import android.bluetooth.BluetoothSocket
 import android.os.ParcelUuid
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import android.util.Log
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,7 @@ import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.audio.MicrophoneFrame
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AppleDevice
+import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.BatterySource
 import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.DeviceComponent
@@ -68,6 +70,7 @@ import java.nio.ByteOrder
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** How long the AirPods may stay silent on a freshly connected channel before it counts as dead. */
@@ -76,6 +79,16 @@ private val SILENT_LINK_TIMEOUT = 10.seconds
 /** Reconnects for a silent channel within [SILENT_RECONNECT_WINDOW_MS] before giving up. */
 private const val MAX_SILENT_RECONNECTS = 2
 private const val SILENT_RECONNECT_WINDOW_MS = 5 * 60_000L
+
+/** With nothing from the AirPods for this long, ask them for a reply to make sure the channel still works. */
+private val IDLE_PROBE_AFTER = 5.minutes
+private val IDLE_CHECK_INTERVAL = 1.minutes
+
+/** How long the AirPods get to answer a probe before the channel counts as dead. */
+private val PROBE_REPLY_TIMEOUT = 3.seconds
+
+/** Probes closer together than this are skipped (HFP can come and go every few seconds). */
+private const val MIN_PROBE_INTERVAL_MS = 30_000L
 
 class AACPManager(private val device: AppleDevice) {
     private val macParts = device.macAddress.value.split(":")
@@ -100,6 +113,14 @@ class AACPManager(private val device: AppleDevice) {
 
     @Volatile
     private var lastSilentReconnectAt = 0L
+
+    /** When the AirPods last sent anything ([SystemClock.elapsedRealtime]). */
+    @Volatile
+    private var lastReceivedAt = 0L
+
+    @Volatile
+    private var lastProbeAt = 0L
+    private val probeInFlight = AtomicBoolean(false)
 
     private var readerJob: Job? = null
     private var initJob: Job? = null
@@ -256,6 +277,7 @@ class AACPManager(private val device: AppleDevice) {
                             break
                         }
                         if (bytesRead > 0) {
+                            lastReceivedAt = SystemClock.elapsedRealtime()
                             if (answeredSocket !== newSocket) {
                                 answeredSocket = newSocket
                                 silentReconnects = 0
@@ -277,6 +299,7 @@ class AACPManager(private val device: AppleDevice) {
             }
 
             CoroutineScope(Dispatchers.IO).launch { watchForSilentLink(newSocket) }
+            CoroutineScope(Dispatchers.IO).launch { watchForIdleLink(newSocket) }
         }
         return true
     }
@@ -299,10 +322,106 @@ class AACPManager(private val device: AppleDevice) {
         silentReconnects++
         lastSilentReconnectAt = now
         Log.w(TAG, "AirPods sent nothing ${SILENT_LINK_TIMEOUT} after connecting; reconnecting ($silentReconnects/$MAX_SILENT_RECONNECTS)")
-        device.closeAacp()
-        delay(1.seconds)
-        if (socket != null) return // something else connected meanwhile
-        device.connect()
+        reopen(expected)
+    }
+
+    /**
+     * A channel can also go quiet later: on 2026-12-14 it answered the handshake at 14:00:23 and then sent nothing
+     * for 37 minutes. Ear detection, battery and Smart Routing were dead, no "the Mac is playing" report came, so the
+     * phone never yielded and notification sounds took the AirPods from the Mac. The AirPods also reopened HFP and
+     * dropped it every ~50 s, as on 2026-12-03. Restarting LibrePods gave a working channel at once.
+     */
+    private suspend fun watchForIdleLink(expected: BluetoothSocket) {
+        while (socket === expected && expected.isConnected) {
+            delay(IDLE_CHECK_INTERVAL)
+            if (socket !== expected || !expected.isConnected) return
+            val idleMs = SystemClock.elapsedRealtime() - lastReceivedAt
+            if (idleMs >= IDLE_PROBE_AFTER.inWholeMilliseconds) {
+                checkLink("nothing for ${idleMs / 1000} s")
+            }
+        }
+    }
+
+    /**
+     * Makes sure the AirPods still answer on this channel; if they don't, reopens only the control channel.
+     * Call it when something suggests the channel may be dead (the AirPods changing audio profiles, for one).
+     * A2DP and HFP aren't touched, so this can't move the audio to the phone.
+     */
+    fun checkLinkAsync(reason: String) {
+        CoroutineScope(Dispatchers.IO).launch { checkLink(reason) }
+    }
+
+    private suspend fun checkLink(reason: String) {
+        val expected = socket ?: return
+        if (!expected.isConnected) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastProbeAt < MIN_PROBE_INTERVAL_MS) return
+        if (!probeInFlight.compareAndSet(false, true)) return
+        try {
+            lastProbeAt = now
+            val sentAt = SystemClock.elapsedRealtime()
+            Log.i(TAG, "Checking the control link ($reason)")
+            // The handshake: the AirPods answer it at any time, and LibrePods already sends it twice on every connect.
+            if (!connectService4()) {
+                if (socket === expected) reopenIfAllowed(expected, "probe couldn't be sent")
+                return
+            }
+            val deadline = sentAt + PROBE_REPLY_TIMEOUT.inWholeMilliseconds
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (lastReceivedAt >= sentAt) {
+                    Log.i(TAG, "Control link answered in ${lastReceivedAt - sentAt} ms")
+                    return
+                }
+                if (socket !== expected) return
+                delay(100.milliseconds)
+            }
+            if (lastReceivedAt >= sentAt || socket !== expected) return
+            reopenIfAllowed(expected, "no answer within $PROBE_REPLY_TIMEOUT")
+        } finally {
+            probeInFlight.set(false)
+        }
+    }
+
+    private fun reopenIfAllowed(expected: BluetoothSocket, why: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSilentReconnectAt > SILENT_RECONNECT_WINDOW_MS) silentReconnects = 0
+        if (silentReconnects >= MAX_SILENT_RECONNECTS) {
+            Log.w(TAG, "Control link looks dead ($why); not reopening, already reopened $silentReconnects times")
+            return
+        }
+        silentReconnects++
+        lastSilentReconnectAt = now
+        Log.w(TAG, "Control link looks dead ($why); reopening it ($silentReconnects/$MAX_SILENT_RECONNECTS)")
+        reopen(expected)
+    }
+
+    /**
+     * Swaps the control channel for a new one while the device stays CONNECTED. Going through DISCONNECTED would let
+     * the service restore audio policies, and Android connects A2DP when a policy goes back to allowed, which is a
+     * takeover. Calling [AppleDevice.connect] would connect A2DP and HFP outright.
+     */
+    private fun reopen(expected: BluetoothSocket) {
+        synchronized(connectionLock) {
+            if (socket !== expected) return
+            initJob?.cancel()
+            initJob = null
+            readerJob?.cancel()
+            readerJob = null
+            heartRateSession?.close()
+            heartRateSession = null
+            sensorFrames.reset()
+            socket = null
+        }
+        runCatching { expected.close() }
+        // Forget who had the audio, so the new channel's report counts as a change and the service acts on it.
+        val defaults = AppleState()
+        device.updateState {
+            it.copy(owns = defaults.owns, audioSource = defaults.audioSource, connectedDevices = defaults.connectedDevices)
+        }
+        if (!connect()) {
+            Log.w(TAG, "Couldn't reopen the control link")
+            device.onAacpSocketClosed()
+        }
     }
 
     private fun handleUnexpectedDisconnect(closedSocket: BluetoothSocket) {
