@@ -857,7 +857,8 @@ class AACPManager(private val device: AppleDevice) {
                 try {
                     // Emit in arrival order: one coroutine per frame on Dispatchers.IO let frames overtake
                     // each other (~5-9 % out of order), which garbled AAC-ELD's overlap and sounded robotic.
-                    MicrophoneFrame.parsePacket(packet).forEach { frame ->
+                    // Replies to START/STOP (e.g. `58 00 00 00 03 00 01 01 01`) are shorter than any audio packet.
+                    if (packet.size >= 22) MicrophoneFrame.parsePacket(packet).forEach { frame ->
                         device.emitMicrophoneFrame(frame)
                     }
                 } catch (e: Exception) {
