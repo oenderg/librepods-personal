@@ -46,7 +46,7 @@ fun MicrophoneSettingsRoute(
     var noiseReduction by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_NOISE_REDUCTION, false)) }
     var silentStart by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_SILENT_START, true)) }
     var lingerS by remember { mutableStateOf(prefs.getInt(HiResMicManager.KEY_LINGER_S, 0)) }
-    var waitForQuiet by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, false)) }
+    var waitForQuiet by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, HiResMicManager.DEFAULT_WAIT_FOR_QUIET)) }
     var quietMaxS by remember {
         mutableStateOf(prefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.MIN_QUIET_MAX_S))
     }
