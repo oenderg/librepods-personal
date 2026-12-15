@@ -103,9 +103,17 @@ class AACPManager(private val device: AppleDevice) {
     // kept the second, which stayed open but silent (2026-12-03 10:04).
     private val connectGate = Any()
 
-    /** The socket the AirPods last sent anything on; the silent-link check compares against it. */
+    /**
+     * The socket the AirPods last sent a report (`04 00 04 00 …`) on; the link checks compare against it. Handshake
+     * replies don't count: on 2026-12-15 a channel answered every handshake (status 0x85) but never carried a report,
+     * so Smart Routing was dead while both checks saw an answer.
+     */
     @Volatile
     private var answeredSocket: BluetoothSocket? = null
+
+    /** When the current socket connected ([SystemClock.elapsedRealtime]). */
+    @Volatile
+    private var socketOpenedAt = 0L
 
     /** Reconnects made because the AirPods sent nothing; reset once they answer. */
     @Volatile
@@ -237,6 +245,7 @@ class AACPManager(private val device: AppleDevice) {
             readerJob?.cancel()
             val previousSocket = socket
             socket = newSocket
+            socketOpenedAt = SystemClock.elapsedRealtime()
             if (previousSocket != null && previousSocket !== newSocket) {
                 runCatching { previousSocket.close() }
             }
@@ -278,7 +287,7 @@ class AACPManager(private val device: AppleDevice) {
                         }
                         if (bytesRead > 0) {
                             lastReceivedAt = SystemClock.elapsedRealtime()
-                            if (answeredSocket !== newSocket) {
+                            if (answeredSocket !== newSocket && isReport(buffer, bytesRead)) {
                                 answeredSocket = newSocket
                                 silentReconnects = 0
                             }
@@ -305,10 +314,10 @@ class AACPManager(private val device: AppleDevice) {
     }
 
     /**
-     * The AirPods answer the handshake within a second. If a channel stays open but they never
-     * send anything on it, they are not using it: ear detection, battery and Smart Routing are
-     * all dead while the socket still looks connected, and nothing would ever reconnect it.
-     * Close it and connect again, a couple of times at most.
+     * The AirPods answer the handshake and send their first reports within a second. If a channel stays open but
+     * they never send a report on it (only handshake replies, or nothing), they are not using it: ear detection,
+     * battery and Smart Routing are all dead while the socket still looks connected, and nothing would ever
+     * reconnect it. Close it and connect again, a couple of times at most.
      */
     private suspend fun watchForSilentLink(expected: BluetoothSocket) {
         delay(SILENT_LINK_TIMEOUT)
@@ -316,12 +325,12 @@ class AACPManager(private val device: AppleDevice) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastSilentReconnectAt > SILENT_RECONNECT_WINDOW_MS) silentReconnects = 0
         if (silentReconnects >= MAX_SILENT_RECONNECTS) {
-            Log.w(TAG, "AirPods sent nothing ${SILENT_LINK_TIMEOUT} after connecting; giving up after $silentReconnects reconnects")
+            Log.w(TAG, "AirPods sent no report ${SILENT_LINK_TIMEOUT} after connecting; giving up after $silentReconnects reconnects")
             return
         }
         silentReconnects++
         lastSilentReconnectAt = now
-        Log.w(TAG, "AirPods sent nothing ${SILENT_LINK_TIMEOUT} after connecting; reconnecting ($silentReconnects/$MAX_SILENT_RECONNECTS)")
+        Log.w(TAG, "AirPods sent no report ${SILENT_LINK_TIMEOUT} after connecting; reconnecting ($silentReconnects/$MAX_SILENT_RECONNECTS)")
         reopen(expected)
     }
 
@@ -359,6 +368,12 @@ class AACPManager(private val device: AppleDevice) {
         if (!probeInFlight.compareAndSet(false, true)) return
         try {
             lastProbeAt = now
+            // Answering the handshake isn't enough: a channel that has never carried a report is dead for Smart
+            // Routing. The silent-link check covers the first SILENT_LINK_TIMEOUT; after that, reopen it here.
+            if (answeredSocket !== expected && now - socketOpenedAt >= SILENT_LINK_TIMEOUT.inWholeMilliseconds) {
+                reopenIfAllowed(expected, "no report since it opened ${(now - socketOpenedAt) / 1000} s ago ($reason)")
+                return
+            }
             val sentAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "Checking the control link ($reason)")
             // The handshake: the AirPods answer it at any time, and LibrePods already sends it twice on every connect.
@@ -484,6 +499,11 @@ class AACPManager(private val device: AppleDevice) {
             return false
         }
     }
+
+    /** A report from the AirPods starts with `04 00 04 00`; handshake replies start with `01 00 04 00`. */
+    private fun isReport(buffer: ByteArray, length: Int): Boolean =
+        length >= 4 && buffer[0] == 0x04.toByte() && buffer[1] == 0x00.toByte() &&
+            buffer[2] == 0x04.toByte() && buffer[3] == 0x00.toByte()
 
     @OptIn(ExperimentalStdlibApi::class)
     fun processPacket(packet: ByteArray) {
