@@ -107,9 +107,13 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` and `ProximityCardWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
 
 ## New AirPods Page (off by default)
-- *Settings → New AirPods page* shows the shared COUI page (`:ui`) for the connected AirPods: battery, listening mode, Adaptive slider, Off setting, Conversation Awareness, name, equalizer, connect and disconnect.
+- *Settings → New AirPods page* shows the shared COUI page (`:ui`) for the connected AirPods: battery, listening mode, Adaptive slider, Off setting, Conversation Awareness, name, equalizer, connect and disconnect. Behind it: audio and microphone settings, press and hold, call controls, head gestures, accessibility, charge limit and EN 352.
 - A picked listening mode counts once the AirPods report it; without an answer the page goes back to the real one.
 - Everything it doesn't have yet opens the existing pages.
+- Settings that don't work in LibrePods yet are listed there, greyed out with "Not available yet".
+- The microphone and the listening modes for press and hold survive a disconnect: the AirPods never report them.
+- The head gestures switch works: off means no head tracking during a call.
+- A setting goes back if its value couldn't be sent.
 
 ## Upstream PRs Integrated
 - `#850` (`30ff029`) — Toggle listening mode app shortcut
