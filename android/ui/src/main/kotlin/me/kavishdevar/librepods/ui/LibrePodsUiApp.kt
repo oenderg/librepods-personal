@@ -59,6 +59,9 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -554,6 +557,46 @@ private fun PlainNavigationBar(
     }
 }
 
+/**
+ * Long names shrink to fit while the title is large. LargeTopAppBar moves its text size towards the small title's
+ * while the page scrolls, and the shrinking fades out along the way: the small title is left as it is.
+ */
+@Composable
+private fun TopBarTitle(title: String) {
+    val style = LocalCouiTextStyle.current
+    val sizeRatio = style.fontSize.value / CouiTopAppBarDefaults.titleTextStyle().fontSize.value
+    BasicText(
+        text = title,
+        modifier = Modifier.shrinkToFit(minTitleScale(sizeRatio)),
+        style = style,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 70% while the title is at least half as large again as the small one, 100% at the small one's size. */
+internal fun minTitleScale(sizeRatio: Float): Float = 1f - 0.3f * ((sizeRatio - 1f) / 0.5f).coerceIn(0f, 1f)
+
+/** How far a line of [width] shrinks to fit into [available]. Below [min] it's cut off instead. */
+internal fun titleScale(width: Int, available: Int, min: Float): Float =
+    if (width <= available) 1f else (available.toFloat() / width).coerceAtLeast(min)
+
+/** Draws a line of text smaller if it's too wide. Its height and baseline stay those of the full size. */
+private fun Modifier.shrinkToFit(minScale: Float): Modifier = layout { measurable, constraints ->
+    val width = measurable.maxIntrinsicWidth(constraints.maxHeight)
+    val scale = titleScale(width, constraints.maxWidth, minScale)
+    val lineWidth = if (width * scale <= constraints.maxWidth + 1) width else (constraints.maxWidth / scale).toInt()
+    val line = measurable.measure(constraints.copy(minWidth = 0, maxWidth = lineWidth))
+    val baseline = line[FirstBaseline]
+    layout((line.width * scale).roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth), line.height) {
+        line.placeWithLayer(0, 0) {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(0f, baseline.toFloat() / line.height)
+        }
+    }
+}
+
 @Composable
 private fun TabPageScaffold(
     title: String,
@@ -576,14 +619,7 @@ private fun TabPageScaffold(
         containerColor = pageColors.background,
         topBar = {
             LargeTopAppBar(
-                title = {
-                    BasicText(
-                        text = title,
-                        style = LocalCouiTextStyle.current,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+                title = { TopBarTitle(title) },
                 navigationIcon = { if (onBack != null) BackButton(onBack, dark) },
                 scrollBehavior = scrollBehavior,
                 dark = dark,

@@ -87,6 +87,18 @@ class DeviceUiStateTest {
     }
 
     @Test
+    fun longTitlesShrinkOnlyAsFarAsNeeded() {
+        val min = minTitleScale(sizeRatio = 1.8f)
+        assertEquals(0.7f, min)
+        assertEquals(1f, titleScale(width = 300, available = 900, min))
+        assertEquals(1f, titleScale(width = 900, available = 900, min))
+        assertEquals(0.9f, titleScale(width = 1000, available = 900, min))
+        assertEquals(0.7f, titleScale(width = 3000, available = 900, min))
+        // The small title isn't touched
+        assertEquals(1f, titleScale(width = 3000, available = 900, minTitleScale(sizeRatio = 1f)))
+    }
+
+    @Test
     fun everyRouteSurvivesAnIntent() {
         val routes = listOf(
             SubRoute.AudioAndRouting, SubRoute.Equalizer, SubRoute.AutomaticConnections, SubRoute.Microphone,
