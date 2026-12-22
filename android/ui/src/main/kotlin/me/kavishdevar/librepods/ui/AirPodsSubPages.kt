@@ -62,15 +62,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -81,6 +85,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1619,6 +1624,46 @@ private fun PrivacyAndSensorsSubPage(state: LibrePodsUiState, dark: Boolean) {
     }
 }
 
+/** Outlined ear with a small filled shield, set apart from the ear by a gap. */
+@Composable
+private fun HearingShieldIcon(tint: Color, size: Dp = 64.dp) {
+    val ear = rememberVectorPainter(AppIcons.hearingHealth())
+    Canvas(
+        Modifier
+            .size(size)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+    ) {
+        with(ear) { draw(this@Canvas.size, colorFilter = ColorFilter.tint(tint)) }
+        val width = this.size.width * 0.36f
+        val height = width * 1.18f
+        val left = this.size.width - width - this.size.width * 0.04f
+        val top = this.size.height - height - this.size.height * 0.05f
+        val shield = Path().apply {
+            // Point at the top, straight shoulders, sides curving to a point at the bottom
+            moveTo(left + width / 2f, top)
+            lineTo(left + width, top + height * 0.18f)
+            lineTo(left + width, top + height * 0.50f)
+            cubicTo(
+                left + width, top + height * 0.76f,
+                left + width * 0.78f, top + height * 0.92f,
+                left + width / 2f, top + height,
+            )
+            cubicTo(
+                left + width * 0.22f, top + height * 0.92f,
+                left, top + height * 0.76f,
+                left, top + height * 0.50f,
+            )
+            lineTo(left, top + height * 0.18f)
+            close()
+        }
+        val corner = width * 0.12f
+        val gap = width * 0.22f
+        drawPath(shield, tint, style = Stroke(corner + gap * 2f, join = StrokeJoin.Round), blendMode = BlendMode.Clear)
+        drawPath(shield, tint)
+        drawPath(shield, tint, style = Stroke(corner, join = StrokeJoin.Round))
+    }
+}
+
 @Composable
 internal fun En352SetupSheet(
     visible: MutableState<Boolean>,
@@ -1649,20 +1694,7 @@ internal fun En352SetupSheet(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(CircleShape)
-                        .background(pageColors.accent.copy(alpha = if (dark) 0.20f else 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.hearingHealth(),
-                        contentDescription = null,
-                        tint = pageColors.accent,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
+                HearingShieldIcon(tint = pageColors.accent)
             }
 
             Text(
