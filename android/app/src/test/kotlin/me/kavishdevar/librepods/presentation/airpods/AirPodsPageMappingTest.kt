@@ -183,6 +183,40 @@ class AirPodsPageMappingTest {
 
     // Changes the AirPods haven't confirmed
 
+    private fun KeptControls.byte(identifier: ControlCommandIdentifier) = values[identifier]?.firstOrNull()?.toInt()
+
+    @Test
+    fun aChangeDuringADropLeavesTheOtherValuesAlone() {
+        val kept = KeptControls()
+        kept.update(true, controls(ControlCommandIdentifier.CLICK_HOLD_INTERVAL to 1, ControlCommandIdentifier.VOLUME_SWIPE_MODE to 1))
+        kept.update(true, emptyMap())
+        kept.update(false, controls(ControlCommandIdentifier.VOLUME_SWIPE_MODE to 2))
+        kept.update(false, emptyMap())
+        assertEquals(1, kept.byte(ControlCommandIdentifier.CLICK_HOLD_INTERVAL))
+        assertEquals(1, kept.byte(ControlCommandIdentifier.VOLUME_SWIPE_MODE))
+    }
+
+    @Test
+    fun valuesStayUntilTheNextConnectionReportsThem() {
+        val kept = KeptControls()
+        kept.update(false, controls(ControlCommandIdentifier.CLICK_HOLD_INTERVAL to 1))
+        assertEquals(1, kept.byte(ControlCommandIdentifier.CLICK_HOLD_INTERVAL))
+        kept.update(true, controls(ControlCommandIdentifier.VOLUME_SWIPE_MODE to 1))
+        assertEquals(1, kept.byte(ControlCommandIdentifier.CLICK_HOLD_INTERVAL))
+        kept.update(true, controls(ControlCommandIdentifier.VOLUME_SWIPE_MODE to 1, ControlCommandIdentifier.CLICK_HOLD_INTERVAL to 2))
+        assertEquals(2, kept.byte(ControlCommandIdentifier.CLICK_HOLD_INTERVAL))
+    }
+
+    @Test
+    fun earDetectionStartsOverWithEveryConnection() {
+        val kept = KeptControls()
+        kept.update(true, controls(ControlCommandIdentifier.EAR_DETECTION_CONFIG to 2))
+        kept.update(false, emptyMap())
+        assertEquals(2, kept.byte(ControlCommandIdentifier.EAR_DETECTION_CONFIG))
+        kept.update(true, controls(ControlCommandIdentifier.VOLUME_SWIPE_MODE to 1))
+        assertEquals(null, kept.byte(ControlCommandIdentifier.EAR_DETECTION_CONFIG))
+    }
+
     @Test
     fun aSentModeIsNotAReport() {
         val reported = AirPodsReports()

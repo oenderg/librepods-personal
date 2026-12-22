@@ -111,6 +111,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - A picked listening mode counts once the AirPods report it; without an answer the page goes back to the real one.
 - Everything it doesn't have yet opens the existing pages.
 - Settings that don't work in LibrePods yet are listed there, greyed out with "Not available yet".
+- When the AirPods drop out, LibrePods waits 5 s before it leaves their pages (old and new). A reconnect before that keeps the page open.
 - The volume swipe wait time uses the values AirPods and Apple devices use (0 Default, 1 Longer, 2 Longest). The previous page sends one more, so it names the same value one step shorter.
 - The microphone and the listening modes for press and hold survive a disconnect: the AirPods never report them.
 - The head gestures switch works: off means no head tracking during a call.

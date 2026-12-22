@@ -38,8 +38,7 @@ internal class AirPodsPageViewModel(
     private val pending = MutableStateFlow(PendingChanges())
     private val reports = AirPodsReports()
 
-    /** Kept while disconnected: LibrePods clears its own copy, but the page still shows the last values. */
-    private var controls: ControlValues = emptyMap()
+    private val controls = KeptControls()
 
     private val _uiState = MutableStateFlow(
         pageState(device.state.value to device.settings.value, device.metadata.value, device.connectionState.value, isPremium.value, pending.value),
@@ -72,8 +71,8 @@ internal class AirPodsPageViewModel(
         val (state, saved) = stateAndSettings
         reports.update(state)
         remembered.remember(reports.unreported)
-        if (state.controlStates.isNotEmpty()) controls = state.controlStates
-        val known = remembered.values + controls
+        controls.update(connection == ConnectionState.CONNECTED, state.controlStates)
+        val known = remembered.values + controls.values
         val open = changes.settle(reports, known, state.customEq)
         if (open != changes) pending.compareAndSet(changes, open)
         val page = airPodsPageState(

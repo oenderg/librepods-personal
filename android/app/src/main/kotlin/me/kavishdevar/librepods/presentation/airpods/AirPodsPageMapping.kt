@@ -66,6 +66,29 @@ internal data class PendingChanges(
     )
 }
 
+/** The last known control values. LibrePods clears its own copy on a disconnect, but the page still shows them. */
+internal class KeptControls {
+    var values: ControlValues = emptyMap()
+        private set
+    private var earlier: ControlValues = emptyMap()
+    private var wasConnected = false
+
+    fun update(isConnected: Boolean, controls: ControlValues) {
+        if (isConnected && !wasConnected) {
+            // The AirPods report their values one by one. LibrePodsService starts over with ear detection.
+            earlier = values - ControlCommandIdentifier.EAR_DETECTION_CONFIG
+        }
+        wasConnected = isConnected
+        if (controls.isEmpty()) return
+        if (isConnected) {
+            values = earlier + controls
+        } else if (values.isEmpty()) {
+            // From LibrePods's database. Later ones are changes that can't be sent and are taken back.
+            values = controls
+        }
+    }
+}
+
 /**
  * What the AirPods themselves reported last. LibrePods writes a change into its own state before the AirPods have
  * answered, so that can't tell whether the change went through.

@@ -20,7 +20,6 @@ import kotlinx.coroutines.channels.Channel
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.AppleDevice
-import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
 import me.kavishdevar.librepods.presentation.airpods.rememberAirPodsUiState
 import me.kavishdevar.librepods.presentation.airpods.rememberNewAirPodsPage
@@ -50,30 +49,16 @@ fun AppNavGraph(
     LaunchedEffect(currentDevice) {
         val device = currentDevice as? AppleDevice ?: return@LaunchedEffect
 
-        var wasConnected = false
-
-        device.connectionState.collect { state ->
-            when (state) {
-                ConnectionState.CONNECTED -> {
-                    wasConnected = true
-                }
-
-                ConnectionState.DISCONNECTED -> {
-                    if (!wasConnected) return@collect
-
-                    while (
-                        backStack.size > 1 &&
-                        backStack.lastOrNull() is DeviceScreen &&
-                        // The new page stays open: it has its own Connect button
-                        !(newAirPodsPage && backStack.lastOrNull() is Screen.AppleScreen)
-                    ) {
-                        val completed = CompletableDeferred<Unit>()
-                        backRequests.send(completed)
-                        completed.await()
-                    }
-                }
-
-                else -> Unit
+        device.connectionState.collectConnectionLost {
+            while (
+                backStack.size > 1 &&
+                backStack.lastOrNull() is DeviceScreen &&
+                // The new page stays open: it has its own Connect button
+                !(newAirPodsPage && backStack.lastOrNull() is Screen.AppleScreen)
+            ) {
+                val completed = CompletableDeferred<Unit>()
+                backRequests.send(completed)
+                completed.await()
             }
         }
     }
