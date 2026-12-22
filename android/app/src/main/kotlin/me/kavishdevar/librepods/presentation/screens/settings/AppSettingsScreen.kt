@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeInput
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.airpods.rememberNewAirPodsPage
 import me.kavishdevar.librepods.presentation.components.common.AppInfoCard
 import me.kavishdevar.librepods.presentation.components.common.DeviceInfoCard
 import me.kavishdevar.librepods.presentation.components.primitives.StyledBottomSheet
@@ -76,6 +78,7 @@ import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItem
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
 import me.kavishdevar.librepods.presentation.components.primitives.StyledScaffold
+import me.kavishdevar.librepods.presentation.components.primitives.StyledToggle
 import me.kavishdevar.librepods.presentation.components.primitives.styledListItem
 import me.kavishdevar.librepods.presentation.components.primitives.styledToggle
 import me.kavishdevar.librepods.presentation.icons.LocalIcons
@@ -209,6 +212,16 @@ fun AppSettingsScreen(
                 StyledListItem(
                     contentText = stringResource(R.string.appearance),
                     onClick = navigateToAppAppearanceScreen
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                var newAirPodsPage by rememberNewAirPodsPage()
+                StyledToggle(
+                    label = stringResource(R.string.new_airpods_page),
+                    description = stringResource(R.string.new_airpods_page_description),
+                    checked = newAirPodsPage,
+                    onCheckedChange = { newAirPodsPage = it }
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))

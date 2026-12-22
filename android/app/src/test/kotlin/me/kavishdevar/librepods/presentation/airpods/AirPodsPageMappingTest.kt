@@ -1,0 +1,280 @@
+package me.kavishdevar.librepods.presentation.airpods
+
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
+import me.kavishdevar.librepods.core.devices.AirPodsModel
+import me.kavishdevar.librepods.core.devices.AirPodsSpecs
+import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.core.devices.Battery
+import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.BatterySource
+import me.kavishdevar.librepods.core.devices.BatteryStatus
+import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.ui.BatteryCharge
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.DeviceBattery
+import me.kavishdevar.librepods.ui.DeviceConnectionState
+import me.kavishdevar.librepods.ui.EqualizerState
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.SubRoute
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AirPodsPageMappingTest {
+    private val flatEq = CustomEq(state = 1, low = 50, mid = 50, high = 50)
+
+    private fun battery(component: BatteryComponent, level: Int, status: BatteryStatus) =
+        Battery(component, level, status, BatterySource.AACP, 0L)
+
+    private fun controls(vararg values: Pair<ControlCommandIdentifier, Int>): ControlValues =
+        values.associate { (identifier, value) -> identifier to byteArrayOf(value.toByte()) }
+
+    private fun page(
+        model: AirPodsModel = AirPodsModel.AIRPODS_PRO_3,
+        firmware: String = "9B47",
+        connection: ConnectionState = ConnectionState.CONNECTED,
+        battery: Set<Battery> = emptySet(),
+        controls: ControlValues = emptyMap(),
+        customEq: CustomEq = flatEq,
+        reportedMode: ListeningMode? = ListeningMode.Transparency,
+        pending: PendingChanges = PendingChanges(),
+        isPremium: Boolean = true,
+    ) = airPodsPageState(
+        macAddress = MacAddress("00:00:00:00:00:01"),
+        connection = connection,
+        metadata = AppleMetadata(name = "Test AirPods", model = model, version3 = firmware),
+        battery = battery,
+        controls = controls,
+        customEq = customEq,
+        reportedMode = reportedMode,
+        pending = pending,
+        isPremium = isPremium,
+    )
+
+    private fun packet(mode: Int, destination: PacketDestination) = ControlCommandPacket(
+        ControlCommand(ControlCommandIdentifier.LISTENING_MODE, byteArrayOf(mode.toByte())),
+        destination,
+    )
+
+    // Battery
+
+    @Test
+    fun chargingAndOptimizedChargingStayApart() {
+        val battery = setOf(
+            battery(BatteryComponent.LEFT, 76, BatteryStatus.OPTIMIZED_CHARGING),
+            battery(BatteryComponent.RIGHT, 45, BatteryStatus.NOT_CHARGING),
+            battery(BatteryComponent.CASE, 5, BatteryStatus.CHARGING),
+        ).toDeviceBattery()
+        assertEquals(
+            DeviceBattery(
+                left = BatteryReading(76, BatteryCharge.Optimized),
+                right = BatteryReading(45),
+                case = BatteryReading(5, BatteryCharge.Charging),
+            ),
+            battery,
+        )
+    }
+
+    @Test
+    fun partsThatAreAwayShowTheirLastLevel() {
+        val battery = setOf(battery(BatteryComponent.CASE, 80, BatteryStatus.DISCONNECTED)).toDeviceBattery()
+        assertEquals(BatteryReading(80, stale = true), battery.case)
+    }
+
+    @Test
+    fun unknownLevelsAreNotShownAsNumbers() {
+        val battery = setOf(
+            battery(BatteryComponent.LEFT, 0, BatteryStatus.DISCONNECTED),
+            battery(BatteryComponent.RIGHT, -1, BatteryStatus.NOT_CHARGING),
+            battery(BatteryComponent.CASE, 127, BatteryStatus.UNKNOWN),
+        ).toDeviceBattery()
+        assertEquals(DeviceBattery(), battery)
+    }
+
+    @Test
+    fun onePodOnly() {
+        val battery = setOf(battery(BatteryComponent.LEFT, 64, BatteryStatus.NOT_CHARGING)).toDeviceBattery()
+        assertEquals(DeviceBattery(left = BatteryReading(64)), battery)
+    }
+
+    @Test
+    fun overEarModelsHaveOneBattery() {
+        val page = page(
+            model = AirPodsModel.AIRPODS_MAX_USBC,
+            battery = setOf(battery(BatteryComponent.HEADSET, 52, BatteryStatus.NOT_CHARGING)),
+        )
+        assertTrue(page.info.overEar)
+        assertEquals(DeviceBattery(headset = BatteryReading(52)), page.battery)
+    }
+
+    // Capabilities
+
+    @Test
+    fun modelsWithoutListeningModesHaveNoSelector() {
+        assertNull(page(model = AirPodsModel.AIRPODS_4).listeningMode)
+        assertNull(page(model = AirPodsModel.AIRPODS_4).conversationAwareness)
+    }
+
+    @Test
+    fun theFirstProHasNoAdaptiveAndNoOffSetting() {
+        val listening = page(model = AirPodsModel.AIRPODS_PRO_1, firmware = "7A305").listeningMode!!
+        assertEquals(listOf(ListeningMode.Transparency, ListeningMode.NoiseCancellation), listening.modes)
+        assertFalse(listening.offSettingSupported)
+    }
+
+    @Test
+    fun theEqualizerNeedsFirmware9() {
+        assertNull(page(firmware = "8B39").equalizer)
+        assertNull(page(firmware = "").equalizer)
+        assertEquals(
+            EqualizerState(custom = true, low = 0.7f, mid = 0.5f, high = 0.2f),
+            page(customEq = CustomEq(state = 2, low = 70, mid = 50, high = 20)).equalizer,
+        )
+    }
+
+    @Test
+    fun valuesNobodyReportedAreLeftOut() {
+        assertNull(page(reportedMode = null).listeningMode)
+        assertNull(page().conversationAwareness)
+        val known = controls(ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG to 2)
+        assertEquals(false, page(controls = known).conversationAwareness)
+        assertNull(page(controls = known, isPremium = false).conversationAwareness)
+    }
+
+    @Test
+    fun controlValues() {
+        val listening = page(
+            controls = controls(
+                ControlCommandIdentifier.ALLOW_OFF_OPTION to 1,
+                ControlCommandIdentifier.AUTO_ANC_STRENGTH to 95,
+            ),
+        ).listeningMode!!
+        assertTrue(listening.offAllowed)
+        assertEquals(0.95f, listening.adaptiveLevel)
+        assertFalse(
+            page(controls = controls(ControlCommandIdentifier.ALLOW_OFF_OPTION to 2)).listeningMode!!.offAllowed,
+        )
+    }
+
+    @Test
+    fun connectionStates() {
+        assertEquals(DeviceConnectionState.Connected, page(connection = ConnectionState.CONNECTED).connection)
+        assertEquals(DeviceConnectionState.Nearby, page(connection = ConnectionState.AVAILABLE).connection)
+        for (away in listOf(ConnectionState.CONNECTING, ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED)) {
+            assertEquals(DeviceConnectionState.Offline, page(connection = away).connection)
+        }
+    }
+
+    // Changes the AirPods haven't confirmed
+
+    @Test
+    fun aSentModeIsNotAReport() {
+        val reported = ReportedListeningMode()
+        val received = packet(2, PacketDestination.HOST)
+        val sent = packet(4, PacketDestination.DEVICE)
+        // LibrePods writes the new mode into its control values as soon as it sends it
+        reported.update(
+            AppleState(
+                controlStates = controls(ControlCommandIdentifier.LISTENING_MODE to 4),
+                aacpPackets = listOf(received, sent),
+            ),
+        )
+        assertEquals(ListeningMode.NoiseCancellation, reported.mode)
+        reported.update(AppleState(aacpPackets = listOf(received, sent, packet(4, PacketDestination.HOST))))
+        assertEquals(ListeningMode.Adaptive, reported.mode)
+        assertEquals(2, reported.reports)
+    }
+
+    @Test
+    fun theSavedModeCountsUntilTheFirstReportAndTheLastOneSurvivesADisconnect() {
+        val reported = ReportedListeningMode()
+        reported.update(AppleState(controlStates = controls(ControlCommandIdentifier.LISTENING_MODE to 3)))
+        assertEquals(ListeningMode.Transparency, reported.mode)
+        reported.update(AppleState(aacpPackets = listOf(packet(2, PacketDestination.HOST))))
+        reported.update(AppleState())
+        assertEquals(ListeningMode.NoiseCancellation, reported.mode)
+        // Same length as before, but a new connection
+        reported.update(AppleState(aacpPackets = listOf(packet(4, PacketDestination.HOST))))
+        assertEquals(ListeningMode.Adaptive, reported.mode)
+    }
+
+    @Test
+    fun aPickedModeIsShownUntilAReportThatCameAfterIt() {
+        val reported = ReportedListeningMode()
+        val first = packet(2, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = listOf(first)))
+        // Adaptive, then right back to Noise Cancellation, which the old report already says
+        val pending = PendingChanges(mode = PickedMode(ListeningMode.NoiseCancellation, reported.reports))
+        assertEquals(pending, pending.settle(reported, emptyMap(), flatEq))
+
+        val adaptive = packet(4, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = listOf(first, adaptive)))
+        assertEquals(pending, pending.settle(reported, emptyMap(), flatEq))
+        assertEquals(
+            ListeningMode.NoiseCancellation,
+            page(reportedMode = reported.mode, pending = pending).listeningMode?.mode,
+        )
+
+        reported.update(AppleState(aacpPackets = listOf(first, adaptive, packet(2, PacketDestination.HOST))))
+        assertEquals(PendingChanges(), pending.settle(reported, emptyMap(), flatEq))
+    }
+
+    @Test
+    fun aDraggedLevelStaysUntilItWasSent() {
+        val pending = PendingChanges(adaptiveLevel = 0.634f)
+        val before = controls(ControlCommandIdentifier.AUTO_ANC_STRENGTH to 20)
+        assertEquals(pending, pending.settle(ReportedListeningMode(), before, flatEq))
+        assertEquals(0.634f, page(controls = before, pending = pending).listeningMode?.adaptiveLevel)
+        val after = controls(ControlCommandIdentifier.AUTO_ANC_STRENGTH to 63)
+        assertEquals(PendingChanges(), pending.settle(ReportedListeningMode(), after, flatEq))
+    }
+
+    @Test
+    fun aDraggedBandStaysUntilItWasSent() {
+        val dragged = EqualizerState(custom = true, low = 0.81f)
+        val pending = PendingChanges(equalizer = dragged)
+        val before = CustomEq(state = 2, low = 50, mid = 50, high = 50)
+        assertEquals(pending, pending.settle(ReportedListeningMode(), emptyMap(), before))
+        assertEquals(dragged, page(customEq = before, pending = pending).equalizer)
+        assertEquals(PendingChanges(), pending.settle(ReportedListeningMode(), emptyMap(), before.copy(low = 81)))
+    }
+
+    @Test
+    fun modesKeepTheirProtocolValues() {
+        for (mode in ListeningMode.entries) assertEquals(mode, listeningModeOf(mode.controlValue.toByte()))
+        assertNull(listeningModeOf(0))
+        assertNull(listeningModeOf(null))
+    }
+
+    // Rows that lead to the old pages
+
+    private fun oldPages(route: SubRoute?, model: AirPodsModel, hearingAid: Boolean = true) =
+        oldPagesFor(route, AirPodsSpecs.getSpec(model).baseCapabilities, hearingAid).flatMap { it.pages }
+
+    @Test
+    fun rowsFitTheModel() {
+        val pro3 = AirPodsModel.AIRPODS_PRO_3
+        val max = AirPodsModel.AIRPODS_MAX_USBC
+        assertEquals(listOf(OldPage.HearingProtection, OldPage.HearingAid), oldPages(SubRoute.HearingHealth, pro3))
+        assertEquals(listOf(OldPage.HearingProtection), oldPages(SubRoute.HearingHealth, pro3, hearingAid = false))
+        assertEquals(emptyList<OldPage>(), oldPages(SubRoute.HearingHealth, max))
+        assertEquals(listOf(OldPage.MuteCall, OldPage.HangUp), oldPages(SubRoute.ControlsAndGestures, max))
+    }
+
+    @Test
+    fun appPagesOfTheDemoLeadNowhere() {
+        for (route in listOf(SubRoute.AppUiExperiments, SubRoute.AppAppearance, SubRoute.Search, SubRoute.Equalizer)) {
+            assertEquals(emptyList<OldPage>(), oldPages(route, AirPodsModel.AIRPODS_PRO_3))
+        }
+        assertTrue(BaseCapability.HRM in AirPodsSpecs.getSpec(AirPodsModel.AIRPODS_PRO_3).baseCapabilities)
+    }
+}

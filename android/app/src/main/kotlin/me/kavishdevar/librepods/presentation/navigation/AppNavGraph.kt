@@ -22,6 +22,8 @@ import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
+import me.kavishdevar.librepods.presentation.airpods.rememberAirPodsUiState
+import me.kavishdevar.librepods.presentation.airpods.rememberNewAirPodsPage
 
 @Composable
 fun AppNavGraph(
@@ -42,6 +44,9 @@ fun AppNavGraph(
 
     val currentDevice: Device<*, *, *>? = devices[backStack.lastOrNull()?.let { (it as? DeviceScreen)?.macAddress }]
 
+    val newAirPodsPage by rememberNewAirPodsPage()
+    val airPodsUi = if (newAirPodsPage) rememberAirPodsUiState(backStack, backRequests, devicesState) else null
+
     LaunchedEffect(currentDevice) {
         val device = currentDevice as? AppleDevice ?: return@LaunchedEffect
 
@@ -58,7 +63,9 @@ fun AppNavGraph(
 
                     while (
                         backStack.size > 1 &&
-                        backStack.lastOrNull() is DeviceScreen
+                        backStack.lastOrNull() is DeviceScreen &&
+                        // The new page stays open: it has its own Connect button
+                        !(newAirPodsPage && backStack.lastOrNull() is Screen.AppleScreen)
                     ) {
                         val completed = CompletableDeferred<Unit>()
                         backRequests.send(completed)
@@ -110,7 +117,8 @@ fun AppNavGraph(
                             heartRateRepository = heartRateRepository,
                             showReleaseNotes = showReleaseNotes,
                             updatesShown = updatesShown,
-                            onboardingComplete = onboardingComplete
+                            onboardingComplete = onboardingComplete,
+                            airPodsUi = airPodsUi
                         )
                     }
                 },

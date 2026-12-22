@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,6 +16,7 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifi
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.Device
 import me.kavishdevar.librepods.data.updates.updates
+import me.kavishdevar.librepods.presentation.airpods.AirPodsPage
 import me.kavishdevar.librepods.presentation.screens.DeviceListScreen
 import me.kavishdevar.librepods.presentation.screens.OpenSourceLicensesScreen
 import me.kavishdevar.librepods.presentation.screens.PurchaseScreen
@@ -58,6 +60,7 @@ import me.kavishdevar.librepods.presentation.viewmodel.PurchaseViewModel
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
+import me.kavishdevar.librepods.ui.LibrePodsUiState
 
 
 private fun createAppleViewModelFactory(
@@ -87,7 +90,8 @@ fun RenderScreenContent(
     heartRateRepository: HeartRateRepository,
     showReleaseNotes: Boolean,
     updatesShown: () -> Unit,
-    onboardingComplete: () -> Unit
+    onboardingComplete: () -> Unit,
+    airPodsUi: LibrePodsUiState?
 ) {
     val navigate: (Screen) -> Unit = { target -> if (target !in backStack) backStack.add(target) } // prevents multiple clicks while transitioning
     fun navigateToPurchase() = navigate(Screen.Purchase)
@@ -128,8 +132,22 @@ fun RenderScreenContent(
             )
         }
 
-        is Screen.AppleScreen -> {
+        is Screen.AirPodsSubPage -> {
             val device = devices[screen.macAddress] as? AppleDevice ?: return
+            if (airPodsUi == null) {
+                // The new page was turned off while this one was open further back
+                LaunchedEffect(screen) { backStack.remove(screen) }
+                return
+            }
+            AirPodsPage(state = airPodsUi, device = device, route = screen.route)
+        }
+
+        is Screen.AppleScreen, is Screen.PreviousAppleScreen -> {
+            val device = devices[screen.macAddress] as? AppleDevice ?: return
+            if (screen is Screen.AppleScreen && airPodsUi != null) {
+                AirPodsPage(state = airPodsUi, device = device, route = null)
+                return
+            }
             val factory = createAppleViewModelFactory(device, appDataRepository, recordingRepository, heartRateRepository)
             val appleViewModel: AppleViewModel = viewModel(
                 key = "${screen.macAddress.value}:${device.connectionNumber}",

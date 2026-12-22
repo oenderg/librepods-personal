@@ -1,0 +1,233 @@
+package me.kavishdevar.librepods.presentation.airpods
+
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
+import me.kavishdevar.librepods.core.devices.AirPodsModel
+import me.kavishdevar.librepods.core.devices.AirPodsSpecs
+import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.core.devices.Battery
+import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.BatteryStatus
+import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.core.devices.DeviceComponent
+import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.ui.BatteryCharge
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.DeviceBattery
+import me.kavishdevar.librepods.ui.DeviceConnectionState
+import me.kavishdevar.librepods.ui.DeviceImages
+import me.kavishdevar.librepods.ui.DeviceInfo
+import me.kavishdevar.librepods.ui.DeviceUiState
+import me.kavishdevar.librepods.ui.EqualizerState
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.ListeningModeState
+import kotlin.math.roundToInt
+import me.kavishdevar.librepods.core.R as coreR
+
+/*
+ * Turns what LibrePods knows about a pair of AirPods into the state of the shared AirPods page.
+ */
+
+internal typealias ControlValues = Map<ControlCommandIdentifier, ByteArray>
+
+/** A listening mode the user picked when the AirPods had sent [reportsBefore] reports. */
+internal data class PickedMode(val mode: ListeningMode, val reportsBefore: Int)
+
+/** What the user picked on the page, shown until the device state catches up. */
+internal data class PendingChanges(
+    val mode: PickedMode? = null,
+    val adaptiveLevel: Float? = null,
+    val equalizer: EqualizerState? = null,
+) {
+    /**
+     * Drops the changes that have arrived. The AirPods answer a new listening mode, so that one waits for a
+     * report that came after it. They don't answer the others, which are done once they were sent.
+     */
+    fun settle(reported: ReportedListeningMode, controls: ControlValues, customEq: CustomEq) = PendingChanges(
+        mode = mode?.takeIf { it.mode != reported.mode || reported.reports <= it.reportsBefore },
+        adaptiveLevel = adaptiveLevel?.takeIf { it.toPercent() != controls.adaptiveStrength },
+        equalizer = equalizer?.takeIf { !it.matches(customEq) },
+    )
+}
+
+/**
+ * The listening mode the AirPods themselves reported last. LibrePods writes a new mode into its control values
+ * before the AirPods have answered, so those can't tell whether the change went through.
+ */
+internal class ReportedListeningMode {
+    var mode: ListeningMode? = null
+        private set
+    var reports = 0
+        private set
+    private var readPackets = 0
+    private var lastRead: AACPPacket? = null
+
+    fun update(state: AppleState) {
+        val packets = state.aacpPackets
+        // The list only grows during a connection and starts over with the next one
+        val sameList = readPackets in 1..packets.size && packets[readPackets - 1] === lastRead
+        for (i in (if (sameList) readPackets else 0) until packets.size) {
+            val packet = packets[i] as? ControlCommandPacket ?: continue
+            if (packet.destination != PacketDestination.HOST) continue
+            if (packet.controlCommand.identifier != ControlCommandIdentifier.LISTENING_MODE) continue
+            mode = listeningModeOf(packet.controlCommand.value.firstOrNull()) ?: continue
+            reports++
+        }
+        readPackets = packets.size
+        lastRead = packets.lastOrNull()
+        // Nothing reported yet: the saved value from the last connection
+        if (mode == null) mode = listeningModeOf(state.controlStates.byte(ControlCommandIdentifier.LISTENING_MODE))
+    }
+}
+
+internal fun airPodsPageState(
+    macAddress: MacAddress,
+    connection: ConnectionState,
+    metadata: AppleMetadata,
+    battery: Set<Battery>,
+    controls: ControlValues,
+    customEq: CustomEq,
+    reportedMode: ListeningMode?,
+    pending: PendingChanges = PendingChanges(),
+    isPremium: Boolean = true,
+): DeviceUiState {
+    val capabilities = AirPodsSpecs.getSpec(metadata.model).baseCapabilities
+    val mode = pending.mode?.mode ?: reportedMode
+    return DeviceUiState(
+        id = macAddress.value,
+        info = metadata.toDeviceInfo(),
+        connection = when (connection) {
+            ConnectionState.CONNECTED -> DeviceConnectionState.Connected
+            ConnectionState.AVAILABLE -> DeviceConnectionState.Nearby
+            ConnectionState.CONNECTING, ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED ->
+                DeviceConnectionState.Offline
+        },
+        lastConnectedLabel = "",
+        battery = battery.toDeviceBattery(),
+        listeningMode = if (BaseCapability.LISTENING_MODE in capabilities && mode != null) {
+            ListeningModeState(
+                mode = mode,
+                offAllowed = controls.isOn(ControlCommandIdentifier.ALLOW_OFF_OPTION) == true,
+                adaptiveLevel = pending.adaptiveLevel ?: ((controls.adaptiveStrength ?: 50) / 100f),
+                adaptiveSupported = BaseCapability.ADAPTIVE_AUDIO in capabilities,
+                offSettingSupported = BaseCapability.LOUD_SOUND_REDUCTION in capabilities &&
+                    metadata.firmwareMajor >= 8,
+            )
+        } else {
+            null
+        },
+        conversationAwareness = if (isPremium && BaseCapability.CONVERSATION_AWARENESS in capabilities) {
+            controls.isOn(ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG)
+        } else {
+            null
+        },
+        equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq.toEqualizerState() else null,
+    )
+}
+
+internal fun Set<Battery>.toDeviceBattery(): DeviceBattery {
+    fun reading(component: BatteryComponent) = firstOrNull { it.component == component }?.toReading()
+    return DeviceBattery(
+        left = reading(BatteryComponent.LEFT),
+        right = reading(BatteryComponent.RIGHT),
+        case = reading(BatteryComponent.CASE),
+        headset = reading(BatteryComponent.HEADSET),
+    )
+}
+
+/** Null when there is no usable level. Parts that are away are reported with their last level, or 0 without one. */
+private fun Battery.toReading(): BatteryReading? {
+    val stale = status == BatteryStatus.DISCONNECTED || status == BatteryStatus.UNKNOWN
+    if (level !in (if (stale) 1 else 0)..100) return null
+    return BatteryReading(
+        percent = level,
+        charge = when (status) {
+            BatteryStatus.CHARGING -> BatteryCharge.Charging
+            BatteryStatus.OPTIMIZED_CHARGING -> BatteryCharge.Optimized
+            BatteryStatus.NOT_CHARGING, BatteryStatus.DISCONNECTED, BatteryStatus.UNKNOWN -> BatteryCharge.None
+        },
+        stale = stale,
+    )
+}
+
+private fun AppleMetadata.toDeviceInfo(): DeviceInfo {
+    val spec = AirPodsSpecs.getSpec(model)
+    return DeviceInfo(
+        name = name,
+        modelName = modelName,
+        modelNumber = modelNumber,
+        firmwareVersion = version3,
+        serialNumber = serialNumber,
+        images = model.images(),
+        overEar = spec.components.any { it.type == DeviceComponent.HEADSET },
+        supportsHeartRate = BaseCapability.HRM in spec.baseCapabilities,
+    )
+}
+
+private fun AirPodsModel.images(): DeviceImages {
+    val spec = AirPodsSpecs.getSpec(this)
+    val pods = when (this) {
+        AirPodsModel.AIRPODS_1 -> coreR.drawable.img_airpods_1_left to coreR.drawable.img_airpods_1_right
+        AirPodsModel.AIRPODS_2 -> coreR.drawable.img_airpods_2_left to coreR.drawable.img_airpods_2_right
+        AirPodsModel.AIRPODS_3 -> coreR.drawable.img_airpods_3_left to coreR.drawable.img_airpods_3_right
+        AirPodsModel.AIRPODS_4 -> coreR.drawable.img_airpods_4_left to coreR.drawable.img_airpods_4_right
+        AirPodsModel.AIRPODS_4_ANC -> coreR.drawable.img_airpods_4_anc_left to coreR.drawable.img_airpods_4_anc_right
+        AirPodsModel.AIRPODS_5 -> coreR.drawable.img_airpods_5_left to coreR.drawable.img_airpods_5_right
+        AirPodsModel.AIRPODS_5_WCC ->
+            coreR.drawable.img_airpods_5_wireless_left to coreR.drawable.img_airpods_5_wireless_right
+        AirPodsModel.AIRPODS_PRO_1 -> coreR.drawable.img_airpods_pro_1_left to coreR.drawable.img_airpods_pro_1_right
+        AirPodsModel.AIRPODS_PRO_3 -> coreR.drawable.img_airpods_pro_3_left to coreR.drawable.img_airpods_pro_3_right
+        AirPodsModel.AIRPODS_MAX_LIGHTNING, AirPodsModel.AIRPODS_MAX_USBC, AirPodsModel.AIRPODS_MAX_2 ->
+            spec.primaryImageRes to spec.primaryImageRes
+        AirPodsModel.AIRPODS_PRO_2_LIGHTNING, AirPodsModel.AIRPODS_PRO_2_USBC, AirPodsModel.UNKNOWN ->
+            coreR.drawable.img_airpods_pro_2_left to coreR.drawable.img_airpods_pro_2_right
+    }
+    return DeviceImages(
+        main = spec.primaryImageRes,
+        left = pods.first,
+        right = pods.second,
+        case = spec.caseImageRes ?: spec.primaryImageRes,
+    )
+}
+
+/** First digit of the firmware version, like 9 in "9B47". 0 until the AirPods have reported it. */
+private val AppleMetadata.firmwareMajor: Int
+    get() = version3.firstOrNull()?.digitToIntOrNull() ?: 0
+
+internal fun listeningModeOf(value: Byte?): ListeningMode? = when (value?.toInt()) {
+    1 -> ListeningMode.Off
+    2 -> ListeningMode.NoiseCancellation
+    3 -> ListeningMode.Transparency
+    4 -> ListeningMode.Adaptive
+    else -> null
+}
+
+internal val ListeningMode.controlValue: Int
+    get() = when (this) {
+        ListeningMode.Off -> 1
+        ListeningMode.NoiseCancellation -> 2
+        ListeningMode.Transparency -> 3
+        ListeningMode.Adaptive -> 4
+    }
+
+internal fun Float.toPercent(): Int = (this * 100f).roundToInt().coerceIn(0, 100)
+
+private fun CustomEq.toEqualizerState() =
+    EqualizerState(custom = isEnabled(), low = low / 100f, mid = mid / 100f, high = high / 100f)
+
+private fun EqualizerState.matches(other: CustomEq) = custom == other.isEnabled() &&
+    low.toPercent() == other.low && mid.toPercent() == other.mid && high.toPercent() == other.high
+
+private fun ControlValues.byte(identifier: ControlCommandIdentifier): Byte? = this[identifier]?.firstOrNull()
+
+/** Null when neither the AirPods nor the saved values have it. */
+private fun ControlValues.isOn(identifier: ControlCommandIdentifier): Boolean? =
+    byte(identifier)?.let { it == 1.toByte() }
+
+private val ControlValues.adaptiveStrength: Int?
+    get() = byte(ControlCommandIdentifier.AUTO_ANC_STRENGTH)?.toInt()?.coerceIn(0, 100)

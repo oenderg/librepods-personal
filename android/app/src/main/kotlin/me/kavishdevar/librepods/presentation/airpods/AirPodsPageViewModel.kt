@@ -1,0 +1,164 @@
+package me.kavishdevar.librepods.presentation.airpods
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.devices.AppleDevice
+import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.ui.DeviceActions
+import me.kavishdevar.librepods.ui.DevicesUiState
+import me.kavishdevar.librepods.ui.EqualizerBand
+import me.kavishdevar.librepods.ui.EqualizerState
+import me.kavishdevar.librepods.ui.ListeningMode
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** Runs the shared AirPods page with [device]. Nothing is sent to the AirPods unless the user changes something. */
+internal class AirPodsPageViewModel(
+    private val device: AppleDevice,
+    private val isPremium: StateFlow<Boolean>,
+) : ViewModel(), DeviceActions {
+    private val pending = MutableStateFlow(PendingChanges())
+    private val reported = ReportedListeningMode()
+
+    /** Kept while disconnected: LibrePods clears its own copy, but the page still shows the last values. */
+    private var controls: ControlValues = emptyMap()
+
+    private val _uiState = MutableStateFlow(
+        pageState(device.state.value, device.metadata.value, device.connectionState.value, isPremium.value, pending.value),
+    )
+    val uiState = _uiState.asStateFlow()
+
+    // One at a time and in order. Not tied to the page, so leaving it right after a change doesn't lose the change.
+    private val commands = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private var modeTimeout: Job? = null
+    private var adaptiveCommand: Job? = null
+    private var equalizerCommand: Job? = null
+
+    init {
+        viewModelScope.launch {
+            combine(device.state, device.metadata, device.connectionState, isPremium, pending, ::pageState)
+                .collect { _uiState.value = it }
+        }
+    }
+
+    private fun pageState(
+        state: AppleState,
+        metadata: AppleMetadata,
+        connection: ConnectionState,
+        isPremium: Boolean,
+        changes: PendingChanges,
+    ): DevicesUiState {
+        reported.update(state)
+        if (state.controlStates.isNotEmpty()) controls = state.controlStates
+        val open = changes.settle(reported, controls, state.customEq)
+        if (open != changes) pending.compareAndSet(changes, open)
+        val page = airPodsPageState(
+            macAddress = device.macAddress,
+            connection = connection,
+            metadata = metadata,
+            battery = state.battery,
+            controls = controls,
+            customEq = state.customEq,
+            reportedMode = reported.mode,
+            pending = open,
+            isPremium = isPremium,
+        )
+        return DevicesUiState(
+            devices = listOf(page),
+            selectedDeviceId = page.id,
+            connectingDeviceId = page.id.takeIf { connection == ConnectionState.CONNECTING },
+        )
+    }
+
+    override fun connect(deviceId: String) {
+        CoroutineScope(Dispatchers.IO).launch { device.connect() }
+    }
+
+    override fun disconnect(deviceId: String) {
+        CoroutineScope(Dispatchers.IO).launch { device.disconnect() }
+    }
+
+    override fun rename(deviceId: String, name: String) {
+        commands.launch { device.renameDevice(name) }
+    }
+
+    override fun setListeningMode(deviceId: String, mode: ListeningMode) {
+        if (mode == uiState.value.activeDevice?.listeningMode?.mode) return
+        val picked = PickedMode(mode, reported.reports)
+        pending.update { it.copy(mode = picked) }
+        modeTimeout?.cancel()
+        modeTimeout = viewModelScope.launch {
+            // No answer: go back to the mode the AirPods are really in
+            delay(ModeAnswerTimeout)
+            pending.update { if (it.mode == picked) it.copy(mode = null) else it }
+        }
+        commands.launch { device.setControlCommand(ControlCommandIdentifier.LISTENING_MODE, mode.controlValue) }
+    }
+
+    override fun setAdaptiveLevel(deviceId: String, level: Float) {
+        pending.update { it.copy(adaptiveLevel = level) }
+        adaptiveCommand?.cancel()
+        adaptiveCommand = commands.launch {
+            delay(DragPause)
+            device.setControlCommand(ControlCommandIdentifier.AUTO_ANC_STRENGTH, level.toPercent())
+        }
+    }
+
+    override fun setOffModeAllowed(deviceId: String, allowed: Boolean) {
+        commands.launch { device.setControlCommand(ControlCommandIdentifier.ALLOW_OFF_OPTION, allowed) }
+    }
+
+    override fun setConversationAwareness(deviceId: String, enabled: Boolean) {
+        commands.launch { device.setControlCommand(ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG, enabled) }
+    }
+
+    override fun setCustomEqualizer(deviceId: String, custom: Boolean) {
+        val unsentBands = equalizerCommand?.isActive == true
+        val next = changeEqualizer { it.copy(custom = custom) } ?: return
+        equalizerCommand?.cancel()
+        equalizerCommand = commands.launch {
+            if (unsentBands) device.setCustomEq(next.low.toPercent(), next.mid.toPercent(), next.high.toPercent())
+            device.setCustomEqEnabled(custom)
+        }
+    }
+
+    override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) {
+        val next = changeEqualizer { it.with(band, level) } ?: return
+        equalizerCommand?.cancel()
+        equalizerCommand = commands.launch {
+            delay(DragPause)
+            device.setCustomEq(next.low.toPercent(), next.mid.toPercent(), next.high.toPercent())
+        }
+    }
+
+    private fun changeEqualizer(change: (EqualizerState) -> EqualizerState): EqualizerState? {
+        val current = pending.value.equalizer ?: uiState.value.activeDevice?.equalizer ?: return null
+        return change(current).also { next -> pending.update { it.copy(equalizer = next) } }
+    }
+
+    // The page shows a single device and leaves out what LibrePods can't do yet
+    override fun select(deviceId: String) = Unit
+    override fun forget(deviceId: String) = Unit
+
+    private companion object {
+        /** The AirPods usually answer within a second, after quick changes within 2.5 s. */
+        val ModeAnswerTimeout = 4.seconds
+
+        /** A drag is sent once it pauses this long, like on the old page. */
+        val DragPause = 100.milliseconds
+    }
+}

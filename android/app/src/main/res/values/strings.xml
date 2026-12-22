@@ -478,4 +478,10 @@
     <string name="qs_tile_cycle_modes_title">Modes to cycle</string>
     <string name="notification_mode_buttons">Notification mode buttons</string>
     <string name="notification_mode_buttons_description">Show listening mode action buttons in the persistent device notification.</string>
+    <string name="new_airpods_page">New AirPods page</string>
+    <string name="new_airpods_page_description">Opens the redesigned page for your AirPods. Settings it doesn\'t have yet open the old pages.</string>
+    <string name="previous_airpods_page">Previous AirPods Page</string>
+    <string name="previous_airpods_page_description">Everything the new page doesn\'t have yet</string>
+    <string name="more_audio_settings">More Audio Settings</string>
+    <string name="more_audio_settings_description">Personalized volume, ear detection, automatic connection and sleep, on the previous page</string>
 </resources>
