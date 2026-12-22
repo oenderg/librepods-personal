@@ -10,6 +10,7 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
 import me.kavishdevar.librepods.core.devices.AirPodsModel
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.Battery
@@ -72,6 +73,10 @@ internal class AirPodsReports {
     /** False while LibrePods only has its flat default, which isn't what the AirPods use. */
     var hasEqualizer = false
         private set
+
+    /** The last [NeverReported] values that went out, from any page. */
+    var unreported: ControlValues = emptyMap()
+        private set
     private var firstModeOfConnection = true
     private var readPackets = 0
     private var lastRead: AACPPacket? = null
@@ -83,6 +88,9 @@ internal class AirPodsReports {
         if (!sameList) firstModeOfConnection = true
         for (i in (if (sameList) readPackets else 0) until packets.size) {
             val packet = packets[i]
+            if (packet is ControlCommandPacket && packet.controlCommand.identifier in NeverReported) {
+                unreported = unreported + (packet.controlCommand.identifier to packet.controlCommand.value)
+            }
             if (packet.destination != PacketDestination.HOST) continue
             if (packet is CustomEqPacket) hasEqualizer = true
             if (packet is ControlCommandPacket) read(packet.controlCommand)
@@ -115,6 +123,8 @@ internal fun airPodsPageState(
     reportedMode: ListeningMode?,
     pending: PendingChanges = PendingChanges(),
     isPremium: Boolean = true,
+    saved: AppleSettings = AppleSettings(),
+    canDisconnectAudio: Boolean = true,
 ): DeviceUiState {
     val capabilities = AirPodsSpecs.getSpec(metadata.model).baseCapabilities
     val mode = pending.mode?.mode ?: reportedMode
@@ -146,6 +156,7 @@ internal fun airPodsPageState(
             null
         },
         equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq?.toEqualizerState() else null,
+        settings = deviceSettings(capabilities, controls, saved, isPremium, canDisconnectAudio),
     )
 }
 
@@ -242,10 +253,10 @@ private fun CustomEq.toEqualizerState() =
 private fun EqualizerState.matches(other: CustomEq) = custom == other.isEnabled() &&
     low.toPercent() == other.low && mid.toPercent() == other.mid && high.toPercent() == other.high
 
-private fun ControlValues.byte(identifier: ControlCommandIdentifier): Byte? = this[identifier]?.firstOrNull()
+internal fun ControlValues.byte(identifier: ControlCommandIdentifier): Byte? = this[identifier]?.firstOrNull()
 
 /** Null when neither the AirPods nor the saved values have it. */
-private fun ControlValues.isOn(identifier: ControlCommandIdentifier): Boolean? =
+internal fun ControlValues.isOn(identifier: ControlCommandIdentifier): Boolean? =
     byte(identifier)?.let { it == 1.toByte() }
 
 private val ControlValues.adaptiveStrength: Int?

@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.presentation.airpods
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +50,9 @@ private const val PREF_NEW_AIRPODS_PAGE = "new_airpods_page"
 
 /** The shared UI's own settings, separate from LibrePods's and from the demo app's. */
 private const val UI_PREFS = "shared_ui"
+
+/** What [RememberedControls] keeps for each pair of AirPods. */
+private const val CONTROL_PREFS = "airpods_controls"
 
 /**
  * The "New AirPods page" switch, off by default. Kept out of the Room database, whose version would stop an
@@ -107,10 +111,23 @@ private fun LibrePodsUiState.follow(nightMode: NightTheme) {
 /** The shared AirPods page, or with [route] one of the pages behind it. */
 @Composable
 internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: SubRoute?) {
+    val context = LocalContext.current
     val viewModel: AirPodsPageViewModel = viewModel(
         key = "page:${device.macAddress.value}",
         factory = viewModelFactory {
-            initializer { AirPodsPageViewModel(device, BillingManager.provider.isPremium) }
+            initializer {
+                AirPodsPageViewModel(
+                    device = device,
+                    isPremium = BillingManager.provider.isPremium,
+                    remembered = RememberedControls(
+                        context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE),
+                        device.macAddress,
+                    ),
+                    // The same check as in Device.disableA2dp
+                    canDisconnectAudio = context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") ==
+                        PackageManager.PERMISSION_GRANTED,
+                )
+            }
         }
     )
     val devices = viewModel.uiState.collectAsState()
@@ -129,8 +146,8 @@ internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: Su
 /** LibrePods's old pages, for what the shared pages can't do with real AirPods yet. */
 internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes val subtitle: Int? = null) {
     Connections(R.string.prox_connect_settings),
-    Microphone(R.string.microphone),
-    MoreAudio(R.string.more_audio_settings, R.string.more_audio_settings_description),
+    AutomaticConnection(R.string.automatically_connect, R.string.on_the_previous_airpods_page),
+    HiResMicrophone(R.string.hi_res_microphone_options),
     HearingProtection(R.string.hearing_protection),
     HearingAid(R.string.hearing_aid),
     PressAndHoldLeft(R.string.left),
@@ -144,7 +161,7 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
 
     fun screen(macAddress: MacAddress, context: Context): Screen = when (this) {
         Connections -> Screen.ProxConnectSettings(macAddress)
-        Microphone -> Screen.MicrophoneSettings(macAddress)
+        HiResMicrophone -> Screen.MicrophoneSettings(macAddress)
         HearingProtection -> Screen.HearingProtection(macAddress)
         HearingAid -> Screen.HearingAid(macAddress)
         PressAndHoldLeft, PressAndHoldRight -> Screen.LongPress(macAddress, context.getString(title))
@@ -152,7 +169,7 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
         HeadGestures -> Screen.HeadTracking(macAddress)
         Accessibility -> Screen.Accessibility(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
-        MoreAudio, Everything -> Screen.PreviousAppleScreen(macAddress)
+        AutomaticConnection, Everything -> Screen.PreviousAppleScreen(macAddress)
     }
 }
 
@@ -166,7 +183,8 @@ internal fun oldPagesFor(
 ): List<OldPageGroup> = when (route) {
     null -> listOf(OldPageGroup(null, listOf(OldPage.Everything)))
     SubRoute.AudioAndRouting ->
-        listOf(OldPageGroup(null, listOf(OldPage.Microphone, OldPage.Connections, OldPage.MoreAudio)))
+        listOf(OldPageGroup(null, listOf(OldPage.Connections, OldPage.AutomaticConnection)))
+    SubRoute.Microphone -> listOf(OldPageGroup(null, listOf(OldPage.HiResMicrophone)))
     SubRoute.HearingHealth -> listOf(
         OldPageGroup(
             title = null,
@@ -198,6 +216,9 @@ internal fun oldPagesFor(
     else -> emptyList()
 }.filter { it.pages.isNotEmpty() }
 
+/** The shared pages that work with real AirPods. The rest only leads to old pages. */
+private val ConnectedPages = setOf(SubRoute.AudioAndRouting, SubRoute.Equalizer, SubRoute.Microphone)
+
 private class AirPodsPageHost(
     private val context: Context,
     private val backStack: NavBackStack<Screen>,
@@ -215,13 +236,11 @@ private class AirPodsPageHost(
             .flatMap { it.pages }
             .singleOrNull()
         when {
-            onlyPage != null -> open(onlyPage.screen(macAddress, context))
-            route == SubRoute.Equalizer || route == SubRoute.AudioAndRouting ||
-                route == SubRoute.HearingHealth || route == SubRoute.ControlsAndGestures ->
-                {
-                    val (key, flag) = route.encode()
-                    open(Screen.AirPodsSubPage(macAddress, key, flag))
-                }
+            route !in ConnectedPages && onlyPage != null -> open(onlyPage.screen(macAddress, context))
+            route in ConnectedPages || route == SubRoute.HearingHealth || route == SubRoute.ControlsAndGestures -> {
+                val (key, flag) = route.encode()
+                open(Screen.AirPodsSubPage(macAddress, key, flag))
+            }
         }
     }
 

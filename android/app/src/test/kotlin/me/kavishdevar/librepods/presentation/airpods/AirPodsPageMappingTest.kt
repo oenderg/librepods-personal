@@ -301,6 +301,7 @@ class AirPodsPageMappingTest {
         assertEquals(listOf(OldPage.HearingProtection, OldPage.HearingAid), oldPages(SubRoute.HearingHealth, pro3))
         assertEquals(listOf(OldPage.HearingProtection), oldPages(SubRoute.HearingHealth, pro3, hearingAid = false))
         assertEquals(emptyList<OldPage>(), oldPages(SubRoute.HearingHealth, max))
+        assertEquals(listOf(OldPage.HiResMicrophone), oldPages(SubRoute.Microphone, max))
         assertEquals(listOf(OldPage.MuteCall, OldPage.HangUp), oldPages(SubRoute.ControlsAndGestures, max))
     }
 

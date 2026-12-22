@@ -482,6 +482,6 @@
     <string name="new_airpods_page_description">Opens the redesigned page for your AirPods. Settings it doesn\'t have yet open the old pages.</string>
     <string name="previous_airpods_page">Previous AirPods Page</string>
     <string name="previous_airpods_page_description">Everything the new page doesn\'t have yet</string>
-    <string name="more_audio_settings">More Audio Settings</string>
-    <string name="more_audio_settings_description">Personalized volume, ear detection, automatic connection and sleep, on the previous page</string>
+    <string name="on_the_previous_airpods_page">On the previous AirPods page</string>
+    <string name="hi_res_microphone_options">Hi-Res Microphone Options</string>
 </resources>

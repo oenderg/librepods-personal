@@ -1,0 +1,173 @@
+package me.kavishdevar.librepods.presentation.airpods
+
+import android.content.SharedPreferences
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.devices.AirPodsModel
+import me.kavishdevar.librepods.core.devices.AirPodsSpecs
+import me.kavishdevar.librepods.core.devices.AppleSettings
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.ui.DeviceSettings
+import me.kavishdevar.librepods.ui.MicrophoneMode
+import me.kavishdevar.librepods.ui.SettingChange
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.lang.reflect.Proxy
+
+class AirPodsSettingsTest {
+    private fun controls(vararg values: Pair<ControlCommandIdentifier, ByteArray>): ControlValues = mapOf(*values)
+
+    private fun settings(
+        controls: ControlValues = emptyMap(),
+        model: AirPodsModel = AirPodsModel.AIRPODS_PRO_3,
+        saved: AppleSettings = AppleSettings(),
+        isPremium: Boolean = true,
+        canDisconnectAudio: Boolean = true,
+    ): DeviceSettings =
+        deviceSettings(AirPodsSpecs.getSpec(model).baseCapabilities, controls, saved, isPremium, canDisconnectAudio)
+
+    /** Sends [change] and reads the page again, as if the AirPods had taken it. */
+    private fun after(change: SettingChange, controls: ControlValues = emptyMap(), saved: AppleSettings = AppleSettings()) =
+        settings(
+            controls = change.toControlChange()?.let { controls + (it.identifier to it.value) } ?: controls,
+            saved = change.savedIn(saved) ?: saved,
+        )
+
+    private fun assertSends(change: SettingChange, identifier: ControlCommandIdentifier, vararg bytes: Int) {
+        val control = change.toControlChange()!!
+        assertEquals(identifier, control.identifier)
+        assertArrayEquals(ByteArray(bytes.size) { bytes[it].toByte() }, control.value)
+    }
+
+    private fun assertSwitch(identifier: ControlCommandIdentifier, change: (Boolean) -> SettingChange, read: DeviceSettings.() -> Boolean?) {
+        assertSends(change(true), identifier, 1)
+        assertSends(change(false), identifier, 2)
+        assertEquals(true, settings(controls(identifier to byteArrayOf(1))).read())
+        assertEquals(false, settings(controls(identifier to byteArrayOf(2))).read())
+        assertEquals(false, settings(controls(identifier to byteArrayOf(0))).read())
+        assertNull("Nobody has reported it", settings().read())
+    }
+
+    // Audio & Routing
+
+    @Test
+    fun audioSwitches() {
+        assertSwitch(ControlCommandIdentifier.ADAPTIVE_VOLUME_CONFIG, SettingChange::PersonalizedVolume) { personalizedVolume }
+        assertSwitch(ControlCommandIdentifier.SLEEP_DETECTION_CONFIG, SettingChange::PauseWhenAsleep) { pauseWhenAsleep }
+    }
+
+    @Test
+    fun earDetectionIsOnIfEitherSideSaysSo() {
+        val on = controls(ControlCommandIdentifier.EAR_DETECTION_CONFIG to byteArrayOf(1))
+        val off = controls(ControlCommandIdentifier.EAR_DETECTION_CONFIG to byteArrayOf(2))
+        val savedOff = AppleSettings(earDetectionEnabled = false)
+        assertEquals(true, settings(on, saved = savedOff).earDetection)
+        assertEquals(true, settings(off).earDetection)
+        assertEquals(false, settings(off, saved = savedOff).earDetection)
+        // LibrePodsService treats an unknown value as on
+        assertEquals(true, settings(saved = savedOff).earDetection)
+    }
+
+    @Test
+    fun earDetectionChangesBothSides() {
+        assertSends(SettingChange.EarDetection(false), ControlCommandIdentifier.EAR_DETECTION_CONFIG, 2)
+        assertEquals(false, after(SettingChange.EarDetection(false)).earDetection)
+        assertEquals(true, after(SettingChange.EarDetection(true), saved = AppleSettings(earDetectionEnabled = false)).earDetection)
+    }
+
+    @Test
+    fun disconnectWhenNotWearingStaysInLibrePods() {
+        assertEquals(true, settings().disconnectWhenNotWearing)
+        assertNull(SettingChange.DisconnectWhenNotWearing(false).toControlChange())
+        assertEquals(false, after(SettingChange.DisconnectWhenNotWearing(false)).disconnectWhenNotWearing)
+        assertFalse(settings(canDisconnectAudio = false).canDisconnectAudio)
+    }
+
+    @Test
+    fun microphone() {
+        assertSends(SettingChange.Microphone(MicrophoneMode.Automatic), ControlCommandIdentifier.MIC_MODE, 0)
+        assertSends(SettingChange.Microphone(MicrophoneMode.AlwaysRight), ControlCommandIdentifier.MIC_MODE, 1)
+        assertSends(SettingChange.Microphone(MicrophoneMode.AlwaysLeft), ControlCommandIdentifier.MIC_MODE, 2)
+        MicrophoneMode.entries.forEach { assertEquals(it, after(SettingChange.Microphone(it)).microphone) }
+        assertEquals(MicrophoneMode.Automatic, settings().microphone)
+    }
+
+    // Values the AirPods never report
+
+    private fun packet(mode: Int, destination: PacketDestination = PacketDestination.DEVICE) =
+        ControlCommandPacket(ControlCommand(ControlCommandIdentifier.MIC_MODE, byteArrayOf(mode.toByte())), destination)
+
+    @Test
+    fun onlyWhatWentOutIsRemembered() {
+        val reports = AirPodsReports()
+        // Written into the state, but never sent
+        reports.update(AppleState(controlStates = controls(ControlCommandIdentifier.MIC_MODE to byteArrayOf(2))))
+        assertTrue(reports.unreported.isEmpty())
+        reports.update(AppleState(aacpPackets = listOf(packet(1), packet(2))))
+        assertArrayEquals(byteArrayOf(2), reports.unreported[ControlCommandIdentifier.MIC_MODE])
+        reports.update(AppleState())
+        assertArrayEquals(byteArrayOf(2), reports.unreported[ControlCommandIdentifier.MIC_MODE])
+    }
+
+    @Test
+    fun rememberedValuesSurviveARestartAndBelongToOnePair() {
+        val prefs = memoryPreferences()
+        val address = MacAddress("00:00:00:00:00:01")
+        RememberedControls(prefs, address).remember(
+            controls(
+                ControlCommandIdentifier.MIC_MODE to byteArrayOf(2),
+                ControlCommandIdentifier.CHIME_VOLUME to byteArrayOf(50, 0x50),
+            ),
+        )
+        val restored = RememberedControls(prefs, address).values
+        assertEquals(setOf(ControlCommandIdentifier.MIC_MODE), restored.keys)
+        assertEquals(MicrophoneMode.AlwaysLeft, settings(restored).microphone)
+        assertTrue(RememberedControls(prefs, MacAddress("00:00:00:00:00:02")).values.isEmpty())
+    }
+
+    // Models and premium
+
+    @Test
+    fun settingsTheModelDoesNotHaveAreLeftOut() {
+        val everything = ControlCommandIdentifier.entries.associateWith { byteArrayOf(1, 3) }
+        val pro1 = settings(everything, AirPodsModel.AIRPODS_PRO_1)
+        assertNull(pro1.personalizedVolume)
+        assertNull(pro1.pauseWhenAsleep)
+        assertEquals(true, pro1.earDetection)
+    }
+
+    @Test
+    fun premiumSettingsAreLeftOutWithoutIt() {
+        val everything = ControlCommandIdentifier.entries.associateWith { byteArrayOf(1, 3) }
+        val free = settings(everything, isPremium = false)
+        assertNull(free.personalizedVolume)
+        assertNull(free.pauseWhenAsleep)
+        assertEquals(true, free.earDetection)
+        assertEquals(MicrophoneMode.AlwaysRight, free.microphone)
+    }
+}
+
+/** Preferences that only live in memory. */
+private fun memoryPreferences(): SharedPreferences {
+    val values = mutableMapOf<String, Any?>()
+    lateinit var editor: SharedPreferences.Editor
+    val loader = SharedPreferences::class.java.classLoader
+    editor = Proxy.newProxyInstance(loader, arrayOf(SharedPreferences.Editor::class.java)) { _, method, args ->
+        if (method.name.startsWith("put")) values[args[0] as String] = args[1]
+        if (method.name == "apply") null else editor
+    } as SharedPreferences.Editor
+    return Proxy.newProxyInstance(loader, arrayOf(SharedPreferences::class.java)) { _, method, args ->
+        when (method.name) {
+            "edit" -> editor
+            "contains" -> args[0] in values
+            else -> values[args[0]] ?: args[1]
+        }
+    } as SharedPreferences
+}

@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.ui.DeviceActions
@@ -31,6 +32,8 @@ import kotlin.time.Duration.Companion.seconds
 internal class AirPodsPageViewModel(
     private val device: AppleDevice,
     private val isPremium: StateFlow<Boolean>,
+    private val remembered: RememberedControls,
+    private val canDisconnectAudio: Boolean,
 ) : ViewModel(), DeviceActions {
     private val pending = MutableStateFlow(PendingChanges())
     private val reports = AirPodsReports()
@@ -39,7 +42,7 @@ internal class AirPodsPageViewModel(
     private var controls: ControlValues = emptyMap()
 
     private val _uiState = MutableStateFlow(
-        pageState(device.state.value, device.metadata.value, device.connectionState.value, isPremium.value, pending.value),
+        pageState(device.state.value to device.settings.value, device.metadata.value, device.connectionState.value, isPremium.value, pending.value),
     )
     val uiState = _uiState.asStateFlow()
 
@@ -50,20 +53,24 @@ internal class AirPodsPageViewModel(
     private var equalizerCommand: Job? = null
 
     init {
+        // From LibrePods's database, before a disconnect loses it
+        remembered.remember(device.state.value.controlStates.filterKeys { it !in remembered.values })
         viewModelScope.launch {
-            combine(device.state, device.metadata, device.connectionState, isPremium, pending, ::pageState)
+            combine(device.state.combine(device.settings, ::Pair), device.metadata, device.connectionState, isPremium, pending, ::pageState)
                 .collect { _uiState.value = it }
         }
     }
 
     private fun pageState(
-        state: AppleState,
+        stateAndSettings: Pair<AppleState, AppleSettings>,
         metadata: AppleMetadata,
         connection: ConnectionState,
         isPremium: Boolean,
         changes: PendingChanges,
     ): DevicesUiState {
+        val (state, saved) = stateAndSettings
         reports.update(state)
+        remembered.remember(reports.unreported)
         if (state.controlStates.isNotEmpty()) controls = state.controlStates
         val open = changes.settle(reports, controls, state.customEq)
         if (open != changes) pending.compareAndSet(changes, open)
@@ -72,11 +79,13 @@ internal class AirPodsPageViewModel(
             connection = connection,
             metadata = metadata,
             battery = state.battery,
-            controls = controls,
+            controls = remembered.values + controls,
             customEq = state.customEq.takeIf { reports.hasEqualizer },
             reportedMode = reports.mode,
             pending = open,
             isPremium = isPremium,
+            saved = saved,
+            canDisconnectAudio = canDisconnectAudio,
         )
         return DevicesUiState(
             devices = listOf(page),
@@ -151,8 +160,16 @@ internal class AirPodsPageViewModel(
         return change(current).also { next -> pending.update { it.copy(equalizer = next) } }
     }
 
-    // None of these settings are connected yet
-    override fun change(deviceId: String, change: SettingChange) = Unit
+    override fun change(deviceId: String, change: SettingChange) {
+        commands.launch { send(change) }
+    }
+
+    /** What LibrePods keeps itself only changes along with the AirPods. */
+    private fun send(change: SettingChange) {
+        val control = change.toControlChange()
+        if (control != null && !device.setControlCommand(control.identifier, control.value)) return
+        device.updateSettings { change.savedIn(it) ?: it }
+    }
 
     // The page shows a single device and leaves out what LibrePods can't do yet
     override fun select(deviceId: String) = Unit
