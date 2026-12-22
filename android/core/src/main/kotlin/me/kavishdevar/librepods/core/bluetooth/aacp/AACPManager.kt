@@ -56,6 +56,7 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.MagicKeyType
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.MessageOpcode
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.SensorDataWxBuddyPayload
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.SleepState
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.withoutUnsent
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.audio.MicrophoneFrame
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
@@ -925,15 +926,18 @@ class AACPManager(private val device: AppleDevice) {
 
         val packet = ControlCommandPacket.create(controlCommand)
 
+        val previous = device.state.value.controlStates[controlCommand.identifier]
         device.updateState {
-            it.copy(
-                controlStates = it.controlStates.toMutableMap().apply {
-                    put(ControlCommandIdentifier.fromByte(identifier) ?: return false, value)
-                }
-            )
+            it.copy(controlStates = it.controlStates + (controlCommand.identifier to value))
         }
 
-        return sendPacket(packet)
+        val sent = sendPacket(packet)
+        if (!sent) {
+            device.updateState {
+                it.copy(controlStates = it.controlStates.withoutUnsent(controlCommand, previous))
+            }
+        }
+        return sent
     }
 
     fun sendControlCommand(identifier: Byte, value: Byte): Boolean = sendControlCommand(identifier, byteArrayOf(value))

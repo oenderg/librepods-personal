@@ -40,6 +40,15 @@ data class ControlCommand(
     }
 }
 
+/** Takes back a value that never reached the AirPods, unless another one has replaced it since. */
+internal fun Map<ControlCommandIdentifier, ByteArray>.withoutUnsent(
+    unsent: ControlCommand,
+    previous: ByteArray?
+): Map<ControlCommandIdentifier, ByteArray> = when {
+    this[unsent.identifier] !== unsent.value -> this
+    previous == null -> this - unsent.identifier
+    else -> this + (unsent.identifier to previous)
+}
 
 enum class ControlCommandIdentifier(val value: Byte) {
     MIC_MODE(0x01),
