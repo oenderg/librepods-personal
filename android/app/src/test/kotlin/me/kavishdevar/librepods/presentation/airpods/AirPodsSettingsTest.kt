@@ -11,8 +11,10 @@ import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.PacketDestination
 import me.kavishdevar.librepods.ui.DeviceSettings
+import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.MicrophoneMode
 import me.kavishdevar.librepods.ui.PressDuration
+import me.kavishdevar.librepods.ui.PressGesture
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
@@ -102,6 +104,45 @@ class AirPodsSettingsTest {
         assertEquals(MicrophoneMode.Automatic, settings().microphone)
     }
 
+    // Controls & Gestures
+
+    @Test
+    fun mutingAndEndingACallShareOneSetting() {
+        assertSends(SettingChange.MuteGesture(PressGesture.PressOnce), ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG, 0, 3)
+        assertSends(SettingChange.MuteGesture(PressGesture.PressTwice), ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG, 0, 2)
+        PressGesture.entries.forEach { assertEquals(it, after(SettingChange.MuteGesture(it)).muteGesture) }
+        assertEquals(PressGesture.PressOnce, settings().muteGesture)
+    }
+
+    @Test
+    fun holdModes() {
+        val all = ListeningMode.entries.toSet()
+        assertSends(SettingChange.HoldModes(all), ControlCommandIdentifier.LISTENING_MODE_CONFIGS, 0x0F)
+        assertSends(
+            SettingChange.HoldModes(setOf(ListeningMode.Transparency, ListeningMode.Adaptive)),
+            ControlCommandIdentifier.LISTENING_MODE_CONFIGS,
+            0x0C,
+        )
+        assertSends(
+            SettingChange.HoldModes(setOf(ListeningMode.Off, ListeningMode.NoiseCancellation)),
+            ControlCommandIdentifier.LISTENING_MODE_CONFIGS,
+            0x03,
+        )
+        assertEquals(all, after(SettingChange.HoldModes(all)).holdModes)
+    }
+
+    @Test
+    fun fewerThanTwoHoldModesAreNeverSent() {
+        assertNull(SettingChange.HoldModes(emptySet()).toControlChange())
+        ListeningMode.entries.forEach { assertNull(SettingChange.HoldModes(setOf(it)).toControlChange()) }
+    }
+
+    @Test
+    fun unknownHoldModesAreNotNone() {
+        assertEquals("Supported, but unknown", emptySet<ListeningMode>(), settings().holdModes)
+        assertNull("Not supported", settings(model = AirPodsModel.AIRPODS_MAX_2).holdModes)
+    }
+
     // Accessibility and Battery
 
     @Test
@@ -158,12 +199,14 @@ class AirPodsSettingsTest {
         val address = MacAddress("00:00:00:00:00:01")
         RememberedControls(prefs, address).remember(
             controls(
+                ControlCommandIdentifier.LISTENING_MODE_CONFIGS to byteArrayOf(0x0E),
                 ControlCommandIdentifier.MIC_MODE to byteArrayOf(2),
                 ControlCommandIdentifier.CHIME_VOLUME to byteArrayOf(50, 0x50),
             ),
         )
         val restored = RememberedControls(prefs, address).values
-        assertEquals(setOf(ControlCommandIdentifier.MIC_MODE), restored.keys)
+        assertEquals(NeverReported, restored.keys)
+        assertEquals(ListeningMode.entries.toSet() - ListeningMode.Off, settings(restored).holdModes)
         assertEquals(MicrophoneMode.AlwaysLeft, settings(restored).microphone)
         assertTrue(RememberedControls(prefs, MacAddress("00:00:00:00:00:02")).values.isEmpty())
     }
@@ -176,6 +219,7 @@ class AirPodsSettingsTest {
         val pro1 = settings(everything, AirPodsModel.AIRPODS_PRO_1)
         assertNull(pro1.personalizedVolume)
         assertNull(pro1.pauseWhenAsleep)
+        assertNull(pro1.holdModes)
         assertNull(pro1.volumeSwipe)
         assertNull(pro1.swipeWait)
         assertEquals(true, pro1.earDetection)

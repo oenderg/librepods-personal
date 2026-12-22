@@ -150,21 +150,15 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
     HiResMicrophone(R.string.hi_res_microphone_options),
     HearingProtection(R.string.hearing_protection),
     HearingAid(R.string.hearing_aid),
-    PressAndHoldLeft(R.string.left),
-    PressAndHoldRight(R.string.right),
-    MuteCall(R.string.mute_unmute),
-    HangUp(R.string.hang_up),
     HeadGestures(R.string.head_gestures),
     HeartRate(R.string.heart_rate),
     Everything(R.string.previous_airpods_page, R.string.previous_airpods_page_description);
 
-    fun screen(macAddress: MacAddress, context: Context): Screen = when (this) {
+    fun screen(macAddress: MacAddress): Screen = when (this) {
         Connections -> Screen.ProxConnectSettings(macAddress)
         HiResMicrophone -> Screen.MicrophoneSettings(macAddress)
         HearingProtection -> Screen.HearingProtection(macAddress)
         HearingAid -> Screen.HearingAid(macAddress)
-        PressAndHoldLeft, PressAndHoldRight -> Screen.LongPress(macAddress, context.getString(title))
-        MuteCall, HangUp -> Screen.CallControl(macAddress, context.getString(title))
         HeadGestures -> Screen.HeadTracking(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
         AutomaticConnection, Everything -> Screen.PreviousAppleScreen(macAddress)
@@ -194,15 +188,6 @@ internal fun oldPagesFor(
     )
     SubRoute.ControlsAndGestures -> listOf(
         OldPageGroup(
-            title = R.string.press_and_hold_airpods,
-            pages = if (BaseCapability.STEM_CONFIG in capabilities) {
-                listOf(OldPage.PressAndHoldLeft, OldPage.PressAndHoldRight)
-            } else {
-                emptyList()
-            },
-        ),
-        OldPageGroup(R.string.call_controls, listOf(OldPage.MuteCall, OldPage.HangUp)),
-        OldPageGroup(
             title = null,
             pages = if (BaseCapability.HEAD_GESTURES in capabilities) listOf(OldPage.HeadGestures) else emptyList(),
         ),
@@ -216,6 +201,9 @@ private val ConnectedPages = setOf(
     SubRoute.AudioAndRouting,
     SubRoute.Equalizer,
     SubRoute.Microphone,
+    SubRoute.ControlsAndGestures,
+    SubRoute.PressAndHold(isLeft = true),
+    SubRoute.PressAndHold(isLeft = false),
     SubRoute.Accessibility,
     SubRoute.Battery,
 )
@@ -237,8 +225,8 @@ private class AirPodsPageHost(
             .flatMap { it.pages }
             .singleOrNull()
         when {
-            route !in ConnectedPages && onlyPage != null -> open(onlyPage.screen(macAddress, context))
-            route in ConnectedPages || route == SubRoute.HearingHealth || route == SubRoute.ControlsAndGestures -> {
+            route !in ConnectedPages && onlyPage != null -> open(onlyPage.screen(macAddress))
+            route in ConnectedPages || route == SubRoute.HearingHealth -> {
                 val (key, flag) = route.encode()
                 open(Screen.AirPodsSubPage(macAddress, key, flag))
             }
@@ -259,7 +247,7 @@ private class AirPodsPageHost(
                     HostRow(
                         title = page.title,
                         subtitle = page.subtitle,
-                        onClick = { open(page.screen(macAddress, context)) },
+                        onClick = { open(page.screen(macAddress)) },
                     )
                 },
             )

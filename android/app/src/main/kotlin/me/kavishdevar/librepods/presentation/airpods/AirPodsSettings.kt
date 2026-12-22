@@ -7,8 +7,10 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifi
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.ui.DeviceSettings
+import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.MicrophoneMode
 import me.kavishdevar.librepods.ui.PressDuration
+import me.kavishdevar.librepods.ui.PressGesture
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
@@ -44,6 +46,11 @@ internal fun deviceSettings(
             2 -> MicrophoneMode.AlwaysLeft
             else -> MicrophoneMode.Automatic
         },
+        holdModes = if (BaseCapability.STEM_CONFIG in capabilities) controls.holdModes.orEmpty() else null,
+        muteGesture = when (controls[ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG]?.getOrNull(1)?.toInt()) {
+            2 -> PressGesture.PressTwice
+            else -> PressGesture.PressOnce
+        },
         pressSpeed = when (controls.byte(ControlCommandIdentifier.DOUBLE_CLICK_INTERVAL)?.toInt()) {
             1 -> PressSpeed.Slower
             2 -> PressSpeed.Slowest
@@ -70,6 +77,23 @@ internal fun deviceSettings(
     )
 }
 
+/** One bit for each listening mode that press and hold cycles through. Null while nobody knows them. */
+internal val ControlValues.holdModes: Set<ListeningMode>?
+    get() = byte(ControlCommandIdentifier.LISTENING_MODE_CONFIGS)?.toInt()?.let { bits ->
+        ListeningMode.entries.filter { bits and it.holdBit != 0 }.toSet()
+    }
+
+private val ListeningMode.holdBit: Int
+    get() = when (this) {
+        ListeningMode.Off -> 0x01
+        ListeningMode.NoiseCancellation -> 0x02
+        ListeningMode.Transparency -> 0x04
+        ListeningMode.Adaptive -> 0x08
+    }
+
+/** The AirPods need two modes to switch between. */
+internal const val MinHoldModes = 2
+
 /** In percent. */
 internal val ControlValues.toneVolume: Int?
     get() = byte(ControlCommandIdentifier.CHIME_VOLUME)?.toInt()
@@ -92,6 +116,19 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
             MicrophoneMode.Automatic -> 0
             MicrophoneMode.AlwaysRight -> 1
             MicrophoneMode.AlwaysLeft -> 2
+        },
+    )
+    is SettingChange.HoldModes -> if (modes.size < MinHoldModes) {
+        null
+    } else {
+        ControlChange(ControlCommandIdentifier.LISTENING_MODE_CONFIGS, modes.sumOf { it.holdBit })
+    }
+    is SettingChange.MuteGesture -> ControlChange(
+        ControlCommandIdentifier.CALL_MANAGEMENT_CONFIG,
+        0,
+        when (gesture) {
+            PressGesture.PressOnce -> 3
+            PressGesture.PressTwice -> 2
         },
     )
     is SettingChange.Speed -> ControlChange(
@@ -134,7 +171,7 @@ internal fun SettingChange.savedIn(saved: AppleSettings): AppleSettings? = when 
 }
 
 /** The AirPods keep these, but never report them. LibrePods's own copy can be gone after a disconnect. */
-internal val NeverReported = setOf(ControlCommandIdentifier.MIC_MODE)
+internal val NeverReported = setOf(ControlCommandIdentifier.MIC_MODE, ControlCommandIdentifier.LISTENING_MODE_CONFIGS)
 
 /** The [NeverReported] values that were sent last. Not in the Room database, whose version would have to change. */
 internal class RememberedControls(private val prefs: SharedPreferences, private val macAddress: MacAddress) {

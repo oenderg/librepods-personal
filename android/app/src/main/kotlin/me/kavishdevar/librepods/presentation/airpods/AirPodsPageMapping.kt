@@ -47,6 +47,8 @@ internal data class PendingChanges(
     val adaptiveLevel: Float? = null,
     val equalizer: EqualizerState? = null,
     val toneVolume: Float? = null,
+    /** With fewer than [MinHoldModes], the user is still choosing and nothing is sent. */
+    val holdModes: Set<ListeningMode>? = null,
 ) {
     /**
      * Drops the changes that have arrived. The AirPods answer a new listening mode, so that one waits for a
@@ -57,6 +59,10 @@ internal data class PendingChanges(
         adaptiveLevel = adaptiveLevel?.takeIf { it.toPercent() != controls.adaptiveStrength },
         equalizer = equalizer?.takeIf { !it.matches(customEq) },
         toneVolume = toneVolume?.takeIf { it.roundToInt() != controls.toneVolume },
+        holdModes = holdModes?.takeIf { picked ->
+            val known = controls.holdModes.orEmpty()
+            if (picked.size < MinHoldModes) known.size < MinHoldModes else picked != known
+        },
     )
 }
 
@@ -159,7 +165,10 @@ internal fun airPodsPageState(
         },
         equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq?.toEqualizerState() else null,
         settings = deviceSettings(capabilities, controls, saved, isPremium, canDisconnectAudio).let {
-            if (pending.toneVolume != null) it.copy(toneVolume = pending.toneVolume) else it
+            it.copy(
+                toneVolume = pending.toneVolume ?: it.toneVolume,
+                holdModes = pending.holdModes ?: it.holdModes,
+            )
         },
     )
 }

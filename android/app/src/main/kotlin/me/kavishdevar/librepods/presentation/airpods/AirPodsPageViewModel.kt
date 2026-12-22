@@ -73,14 +73,15 @@ internal class AirPodsPageViewModel(
         reports.update(state)
         remembered.remember(reports.unreported)
         if (state.controlStates.isNotEmpty()) controls = state.controlStates
-        val open = changes.settle(reports, controls, state.customEq)
+        val known = remembered.values + controls
+        val open = changes.settle(reports, known, state.customEq)
         if (open != changes) pending.compareAndSet(changes, open)
         val page = airPodsPageState(
             macAddress = device.macAddress,
             connection = connection,
             metadata = metadata,
             battery = state.battery,
-            controls = remembered.values + controls,
+            controls = known,
             customEq = state.customEq.takeIf { reports.hasEqualizer },
             reportedMode = reports.mode,
             pending = open,
@@ -171,6 +172,14 @@ internal class AirPodsPageViewModel(
                     delay(DragPause)
                     if (send(change)) return@launch
                     pending.update { if (it.toneVolume == change.percent) it.copy(toneVolume = null) else it }
+                }
+            }
+            is SettingChange.HoldModes -> {
+                pending.update { it.copy(holdModes = change.modes) }
+                if (change.modes.size < MinHoldModes) return
+                commands.launch {
+                    if (send(change)) return@launch
+                    pending.update { if (it.holdModes == change.modes) it.copy(holdModes = null) else it }
                 }
             }
             else -> commands.launch { send(change) }

@@ -283,6 +283,21 @@ class AirPodsPageMappingTest {
     }
 
     @Test
+    fun holdModesStayWhileTheUserIsChoosing() {
+        val first = PendingChanges(holdModes = setOf(ListeningMode.Adaptive))
+        assertEquals(first, first.settle(AirPodsReports(), emptyMap(), flatEq))
+        assertEquals(setOf(ListeningMode.Adaptive), page(pending = first).settings.holdModes)
+        // Meanwhile a full selection came from somewhere else, such as the old page
+        val known = controls(ControlCommandIdentifier.LISTENING_MODE_CONFIGS to 0x06)
+        assertEquals(PendingChanges(), first.settle(AirPodsReports(), known, flatEq))
+
+        val both = PendingChanges(holdModes = setOf(ListeningMode.Adaptive, ListeningMode.Transparency))
+        assertEquals(both, both.settle(AirPodsReports(), known, flatEq))
+        val sent = controls(ControlCommandIdentifier.LISTENING_MODE_CONFIGS to 0x0C)
+        assertEquals(PendingChanges(), both.settle(AirPodsReports(), sent, flatEq))
+    }
+
+    @Test
     fun aDraggedBandStaysUntilItWasSent() {
         val dragged = EqualizerState(custom = true, low = 0.81f)
         val pending = PendingChanges(equalizer = dragged)
@@ -312,7 +327,8 @@ class AirPodsPageMappingTest {
         assertEquals(listOf(OldPage.HearingProtection), oldPages(SubRoute.HearingHealth, pro3, hearingAid = false))
         assertEquals(emptyList<OldPage>(), oldPages(SubRoute.HearingHealth, max))
         assertEquals(listOf(OldPage.HiResMicrophone), oldPages(SubRoute.Microphone, max))
-        assertEquals(listOf(OldPage.MuteCall, OldPage.HangUp), oldPages(SubRoute.ControlsAndGestures, max))
+        assertEquals(listOf(OldPage.HeadGestures), oldPages(SubRoute.ControlsAndGestures, pro3))
+        assertEquals(emptyList<OldPage>(), oldPages(SubRoute.ControlsAndGestures, max))
     }
 
     @Test
