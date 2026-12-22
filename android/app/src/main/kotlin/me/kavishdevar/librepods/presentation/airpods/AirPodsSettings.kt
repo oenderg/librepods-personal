@@ -68,8 +68,8 @@ internal fun deviceSettings(
         volumeSwipe = premium(ControlCommandIdentifier.VOLUME_SWIPE_MODE, BaseCapability.SWIPE_FOR_VOLUME),
         swipeWait = if (BaseCapability.SWIPE_FOR_VOLUME in capabilities) {
             when (controls.byte(ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL)?.toInt()) {
-                2 -> SwipeWait.Longer
-                3 -> SwipeWait.Longest
+                1 -> SwipeWait.Longer
+                2 -> SwipeWait.Longest
                 else -> SwipeWait.Default
             }
         } else {
@@ -157,9 +157,9 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
     is SettingChange.Wait -> ControlChange(
         ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL,
         when (wait) {
-            SwipeWait.Default -> 1
-            SwipeWait.Longer -> 2
-            SwipeWait.Longest -> 3
+            SwipeWait.Default -> 0
+            SwipeWait.Longer -> 1
+            SwipeWait.Longest -> 2
         },
     )
     is SettingChange.OptimizedChargeLimit -> ControlChange(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, on)

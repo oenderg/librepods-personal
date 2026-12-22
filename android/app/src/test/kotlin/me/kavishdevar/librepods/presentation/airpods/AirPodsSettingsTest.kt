@@ -175,7 +175,7 @@ class AirPodsSettingsTest {
         }
         // This one starts at 1, like on the old page
         SwipeWait.entries.forEachIndexed { i, wait ->
-            assertSends(SettingChange.Wait(wait), ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL, i + 1)
+            assertSends(SettingChange.Wait(wait), ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL, i)
             assertEquals(wait, after(SettingChange.Wait(wait)).swipeWait)
         }
     }
@@ -259,7 +259,7 @@ class AirPodsSettingsTest {
         assertNull(free.oneAirPodAnc)
         assertNull(free.toneVolume)
         assertNull(free.volumeSwipe)
-        assertEquals(SwipeWait.Default, free.swipeWait)
+        assertEquals(SwipeWait.Longer, free.swipeWait)
         assertEquals(true, free.optimizedChargeLimit)
         assertEquals(true, free.earDetection)
         assertEquals(MicrophoneMode.AlwaysRight, free.microphone)
