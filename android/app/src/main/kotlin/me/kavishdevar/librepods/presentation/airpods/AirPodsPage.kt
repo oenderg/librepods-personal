@@ -149,7 +149,7 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
     AutomaticConnection(R.string.automatically_connect, R.string.on_the_previous_airpods_page),
     HiResMicrophone(R.string.hi_res_microphone_options),
     HearingAid(R.string.hearing_aid),
-    HeadGestures(R.string.head_gestures),
+    HeadGestureTest(R.string.test_head_gestures, R.string.test_head_gestures_description),
     HeartRate(R.string.heart_rate),
     Everything(R.string.previous_airpods_page, R.string.previous_airpods_page_description);
 
@@ -157,7 +157,7 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
         Connections -> Screen.ProxConnectSettings(macAddress)
         HiResMicrophone -> Screen.MicrophoneSettings(macAddress)
         HearingAid -> Screen.HearingAid(macAddress)
-        HeadGestures -> Screen.HeadTracking(macAddress)
+        HeadGestureTest -> Screen.HeadTracking(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
         AutomaticConnection, Everything -> Screen.PreviousAppleScreen(macAddress)
     }
@@ -188,7 +188,7 @@ internal fun oldPagesFor(
     SubRoute.ControlsAndGestures -> listOf(
         OldPageGroup(
             title = null,
-            pages = if (BaseCapability.HEAD_GESTURES in capabilities) listOf(OldPage.HeadGestures) else emptyList(),
+            pages = if (BaseCapability.HEAD_GESTURES in capabilities) listOf(OldPage.HeadGestureTest) else emptyList(),
         ),
     )
     SubRoute.PrivacyAndSensors -> listOf(OldPageGroup(null, listOf(OldPage.HeartRate)))

@@ -143,6 +143,17 @@ class AirPodsSettingsTest {
         assertNull("Not supported", settings(model = AirPodsModel.AIRPODS_MAX_2).holdModes)
     }
 
+    @Test
+    fun headGesturesStayInLibrePods() {
+        assertNull(SettingChange.HeadGestures(false).toControlChange())
+        assertEquals(true, settings().headGestures)
+        assertEquals(false, after(SettingChange.HeadGestures(false)).headGestures)
+        assertNull(settings(model = AirPodsModel.AIRPODS_MAX_2).headGestures)
+        // Without premium it can be turned off, but not on again
+        assertEquals(true, settings(isPremium = false).headGestures)
+        assertNull(settings(saved = AppleSettings(headGesturesEnabled = false), isPremium = false).headGestures)
+    }
+
     // Accessibility and Battery
 
     @Test

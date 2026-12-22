@@ -282,62 +282,47 @@ class LibrePodsService: Service() {
         }
     }
 
-    private var isCallRinging = false
+    private val headGestureCalls = HeadGestureCalls<AppleDevice>(
+        isEnabled = { it.settings.value.headGesturesEnabled },
+        startDetection = { device, onGesture -> device.detectHeadGestures(onGesture) },
+        stopDetection = { it.stopHeadTracking() },
+        answer = ::answerRingingCall
+    )
 
     private val telephonyCallback = object: TelephonyCallback(), TelephonyCallback.CallStateListener {
         override fun onCallStateChanged(state: Int) {
             if (state == TelephonyManager.CALL_STATE_RINGING) {
-                isCallRinging = true
                 attemptConnect("phone")
-                _devices.value.values.firstOrNull { device ->
-                    device is AppleDevice &&
-                    device.connectionState.value == ConnectionState.CONNECTED &&
-                    device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
-                }?.let { device ->
-                    (device as AppleDevice).detectHeadGestures { accept ->
-                        if (!isCallRinging) return@detectHeadGestures
-
-                        try {
-                            val telecomManager = getSystemService(TelecomManager::class.java)
-
-                            @Suppress("DEPRECATION")
-                            if (accept) {
-                                telecomManager?.acceptRingingCall(
-                                    VideoProfile.STATE_AUDIO_ONLY
-                                )
-                                Toast.makeText(
-                                    this@LibrePodsService,
-                                    getString(R.string.call_accepted),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } else {
-                                Toast.makeText(
-                                    this@LibrePodsService,
-                                    getString(R.string.call_rejected),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                telecomManager?.endCall()
-                            }
-
-                            isCallRinging = false
-                            device.stopHeadTracking()
-
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error accepting call", e)
-                        }
-                    }
-                }
-            } else {
-                if (isCallRinging) {
-                    _devices.value.values.firstOrNull { device ->
-                        device is AppleDevice &&
+                headGestureCalls.onRinging(
+                    _devices.value.values.filterIsInstance<AppleDevice>().firstOrNull { device ->
                         device.connectionState.value == ConnectionState.CONNECTED &&
                         device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
-                    }?.let { device ->
-                        (device as AppleDevice).stopHeadTracking()
                     }
-                }
+                )
+            } else {
+                headGestureCalls.onRingingEnded()
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission") // The callback is only registered with ANSWER_PHONE_CALLS
+    private fun answerRingingCall(accept: Boolean) {
+        try {
+            val telecomManager = getSystemService(TelecomManager::class.java)
+
+            @Suppress("DEPRECATION")
+            if (accept) {
+                telecomManager?.acceptRingingCall(VideoProfile.STATE_AUDIO_ONLY)
+            } else {
+                telecomManager?.endCall()
+            }
+            Toast.makeText(
+                this,
+                getString(if (accept) R.string.call_accepted else R.string.call_rejected),
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error answering or declining call", e)
         }
     }
 

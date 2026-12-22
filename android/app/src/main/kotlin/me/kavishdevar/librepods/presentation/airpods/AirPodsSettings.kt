@@ -51,6 +51,8 @@ internal fun deviceSettings(
             2 -> PressGesture.PressTwice
             else -> PressGesture.PressOnce
         },
+        // Without premium it can only be turned off, like on the old page
+        headGestures = saved.headGesturesEnabled.takeIf { BaseCapability.HEAD_GESTURES in capabilities && (isPremium || it) },
         pressSpeed = when (controls.byte(ControlCommandIdentifier.DOUBLE_CLICK_INTERVAL)?.toInt()) {
             1 -> PressSpeed.Slower
             2 -> PressSpeed.Slowest
@@ -162,13 +164,15 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
     )
     is SettingChange.OptimizedChargeLimit -> ControlChange(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, on)
     is SettingChange.En352 -> ControlChange(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, on)
-    else -> null
+    // Only LibrePods uses these
+    is SettingChange.DisconnectWhenNotWearing, is SettingChange.HeadGestures -> null
 }
 
 /** What LibrePods has to remember about it, or null if only the AirPods do. */
 internal fun SettingChange.savedIn(saved: AppleSettings): AppleSettings? = when (this) {
     is SettingChange.EarDetection -> saved.copy(earDetectionEnabled = on)
     is SettingChange.DisconnectWhenNotWearing -> saved.copy(disconnectWhenNotWearing = on)
+    is SettingChange.HeadGestures -> saved.copy(headGesturesEnabled = on)
     else -> null
 }
 
