@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -26,7 +27,7 @@ fun LibrePodsMainScreen(
     devices: () -> DevicesUiState,
     actions: DeviceActions,
 ) {
-    LibrePodsWindow(state) { dark ->
+    LibrePodsWindow(state, devices) { dark ->
         val pageColors = CouiPageDefaults.themeColors(dark)
         val homeContent by rememberUpdatedState<@Composable () -> Unit> {
             LibrePodsUiApp(state = state, devices = devices, actions = actions, dark = dark)
@@ -66,7 +67,7 @@ fun LibrePodsDevicePage(
     devices: () -> DevicesUiState,
     actions: DeviceActions,
 ) {
-    LibrePodsWindow(state) { dark ->
+    LibrePodsWindow(state, devices) { dark ->
         DevicePage(state = state, devices = devices, actions = actions, dark = dark)
     }
 }
@@ -79,7 +80,7 @@ fun LibrePodsSubPage(
     devices: () -> DevicesUiState,
     actions: DeviceActions,
 ) {
-    LibrePodsWindow(state) { dark ->
+    LibrePodsWindow(state, devices) { dark ->
         SubRouteHost(route = route, state = state, devices = devices, actions = actions, dark = dark)
     }
 }
@@ -87,13 +88,18 @@ fun LibrePodsSubPage(
 @Composable
 private fun LibrePodsWindow(
     state: LibrePodsUiState,
+    devices: () -> DevicesUiState,
     content: @Composable (dark: Boolean) -> Unit,
 ) {
+    val currentDevices by rememberUpdatedState(devices)
+    val settingScope = remember(state) { SettingScope(state) { currentDevices() } }
     LibrePodsAppTheme(state = state) { dark ->
         ProvideCouiTopAppBarBlur(useComposeBlur = false) {
             ProvideCouiMenuBackdrop(isolateContent = false) { windowSource ->
-                Box(Modifier.fillMaxSize().then(windowSource)) {
-                    content(dark)
+                CompositionLocalProvider(LocalSettingScope provides settingScope) {
+                    Box(Modifier.fillMaxSize().then(windowSource)) {
+                        content(dark)
+                    }
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
@@ -101,7 +102,7 @@ internal fun BatteryRing(
         if (boltScale > 0.01f) {
             Icon(
                 imageVector = ChargingBolt,
-                contentDescription = "Charging",
+                contentDescription = stringResource(R.string.lpui_charging),
                 tint = arcColor,
                 modifier = Modifier
                     .size(width = diameter * BoltWidth, height = diameter * BoltHeight)

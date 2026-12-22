@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.ui
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,54 +11,67 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.materialkolor.PaletteStyle
 
-enum class MainTab(val index: Int, val label: String) {
-    Devices(0, "Devices"),
-    AirPods(1, "AirPods"),
-    Settings(2, "Settings"),
+enum class PressHoldAction(@param:StringRes val label: Int) {
+    ListeningMode(R.string.lpui_listening_mode),
+    Assistant(R.string.lpui_voice_assistant),
 }
 
-enum class PressHoldAction(val label: String) {
-    ListeningMode("Listening Mode"),
-    Assistant("Voice Assistant"),
+enum class PressGesture(@param:StringRes val label: Int) {
+    PressOnce(R.string.lpui_press_once),
+    PressTwice(R.string.lpui_press_twice),
 }
 
-enum class PressGesture(val label: String) {
-    PressOnce("Press Once"),
-    PressTwice("Press Twice"),
+enum class CameraRemoteAction(@param:StringRes val label: Int) {
+    Off(R.string.lpui_off),
+    PressOnce(R.string.lpui_press_once),
+    PressAndHold(R.string.lpui_press_and_hold),
 }
 
-enum class CameraRemoteAction(val label: String) {
-    Off("Off"),
-    PressOnce("Press Once"),
-    PressAndHold("Press and Hold"),
+enum class ConnectionRule(@param:StringRes val label: Int, @param:StringRes val shortLabel: Int = label) {
+    Automatically(R.string.lpui_connect_automatically),
+    WhenLastConnected(R.string.lpui_connect_when_last_connected, R.string.lpui_connect_when_last_connected_short),
 }
 
-enum class MicrophoneMode(val label: String, val shortLabel: String) {
-    Automatic("Automatically Switch AirPods", "Automatic"),
-    AlwaysLeft("Always Left AirPod", "Always Left"),
-    AlwaysRight("Always Right AirPod", "Always Right"),
+enum class MicrophoneMode(@param:StringRes val label: Int, @param:StringRes val shortLabel: Int) {
+    Automatic(R.string.lpui_microphone_automatic, R.string.lpui_microphone_automatic_short),
+    AlwaysLeft(R.string.lpui_microphone_always_left, R.string.lpui_microphone_always_left_short),
+    AlwaysRight(R.string.lpui_microphone_always_right, R.string.lpui_microphone_always_right_short),
 }
 
-enum class PressSpeed(val label: String) { Default("Default"), Slower("Slower"), Slowest("Slowest") }
-enum class PressDuration(val label: String) { Default("Default"), Shorter("Shorter"), Shortest("Shortest") }
-enum class SwipeWait(val label: String) { Default("Default"), Longer("Longer"), Longest("Longest") }
-
-enum class BleScanMode(val label: String, val description: String) {
-    LowPower("Low Power", "Lowest battery impact; slower case-open detection"),
-    Balanced("Balanced", "Good balance of battery usage and detection speed"),
-    LowLatency("Low Latency", "Fastest detection at slightly higher battery use"),
+enum class PressSpeed(@param:StringRes val label: Int) {
+    Default(R.string.lpui_default),
+    Slower(R.string.lpui_slower),
+    Slowest(R.string.lpui_slowest),
 }
 
-enum class QsTileBehavior(val label: String, val shortLabel: String) {
-    Dialog("Show listening mode dialog", "Mode dialog"),
-    CycleAll("Cycle all modes", "Cycle all"),
-    CycleSelected("Cycle selected modes", "Cycle selected"),
+enum class PressDuration(@param:StringRes val label: Int) {
+    Default(R.string.lpui_default),
+    Shorter(R.string.lpui_shorter),
+    Shortest(R.string.lpui_shortest),
 }
 
-enum class DarkPillStyle(val key: String, val label: String) {
-    White("white", "1 · White"),
-    Blue("blue", "2 · Blue"),
-    Gray("gray", "3 · Gray");
+enum class SwipeWait(@param:StringRes val label: Int) {
+    Default(R.string.lpui_default),
+    Longer(R.string.lpui_longer),
+    Longest(R.string.lpui_longest),
+}
+
+enum class BleScanMode(@param:StringRes val label: Int, @param:StringRes val description: Int) {
+    LowPower(R.string.lpui_scan_low_power, R.string.lpui_scan_low_power_description),
+    Balanced(R.string.lpui_scan_balanced, R.string.lpui_scan_balanced_description),
+    LowLatency(R.string.lpui_scan_low_latency, R.string.lpui_scan_low_latency_description),
+}
+
+enum class QsTileBehavior(@param:StringRes val label: Int, @param:StringRes val shortLabel: Int) {
+    Dialog(R.string.lpui_tap_dialog, R.string.lpui_tap_dialog_short),
+    CycleAll(R.string.lpui_tap_cycle_all, R.string.lpui_tap_cycle_all_short),
+    CycleSelected(R.string.lpui_tap_cycle_selected, R.string.lpui_tap_cycle_selected_short),
+}
+
+enum class DarkPillStyle(val key: String) {
+    White("white"),
+    Blue("blue"),
+    Gray("gray");
 
     companion object {
         fun fromKey(key: String?): DarkPillStyle = entries.firstOrNull { it.key == key } ?: Blue
@@ -66,17 +80,16 @@ enum class DarkPillStyle(val key: String, val label: String) {
 
 enum class IconPack(
     val key: String,
-    val label: String,
-    val description: String,
+    @param:StringRes val label: Int,
     val supportsOutlineFill: Boolean = false,
 ) {
-    MaterialSymbols("material_symbols", "Material Symbols", "Rounded Material Symbols"),
-    Keyline("keyline", "Keyline", "Keyline rounded 24×24 stroke & fill", supportsOutlineFill = true),
-    Phosphor("phosphor", "Phosphor", "Phosphor regular & fill", supportsOutlineFill = true),
-    Remix("remix", "Remix Icon", "Remix line & fill", supportsOutlineFill = true),
-    MingCute("mingcute", "MingCute", "MingCute soft line & fill", supportsOutlineFill = true),
-    IonIcons("ionicons", "IonIcons", "IonIcons iOS-aligned outline & fill", supportsOutlineFill = true),
-    Tabler("tabler", "Tabler", "Tabler crisp outline & filled", supportsOutlineFill = true);
+    MaterialSymbols("material_symbols", R.string.lpui_icon_pack_material_symbols),
+    Keyline("keyline", R.string.lpui_icon_pack_keyline, supportsOutlineFill = true),
+    Phosphor("phosphor", R.string.lpui_icon_pack_phosphor, supportsOutlineFill = true),
+    Remix("remix", R.string.lpui_icon_pack_remix, supportsOutlineFill = true),
+    MingCute("mingcute", R.string.lpui_icon_pack_mingcute, supportsOutlineFill = true),
+    IonIcons("ionicons", R.string.lpui_icon_pack_ionicons, supportsOutlineFill = true),
+    Tabler("tabler", R.string.lpui_icon_pack_tabler, supportsOutlineFill = true);
 
     companion object {
         fun fromKey(key: String?): IconPack = when (key) {
@@ -86,12 +99,12 @@ enum class IconPack(
     }
 }
 
-enum class AirPodsTabIconPose(val key: String, val label: String) {
-    Pair("pair", "Pair"),
-    Left("left", "Left"),
-    Right("right", "Right"),
-    Max("max", "Max"),
-    Case("case", "Case");
+enum class AirPodsTabIconPose(val key: String, @param:StringRes val label: Int) {
+    Pair("pair", R.string.lpui_tab_icon_pair),
+    Left("left", R.string.lpui_left),
+    Right("right", R.string.lpui_right),
+    Max("max", R.string.lpui_tab_icon_max),
+    Case("case", R.string.lpui_case);
 
     companion object {
         fun fromKey(key: String?): AirPodsTabIconPose =
@@ -99,13 +112,12 @@ enum class AirPodsTabIconPose(val key: String, val label: String) {
     }
 }
 
-enum class AirPodsCaseTabIconStyle(
-    val key: String,
-    val label: String,
-    val description: String,
-) {
-    C1("c1", "C1 · Pro 3", "No LED dot (Pro 3 / AirPods 4)"),
-    C2("c2", "C2 · Pro 1/2", "With LED dot (Pro 1/2 / AirPods 3)");
+enum class AirPodsCaseTabIconStyle(val key: String, @param:StringRes val label: Int) {
+    /** No LED dot (Pro 3 / AirPods 4). */
+    C1("c1", R.string.lpui_case_icon_c1),
+
+    /** With LED dot (Pro 1/2 / AirPods 3). */
+    C2("c2", R.string.lpui_case_icon_c2);
 
     companion object {
         fun fromKey(key: String?): AirPodsCaseTabIconStyle =
@@ -113,13 +125,12 @@ enum class AirPodsCaseTabIconStyle(
     }
 }
 
-enum class AirPodsMaxTabIconStyle(
-    val key: String,
-    val label: String,
-    val description: String,
-) {
-    M4("m4", "M4 · Clean", "2px band + separated cushions (no canopy)"),
-    M6("m6", "M6 · Canopy", "2px band + thick 2px canopy + separated cushions");
+enum class AirPodsMaxTabIconStyle(val key: String, @param:StringRes val label: Int) {
+    /** 2px band + separated cushions (no canopy). */
+    M4("m4", R.string.lpui_max_icon_m4),
+
+    /** 2px band + thick 2px canopy + separated cushions. */
+    M6("m6", R.string.lpui_max_icon_m6);
 
     companion object {
         fun fromKey(key: String?): AirPodsMaxTabIconStyle =
@@ -127,9 +138,12 @@ enum class AirPodsMaxTabIconStyle(
     }
 }
 
-enum class SearchPlacement(val key: String, val label: String, val description: String) {
-    BottomOrb("bottom_orb", "Navbar Orb", "Floating glass orb on the Settings tab"),
-    TopRight("top_right", "Top Bar", "Fixed glass button in the top-right corner");
+enum class SearchPlacement(val key: String, @param:StringRes val label: Int) {
+    /** Floating glass orb on the Settings tab. */
+    BottomOrb("bottom_orb", R.string.lpui_search_button_navbar_orb),
+
+    /** Fixed glass button in the top-right corner. */
+    TopRight("top_right", R.string.lpui_search_button_top_bar);
 
     companion object {
         fun fromKey(key: String?): SearchPlacement = when (key) {
@@ -139,10 +153,10 @@ enum class SearchPlacement(val key: String, val label: String, val description: 
     }
 }
 
-enum class PageTransitionStyle(val key: String, val label: String) {
-    System("system", "System"),
-    Aosp("aosp", "AOSP"),
-    Horizontal("horizontal", "Horizontal");
+enum class PageTransitionStyle(val key: String, @param:StringRes val label: Int) {
+    System("system", R.string.lpui_page_transition_system),
+    Aosp("aosp", R.string.lpui_aosp),
+    Horizontal("horizontal", R.string.lpui_page_transition_horizontal);
 
     companion object {
         fun fromKey(key: String?): PageTransitionStyle =
@@ -150,11 +164,11 @@ enum class PageTransitionStyle(val key: String, val label: String) {
     }
 }
 
-enum class BadgeStyle(val key: String, val label: String) {
-    Android("android", "Android"),
-    CouiKit("coui_kit", "COUI-Kit"),
-    Round("round", "Round"),
-    None("none", "None");
+enum class BadgeStyle(val key: String, @param:StringRes val label: Int) {
+    Android("android", R.string.lpui_android),
+    CouiKit("coui_kit", R.string.lpui_coui_kit),
+    Round("round", R.string.lpui_badge_style_round),
+    None("none", R.string.lpui_badge_style_none);
 
     companion object {
         fun fromKey(key: String?): BadgeStyle =
@@ -485,6 +499,14 @@ class LibrePodsUiState(
         prefs.edit().putString("airpods_tab_icon_pose", pose.key).apply()
     }
 
+    /** Tabler has no AirPods icon of its own. */
+    internal val customAirPodsTabIcon: Boolean
+        get() = iconPack == IconPack.Tabler || alwaysCustomAirPodsTabIcon
+
+    internal val airPodsTabIconHasEarTips: Boolean
+        get() = customAirPodsTabIcon &&
+            airPodsTabIconPose != AirPodsTabIconPose.Max && airPodsTabIconPose != AirPodsTabIconPose.Case
+
     var airPodsMaxTabIconStyle by mutableStateOf(
         AirPodsMaxTabIconStyle.fromKey(prefs.getString("airpods_max_tab_icon_style", null)),
     )
@@ -541,7 +563,7 @@ class LibrePodsUiState(
     // Audio & Routing (IMG_0334)
     var personalizedVolume by mutableStateOf(false)
     var automaticEarDetection by mutableStateOf(true)
-    var smartRoutingMode by mutableStateOf("Automatically")
+    var smartRoutingMode by mutableStateOf(ConnectionRule.Automatically)
     var smartRoutingHoldBootReconnect by mutableStateOf(true)
     var smartRoutingPhoneCalls by mutableStateOf(true)
     var smartRoutingMediaAudio by mutableStateOf(true)

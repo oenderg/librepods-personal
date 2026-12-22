@@ -132,7 +132,11 @@ internal class FakeDevices(
 
 private fun DeviceUiState.withConnection(connection: DeviceConnectionState) = copy(
     connection = connection,
-    lastConnectedLabel = if (connection == DeviceConnectionState.Connected) "Connected now" else connection.label,
+    lastConnectedLabel = when (connection) {
+        DeviceConnectionState.Connected -> "Connected now"
+        DeviceConnectionState.Nearby -> "Nearby"
+        DeviceConnectionState.Offline -> "Offline"
+    },
 )
 
 private fun charging(percent: Int) = BatteryReading(percent, BatteryCharge.Charging)

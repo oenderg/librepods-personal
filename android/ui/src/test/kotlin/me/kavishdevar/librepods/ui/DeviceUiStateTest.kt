@@ -36,7 +36,7 @@ class DeviceUiStateTest {
     @Test
     fun podsShareARingOnlyWhenTheyMatch() {
         assertTrue(DeviceBattery(BatteryReading(94), BatteryReading(96)).podsCombined)
-        assertEquals("94%", DeviceBattery(BatteryReading(96), BatteryReading(94)).combinedPods.label)
+        assertEquals(94, DeviceBattery(BatteryReading(96), BatteryReading(94)).combinedPods.percent)
         assertFalse(DeviceBattery(BatteryReading(90), BatteryReading(96)).podsCombined)
         assertFalse(DeviceBattery(BatteryReading(94, BatteryCharge.Charging), BatteryReading(96)).podsCombined)
     }
@@ -82,8 +82,8 @@ class DeviceUiStateTest {
     fun missingBatteryIsShownAsUnknown() {
         val onePod = DeviceBattery(left = BatteryReading(4))
         assertFalse(onePod.podsCombined)
-        assertEquals("–", onePod.right.orMissing().label)
-        assertEquals("–", DeviceBattery().combinedPods.label)
+        assertEquals("–", onePod.right.orMissing().number)
+        assertEquals("–", DeviceBattery().combinedPods.number)
     }
 
     @Test

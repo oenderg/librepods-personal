@@ -1,31 +1,57 @@
 package me.kavishdevar.librepods.ui
 
-sealed interface SubRoute {
+import androidx.annotation.StringRes
+
+/** A tab, or a page behind one. */
+sealed interface Page {
+    /** Heading of the page, and its part of the path shown in search. */
+    @get:StringRes
+    val title: Int
+
+    /** The page this one is opened from. Null for tabs. */
+    val parent: Page?
+}
+
+enum class MainTab(val index: Int, @param:StringRes override val title: Int) : Page {
+    Devices(0, R.string.lpui_devices),
+    AirPods(1, R.string.lpui_airpods),
+    Settings(2, R.string.lpui_settings);
+
+    override val parent: Page? get() = null
+}
+
+sealed class SubRoute(@param:StringRes override val title: Int, override val parent: Page) : Page {
     // AirPods subpages (matching iPad iOS 27 reference screenshots)
-    data object AudioAndRouting : SubRoute
-    data object Equalizer : SubRoute
-    data object AutomaticConnections : SubRoute
-    data object Microphone : SubRoute
-    data object HearingHealth : SubRoute
-    data object HearingProtection : SubRoute
-    data object HearingAssistance : SubRoute
-    data object TransparencyCustomization : SubRoute
-    data object ControlsAndGestures : SubRoute
-    data class PressAndHold(val isLeft: Boolean) : SubRoute
-    data object Accessibility : SubRoute
-    data object Battery : SubRoute
-    data object PrivacyAndSensors : SubRoute
+    data object AudioAndRouting : SubRoute(R.string.lpui_audio_and_routing, MainTab.AirPods)
+    data object Equalizer : SubRoute(R.string.lpui_equalizer, AudioAndRouting)
+    data object AutomaticConnections : SubRoute(R.string.lpui_connect_to_this_phone, AudioAndRouting)
+    data object Microphone : SubRoute(R.string.lpui_microphone, AudioAndRouting)
+    data object HearingHealth : SubRoute(R.string.lpui_hearing_health, MainTab.AirPods)
+    data object HearingProtection : SubRoute(R.string.lpui_hearing_protection, HearingHealth)
+    data object HearingAssistance : SubRoute(R.string.lpui_hearing_assistance, HearingHealth)
+    data object TransparencyCustomization : SubRoute(R.string.lpui_transparency_page, HearingHealth)
+    data object ControlsAndGestures : SubRoute(R.string.lpui_controls_and_gestures, MainTab.AirPods)
+    data class PressAndHold(val isLeft: Boolean) :
+        SubRoute(if (isLeft) R.string.lpui_left else R.string.lpui_right, ControlsAndGestures)
+    data object Accessibility : SubRoute(R.string.lpui_accessibility, MainTab.AirPods)
+    data object Battery : SubRoute(R.string.lpui_battery, MainTab.AirPods)
+    data object PrivacyAndSensors : SubRoute(R.string.lpui_privacy_and_sensors, MainTab.AirPods)
 
     // App Settings subpages
-    data object AppAppearance : SubRoute
-    data object AppOverlays : SubRoute
-    data object AppQuickSettingsTile : SubRoute
-    data object AppBleSettings : SubRoute
-    data object AppUiExperiments : SubRoute
-    data object AppAbout : SubRoute
-    data object AppLicenses : SubRoute
-    data object Search : SubRoute
+    data object AppAppearance : SubRoute(R.string.lpui_appearance, MainTab.Settings)
+    data object AppOverlays : SubRoute(R.string.lpui_overlays, MainTab.Settings)
+    data object AppQuickSettingsTile : SubRoute(R.string.lpui_quick_settings_tile, MainTab.Settings)
+    data object AppBleSettings : SubRoute(R.string.lpui_ble_scanning, MainTab.Settings)
+    data object AppUiExperiments : SubRoute(R.string.lpui_ui_experiments, MainTab.Settings)
+    data object AppAbout : SubRoute(R.string.lpui_about_librepods, MainTab.Settings)
+    data object AppLicenses : SubRoute(R.string.lpui_licenses, MainTab.Settings)
+    data object Search : SubRoute(R.string.lpui_search_settings, MainTab.Settings)
 }
+
+/** The tab first, this page last. */
+internal val Page.path: List<Page> get() = generateSequence(this) { it.parent }.toList().asReversed()
+
+internal val Page.tab: Page get() = path.first()
 
 /** Key and flag for an Intent; [decodeSubRoute] reads them back. */
 fun SubRoute.encode(): Pair<String, Boolean> = when (this) {

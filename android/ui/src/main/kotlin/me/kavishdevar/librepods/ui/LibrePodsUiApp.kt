@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -284,10 +285,10 @@ internal fun LibrePodsUiApp(
         state.selectTab(target)
     }
 
-    val airPodsTitle by remember(devices) {
-        derivedStateOf { devices().activeDevice?.info?.name ?: MainTab.AirPods.label }
+    val deviceName by remember(devices) {
+        derivedStateOf { devices().activeDevice?.info?.name }
     }
-    val tabLabels = MainTab.entries.map { it.label }
+    val tabLabels = MainTab.entries.map { stringResource(it.title) }
     val unselectedIcons = listOf(
         AppIcons.navDevices(selected = false),
         AppIcons.navAirPods(selected = false),
@@ -341,7 +342,7 @@ internal fun LibrePodsUiApp(
                         ) {
                             Icon(
                                 imageVector = searchIcon,
-                                contentDescription = "Search settings",
+                                contentDescription = stringResource(R.string.lpui_search_settings),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -355,7 +356,7 @@ internal fun LibrePodsUiApp(
                     ) {
                         Icon(
                             imageVector = AppIcons.darkLight(dark),
-                            contentDescription = "Toggle Light/Dark Mode",
+                            contentDescription = stringResource(R.string.lpui_toggle_light_dark),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -412,7 +413,7 @@ internal fun LibrePodsUiApp(
                         selectedIndex = pagerController.selectedPage,
                         rightAction = CouiNavigationBarAction(
                             icon = searchIcon,
-                            contentDescription = "Search settings",
+                            contentDescription = stringResource(R.string.lpui_search_settings),
                             visible = showBottomSearchOrb,
                             onClick = { state.push(SubRoute.Search) },
                         ),
@@ -459,7 +460,7 @@ internal fun LibrePodsUiApp(
             }
             when (page) {
                 0 -> TabPageScaffold(
-                    title = "Devices",
+                    title = tabLabels[MainTab.Devices.index],
                     dark = dark,
                     bottomInset = navBottomInset,
                     imeBottom = imeBottomDp,
@@ -474,7 +475,7 @@ internal fun LibrePodsUiApp(
                     )
                 }
                 1 -> TabPageScaffold(
-                    title = airPodsTitle,
+                    title = deviceName ?: tabLabels[MainTab.AirPods.index],
                     dark = dark,
                     bottomInset = navBottomInset,
                     imeBottom = imeBottomDp,
@@ -496,7 +497,7 @@ internal fun LibrePodsUiApp(
                     }
                 }
                 else -> TabPageScaffold(
-                    title = "Settings",
+                    title = tabLabels[MainTab.Settings.index],
                     dark = dark,
                     bottomInset = navBottomInset,
                     imeBottom = imeBottomDp,
@@ -550,7 +551,7 @@ private fun PlainNavigationBar(
             NavigationBarItem(
                 selected = index == selectedIndex,
                 onClick = { onSelection(index) },
-                icon = { Icon(icon, contentDescription = MainTab.entries[index].label, modifier = Modifier.size(24.dp)) },
+                icon = { Icon(icon, contentDescription = stringResource(MainTab.entries[index].title), modifier = Modifier.size(24.dp)) },
                 label = labels?.let { { Text(it[index]) } },
             )
         }

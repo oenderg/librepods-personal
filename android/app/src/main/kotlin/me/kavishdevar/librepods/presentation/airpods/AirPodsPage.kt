@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -226,16 +225,20 @@ private class AirPodsPageHost(
 
     override fun closeSubPage(): Boolean = backRequests.trySend(CompletableDeferred()).isSuccess
 
-    @Composable
-    override fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup> {
+    // Only the AirPods page is shown so far
+    override val hasSettingsTab = false
+
+    override fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup>? {
+        // Works with real AirPods, so there is nothing to replace
+        if (route == SubRoute.Equalizer) return null
         val macAddress = MacAddress(device.id)
         return oldPagesFor(route, capabilities(macAddress), hearingAidAvailable).map { group ->
             HostRowGroup(
-                title = group.title?.let { stringResource(it) },
+                title = group.title,
                 rows = group.pages.map { page ->
                     HostRow(
-                        title = stringResource(page.title),
-                        subtitle = page.subtitle?.let { stringResource(it) },
+                        title = page.title,
+                        subtitle = page.subtitle,
                         onClick = { open(page.screen(macAddress, context)) },
                     )
                 },

@@ -1,0 +1,490 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Names that stay the same in every language -->
+    <string name="lpui_airpods" translatable="false">AirPods</string>
+    <string name="lpui_librepods" translatable="false">LibrePods</string>
+    <string name="lpui_github" translatable="false">GitHub</string>
+    <string name="lpui_jetpack_compose" translatable="false">Jetpack Compose</string>
+    <string name="lpui_coui_kit" translatable="false">COUI-Kit</string>
+    <string name="lpui_icon_pack_material_symbols" translatable="false">Material Symbols</string>
+    <string name="lpui_icon_pack_keyline" translatable="false">Keyline</string>
+    <string name="lpui_icon_pack_phosphor" translatable="false">Phosphor</string>
+    <string name="lpui_icon_pack_remix" translatable="false">Remix Icon</string>
+    <string name="lpui_icon_pack_mingcute" translatable="false">MingCute</string>
+    <string name="lpui_icon_pack_ionicons" translatable="false">IonIcons</string>
+    <string name="lpui_icon_pack_tabler" translatable="false">Tabler</string>
+    <string name="lpui_hero_ios_26" translatable="false">1 · iOS 26</string>
+    <string name="lpui_hero_kase" translatable="false">2 · Kase</string>
+    <string name="lpui_hero_studio" translatable="false">3 · Studio</string>
+    <string name="lpui_case_icon_c1" translatable="false">C1 · Pro 3</string>
+    <string name="lpui_case_icon_c2" translatable="false">C2 · Pro 1/2</string>
+    <string name="lpui_max_icon_m4" translatable="false">M4 · Clean</string>
+    <string name="lpui_max_icon_m6" translatable="false">M6 · Canopy</string>
+    <string name="lpui_amoled" translatable="false">AMOLED</string>
+    <string name="lpui_android" translatable="false">Android</string>
+    <string name="lpui_aosp" translatable="false">AOSP</string>
+    <string name="lpui_android_version" translatable="false">Android %1$s (API %2$d)</string>
+    <string name="lpui_app_version_short" translatable="false">v1.0-ui</string>
+    <string name="lpui_app_version" translatable="false">1.0-ui (COUI-Kit Rewrite)</string>
+    <string name="lpui_repository_name" translatable="false">librepods</string>
+    <string name="lpui_license_librepods" translatable="false">GNU GPL v3.0</string>
+    <string name="lpui_license_coui_kit" translatable="false">MPL 2.0 · ColorOS 17 Compose UI</string>
+    <string name="lpui_license_compose" translatable="false">Apache 2.0</string>
+    <string name="lpui_media_volume_limit_value" translatable="false">82 dBA</string>
+
+    <!-- Values -->
+    <string name="lpui_percent">%1$d%%</string>
+    <string name="lpui_milliseconds">%1$d ms</string>
+    <string name="lpui_beats_per_minute">%1$d BPM</string>
+    <string name="lpui_on">On</string>
+    <string name="lpui_off">Off</string>
+    <string name="lpui_default">Default</string>
+    <string name="lpui_left">Left</string>
+    <string name="lpui_right">Right</string>
+    <string name="lpui_custom">Custom</string>
+    <string name="lpui_recommended">Recommended</string>
+
+    <!-- Buttons and icons -->
+    <string name="lpui_back">Back</string>
+    <string name="lpui_cancel">Cancel</string>
+    <string name="lpui_clear">Clear</string>
+    <string name="lpui_done">Done</string>
+    <string name="lpui_reset">Reset</string>
+    <string name="lpui_play">Play</string>
+    <string name="lpui_pause">Pause</string>
+    <string name="lpui_save_name">Save name</string>
+    <string name="lpui_selected">Selected</string>
+    <string name="lpui_selected_color">Selected color</string>
+    <string name="lpui_toggle_light_dark">Toggle Light/Dark Mode</string>
+    <!-- Shown for a moment after a value was copied -->
+    <string name="lpui_copied">Copied</string>
+
+    <!-- Tabs -->
+    <string name="lpui_devices">Devices</string>
+    <string name="lpui_settings">Settings</string>
+
+    <!-- Search -->
+    <string name="lpui_search_settings">Search settings</string>
+    <string name="lpui_search_suggested">Suggested</string>
+    <plurals name="lpui_search_results">
+        <item quantity="one">Results (%1$d)</item>
+        <item quantity="other">Results (%1$d)</item>
+    </plurals>
+    <string name="lpui_search_no_results">No results for \"%1$s\"</string>
+    <!-- The words must find something in this language -->
+    <string name="lpui_search_no_results_hint">Try searching for Equalizer, Mic, Swipe, EN 352, or Tile.</string>
+    <!-- %1$s is where the setting is, such as "AirPods › Battery" -->
+    <string name="lpui_search_connect_first">%1$s · Connect AirPods</string>
+
+    <!-- Devices -->
+    <string name="lpui_connected">Connected</string>
+    <string name="lpui_nearby">Nearby</string>
+    <string name="lpui_not_connected">Not Connected</string>
+    <!-- %1$s is when it was last connected, such as "4 days ago" -->
+    <string name="lpui_not_connected_since">Not Connected · %1$s</string>
+    <string name="lpui_connect">Connect</string>
+    <string name="lpui_connecting">Connecting…</string>
+    <string name="lpui_connecting_short">Connecting</string>
+    <string name="lpui_disconnect">Disconnect</string>
+    <string name="lpui_other_devices">Other Devices</string>
+    <string name="lpui_open_airpods">Open AirPods</string>
+    <string name="lpui_device_info">Device Info</string>
+    <string name="lpui_no_airpods_connected">No AirPods Connected</string>
+    <string name="lpui_no_airpods_connected_hint">Open your AirPods case nearby to connect.</string>
+    <string name="lpui_forget_this_device">Forget This Device</string>
+    <string name="lpui_forget_title">Forget \"%1$s\"?</string>
+    <string name="lpui_forget_message">Your phone will no longer automatically connect to this device until you pair it again.</string>
+    <string name="lpui_forget_device">Forget Device</string>
+
+    <!-- Batteries -->
+    <string name="lpui_left_airpod">Left AirPod</string>
+    <string name="lpui_right_airpod">Right AirPod</string>
+    <string name="lpui_case">Case</string>
+    <string name="lpui_charging_case">Charging Case</string>
+    <string name="lpui_headphones">Headphones</string>
+    <string name="lpui_charging">Charging</string>
+
+    <!-- Listening modes -->
+    <string name="lpui_mode_off">Off</string>
+    <string name="lpui_mode_off_description">Turns off noise cancellation and transparency</string>
+    <string name="lpui_mode_transparency">Transparency</string>
+    <string name="lpui_mode_transparency_description">Lets in external sounds</string>
+    <string name="lpui_mode_adaptive">Adaptive</string>
+    <string name="lpui_mode_adaptive_description">Dynamically adjusts external noise</string>
+    <string name="lpui_mode_noise_cancellation">Noise Cancellation</string>
+    <!-- Below the icon of the mode, on up to two short lines -->
+    <string name="lpui_mode_noise_cancellation_two_lines">Noise\nCancellation</string>
+    <string name="lpui_mode_noise_cancellation_description">Blocks out external sounds</string>
+
+    <!--
+        Settings. The title is also what search shows and finds. The keywords are further words to find a setting
+        by, separated by commas: use words people would type in your language. English keywords always work too.
+    -->
+    <string name="lpui_listening_mode">Listening Mode</string>
+    <string name="lpui_listening_mode_keywords">anc, noise cancellation, transparency, adaptive, off</string>
+    <string name="lpui_conversation_awareness">Conversation Awareness</string>
+    <string name="lpui_conversation_awareness_keywords">convo, speech, voice, talk, speaking, lower volume</string>
+    <string name="lpui_volume">Volume</string>
+    <string name="lpui_media_volume">Media Volume</string>
+    <string name="lpui_media_volume_keywords">volume, slider, loudness</string>
+
+    <!-- AirPods: About -->
+    <string name="lpui_about">About</string>
+    <string name="lpui_device_name">Name</string>
+    <string name="lpui_device_name_keywords">rename, device name, airpods name</string>
+    <string name="lpui_device_name_placeholder" translatable="false">AirPods Pro</string>
+    <string name="lpui_model_name">Model Name</string>
+    <string name="lpui_model_number">Model Number</string>
+    <string name="lpui_serial_number">Serial Number</string>
+    <string name="lpui_serial_number_keywords">sn, serial, model, copy, about</string>
+    <string name="lpui_version">Version</string>
+    <string name="lpui_version_keywords">firmware, case firmware, aacp, l2cap, model number</string>
+    <string name="lpui_firmware_version">Firmware Version</string>
+    <string name="lpui_case_firmware">Case Firmware</string>
+    <string name="lpui_aacp_protocol">AACP Protocol</string>
+    <string name="lpui_aacp_connected">Connected (L2CAP)</string>
+
+    <!-- Audio & Routing -->
+    <string name="lpui_audio_and_routing">Audio &amp; Routing</string>
+    <string name="lpui_audio_and_routing_keywords">sound, routing, adaptive audio</string>
+    <string name="lpui_adaptive_audio">Adaptive Audio</string>
+    <string name="lpui_personalized_volume">Personalized Volume</string>
+    <string name="lpui_personalized_volume_description">Adjusts media volume in response to your environment</string>
+    <string name="lpui_personalized_volume_keywords">adaptive volume, environment, auto volume</string>
+    <string name="lpui_audio_routing">Audio Routing</string>
+    <string name="lpui_automatic_ear_detection">Automatic Ear Detection</string>
+    <string name="lpui_automatic_ear_detection_description">Automatically transfer audio to your AirPods when placed in your ears</string>
+    <string name="lpui_automatic_ear_detection_keywords">in ear, ear sensor, auto pause, wear detection</string>
+    <string name="lpui_sound">Sound</string>
+    <string name="lpui_playback_and_case">Playback &amp; Case</string>
+    <string name="lpui_pause_falling_asleep">Pause Media When Falling Asleep</string>
+    <string name="lpui_pause_falling_asleep_keywords">sleep, sleep detection, bedtime</string>
+    <string name="lpui_charging_case_sounds">Enable Charging Case Sounds</string>
+    <string name="lpui_charging_case_sounds_keywords">case tone, chime, beep, case speaker</string>
+    <string name="lpui_off_listening_mode">Off Listening Mode</string>
+    <string name="lpui_off_listening_mode_footer">When on, AirPods listening modes include an Off option. Your hearing is not protected when the listening mode is set to Off.</string>
+    <string name="lpui_off_listening_mode_keywords">allow off, anc off, disable noise control</string>
+
+    <!-- Connect to This Phone -->
+    <string name="lpui_connect_to_this_phone">Connect to This Phone</string>
+    <string name="lpui_connect_to_this_phone_keywords">smart routing, proxconnect, auto switch, multipoint, handover</string>
+    <string name="lpui_connect_automatically">Automatically</string>
+    <string name="lpui_connect_when_last_connected">When Last Connected to This Phone</string>
+    <string name="lpui_connect_when_last_connected_short">When Last Connected</string>
+    <string name="lpui_smart_routing_rules">Smart Routing Rules</string>
+    <string name="lpui_phone_call_routing">Phone Call Routing</string>
+    <string name="lpui_phone_call_routing_description">Switch AirPods to this phone for incoming calls</string>
+    <string name="lpui_media_audio_routing">Media Audio Routing</string>
+    <string name="lpui_media_audio_routing_description">Claim audio when media starts playing on this phone</string>
+    <string name="lpui_only_connect_by_rules">Only Connect by These Rules</string>
+    <string name="lpui_only_connect_by_rules_description">Hold system Bluetooth-on auto-connect (Xposed)</string>
+
+    <!-- Equalizer -->
+    <string name="lpui_equalizer">Equalizer</string>
+    <string name="lpui_equalizer_footer">AirPods are designed and engineered to faithfully represent music, TV shows, movies, and calls. If you prefer a different sound profile, you can customize how AirPods represent any audio played.</string>
+    <string name="lpui_equalizer_keywords">eq, bass, mid, treble, high, low, sound profile, custom eq</string>
+    <string name="lpui_equalizer_low">LOW</string>
+    <string name="lpui_equalizer_mid">MID</string>
+    <string name="lpui_equalizer_high">HIGH</string>
+    <string name="lpui_now_playing">Now Playing</string>
+    <string name="lpui_now_playing_allow_access">Tap to allow Notification Access</string>
+
+    <!-- Microphone -->
+    <string name="lpui_microphone">Microphone</string>
+    <string name="lpui_microphone_keywords">mic, always left, always right, automatic mic</string>
+    <string name="lpui_microphone_automatic">Automatically Switch AirPods</string>
+    <string name="lpui_microphone_automatic_short">Automatic</string>
+    <string name="lpui_microphone_always_left">Always Left AirPod</string>
+    <string name="lpui_microphone_always_left_short">Always Left</string>
+    <string name="lpui_microphone_always_right">Always Right AirPod</string>
+    <string name="lpui_microphone_always_right_short">Always Right</string>
+    <string name="lpui_librepods_hi_res_microphone">LibrePods Hi-Res Microphone</string>
+    <string name="lpui_hi_res_mic">Hi-Res AAC-ELD Microphone</string>
+    <string name="lpui_hi_res_mic_description">Use 48 kHz AACP mic stream instead of low-bitrate HFP</string>
+    <string name="lpui_hi_res_mic_keywords">hires, aac-eld, 48khz, hfp, bluetooth mic, voice quality</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps">Only for Bluetooth-Mic Apps</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps_description">Keep phone mic for apps that don\'t request SCO</string>
+
+    <!-- Hearing Health -->
+    <string name="lpui_hearing_health">Hearing Health</string>
+    <string name="lpui_hearing_health_footer">AirPods Pro can help protect your hearing. You can also use them with an audiogram to match your unique ability to hear.</string>
+    <string name="lpui_take_hearing_test">Take a Hearing Test</string>
+    <string name="lpui_hearing_protection">Hearing Protection</string>
+    <string name="lpui_hearing_protection_keywords">loud sound, en 352, en352, ppe, workplace, 82 dba</string>
+    <string name="lpui_environmental_noise">Environmental Noise</string>
+    <string name="lpui_loud_sound_reduction">Loud Sound Reduction</string>
+    <string name="lpui_loud_sound_reduction_description">Actively reduce loud environmental sounds in Transparency and Adaptive modes</string>
+    <string name="lpui_loud_sound_reduction_footer">Loud Sound Reduction is not active in Off mode.</string>
+    <string name="lpui_loud_sound_reduction_keywords">environmental noise, loud, protection</string>
+    <string name="lpui_workplace_use">Workplace Use</string>
+    <string name="lpui_en352">EN 352 Protection</string>
+    <string name="lpui_en352_footer">EN 352 Protection limits the maximum level of media to 82 dBA and meets applicable EN 352 Standard requirements for personal hearing protection.</string>
+    <string name="lpui_en352_keywords">ppe, workplace, 82 dba, limit</string>
+    <string name="lpui_en352_set_up">Set Up EN 352 Protection</string>
+    <string name="lpui_en352_is_on">EN 352 Protection is On</string>
+    <string name="lpui_en352_turn_on">Turn On EN 352 Protection</string>
+    <string name="lpui_en352_turn_off">Turn Off EN 352 Protection</string>
+    <string name="lpui_en352_sheet_requirements">EN 352 Protection ensures your AirPods Pro meet applicable EN 352 Standard requirements for personal hearing protection.</string>
+    <string name="lpui_en352_sheet_limit">Your AirPods Pro will actively reduce your exposure to loud environmental sounds and will limit the maximum level of media to 82 dBA.</string>
+    <string name="lpui_en352_sheet_note">Note: EN 352 is off when there is no battery charge. Properly fitting and functioning AirPods Pro are required for EN 352 to work as intended.\n\nWith Hearing Aid feature on, Transparency mode does not meet EN 352 Standard requirements.</string>
+    <string name="lpui_media_volume_limit">Media Volume Limit</string>
+    <string name="lpui_hearing_assistance">Hearing Assistance</string>
+    <string name="lpui_hearing_assistance_intro">AirPods Pro can use the results of a hearing test or an audiogram from an audiologist to make adjustments that support your hearing.</string>
+    <string name="lpui_hearing_assistance_keywords">hearing aid, audiogram, media assist, hearing test</string>
+    <string name="lpui_hearing_aid">Hearing Aid</string>
+    <string name="lpui_hearing_aid_description">If you have mild or moderate hearing loss, AirPods Pro can boost voices and sounds around you.</string>
+    <string name="lpui_hearing_aid_enable">Enable Hearing Aid</string>
+    <string name="lpui_hearing_aid_disable">Disable Hearing Aid</string>
+    <string name="lpui_media_assist">Media Assist</string>
+    <string name="lpui_media_assist_description">AirPods Pro can make adjustments that improve the clarity of music, videos, and calls.</string>
+    <!-- The page behind "Transparency Customization" -->
+    <string name="lpui_transparency_page">Transparency</string>
+    <string name="lpui_transparency_customization">Transparency Customization</string>
+    <string name="lpui_transparency_customization_keywords">amplification, balance, tone, ambient noise reduction</string>
+    <string name="lpui_custom_transparency_mode">Custom Transparency Mode</string>
+    <string name="lpui_amplification">Amplification</string>
+    <string name="lpui_balance">Balance</string>
+    <string name="lpui_tone">Tone</string>
+    <string name="lpui_ambient_noise_reduction">Ambient Noise Reduction</string>
+
+    <!-- Controls & Gestures -->
+    <string name="lpui_controls_and_gestures">Controls &amp; Gestures</string>
+    <string name="lpui_press_and_hold_airpods">Press and Hold AirPods</string>
+    <string name="lpui_press_hold_left">Press and Hold Left</string>
+    <string name="lpui_press_hold_left_keywords">stem, long press, left airpod, cycle modes, assistant</string>
+    <string name="lpui_press_hold_right">Press and Hold Right</string>
+    <string name="lpui_press_hold_right_keywords">stem, long press, right airpod, cycle modes, assistant</string>
+    <string name="lpui_press_hold_footer">Press and hold the stem to cycle between the selected listening modes.</string>
+    <string name="lpui_voice_assistant">Voice Assistant</string>
+    <string name="lpui_call_controls">Call Controls</string>
+    <string name="lpui_call_controls_keywords">call, answer, hang up, press once, press twice</string>
+    <string name="lpui_answer_call">Answer Call</string>
+    <string name="lpui_mute_unmute">Mute &amp; Unmute</string>
+    <string name="lpui_end_call">End Call</string>
+    <string name="lpui_press_once">Press Once</string>
+    <string name="lpui_press_twice">Press Twice</string>
+    <string name="lpui_press_and_hold">Press and Hold</string>
+    <string name="lpui_gestures">Gestures</string>
+    <string name="lpui_gestures_footer">When using AirPods for camera actions, Press Once disables media controls and Press and Hold disables listening mode and assistant gestures.</string>
+    <string name="lpui_head_gestures">Head Gestures</string>
+    <string name="lpui_head_gestures_description">Nod yes or shake no to accept or decline calls</string>
+    <string name="lpui_head_gestures_keywords">nod, shake, yes, no, accept call, decline call</string>
+    <string name="lpui_camera_remote">Camera Remote</string>
+    <string name="lpui_camera_remote_keywords">shutter, photo, video, record, camera</string>
+
+    <!-- Accessibility -->
+    <string name="lpui_accessibility">Accessibility</string>
+    <string name="lpui_press_speed">Press Speed</string>
+    <string name="lpui_press_speed_footer">Adjust the speed required to press two or three times on your AirPods.</string>
+    <string name="lpui_press_speed_keywords">double click, triple click, slower, slowest</string>
+    <string name="lpui_slower">Slower</string>
+    <string name="lpui_slowest">Slowest</string>
+    <string name="lpui_press_duration">Press and Hold Duration</string>
+    <string name="lpui_press_duration_footer">Adjust the duration required to press and hold on your AirPods.</string>
+    <string name="lpui_shorter">Shorter</string>
+    <string name="lpui_shortest">Shortest</string>
+    <string name="lpui_audio_and_noise_control">Audio &amp; Noise Control</string>
+    <string name="lpui_one_airpod_anc">Noise Cancellation with One AirPod</string>
+    <string name="lpui_one_airpod_anc_description">Allow noise cancellation when only one AirPod is in your ear</string>
+    <string name="lpui_one_airpod_anc_keywords">single bud, one bud, anc</string>
+    <string name="lpui_tone_volume">Tone Volume</string>
+    <string name="lpui_tone_volume_footer">Adjust the tone volume of sound effects played by AirPods.</string>
+    <string name="lpui_tone_volume_keywords">sound effects, chime, beeps, tones</string>
+    <string name="lpui_sound_effects">Sound Effects</string>
+    <string name="lpui_volume_control">Volume Control</string>
+    <string name="lpui_volume_swipe">Volume Swipe</string>
+    <string name="lpui_volume_swipe_description">Swipe up or down on the touch control to adjust media and call volume</string>
+    <string name="lpui_volume_swipe_keywords">touch control, swipe wait, stem swipe, volume control</string>
+    <string name="lpui_swipe_wait_time">Swipe Wait Time</string>
+    <string name="lpui_swipe_wait_time_footer">To prevent unintended volume adjustments, select preferred wait time between swipes.</string>
+    <string name="lpui_longer">Longer</string>
+    <string name="lpui_longest">Longest</string>
+
+    <!-- Battery -->
+    <string name="lpui_battery">Battery</string>
+    <string name="lpui_battery_footer">AirPods batteries, like all rechargeable batteries, have a limited lifespan and may eventually need to be serviced or recycled.</string>
+    <string name="lpui_optimized_charge_limit">Optimized Charge Limit</string>
+    <string name="lpui_optimized_charge_limit_description">Learn from daily usage to decide when to charge to an optimized limit or full charge</string>
+    <string name="lpui_optimized_charge_limit_keywords">charging, battery health, 80%, divided ring</string>
+    <string name="lpui_charging_notifications">Charging Notifications</string>
+    <string name="lpui_charging_notifications_description">Remind you when battery is low and notify when AirPods are fully charged</string>
+    <string name="lpui_charging_notifications_keywords">low battery, fully charged, alert</string>
+
+    <!-- Privacy & Sensors -->
+    <string name="lpui_privacy_and_sensors">Privacy &amp; Sensors</string>
+    <string name="lpui_privacy">Privacy</string>
+    <string name="lpui_heart_rate">Heart Rate</string>
+    <string name="lpui_heart_rate_description">Allow LibrePods to read optical heart rate sensors on AirPods Pro 3</string>
+    <string name="lpui_heart_rate_keywords">bpm, ppg, sensor, optical, pulse, privacy</string>
+    <string name="lpui_live_reading">Live Reading</string>
+    <string name="lpui_heart_rate_active">In-ear PPG sensor active</string>
+
+    <!-- App settings -->
+    <string name="lpui_interaction">Interaction</string>
+    <string name="lpui_notification_mode_buttons">Notification Mode Buttons</string>
+    <string name="lpui_notification_mode_buttons_description">Show listening mode toggles in the persistent notification</string>
+    <string name="lpui_notification_mode_buttons_keywords">persistent notification, shade, quick toggles</string>
+    <string name="lpui_takeover_non_mediasession">Takeover Non-MediaSession Audio</string>
+    <string name="lpui_takeover_non_mediasession_description">Claim audio for games and apps without a MediaSession</string>
+    <string name="lpui_takeover_non_mediasession_keywords">games, audio claim, focus</string>
+    <string name="lpui_advanced">Advanced</string>
+    <string name="lpui_act_as_apple_device">Act as an Apple Device</string>
+    <string name="lpui_act_as_apple_device_description">Requires LSPosed Bluetooth scope</string>
+    <string name="lpui_act_as_apple_device_keywords">xposed, lsposed, vendor id, bluetooth scope</string>
+    <string name="lpui_debug_mode">Debug Mode</string>
+    <string name="lpui_debug_mode_description">Expose protocol diagnostics and experimental controls</string>
+    <string name="lpui_debug_mode_keywords">diagnostics, aacp, logs, experimental</string>
+    <string name="lpui_reset_app_settings">Reset App Settings</string>
+    <string name="lpui_reset_app_settings_title">Reset App Settings?</string>
+    <string name="lpui_reset_app_settings_message">This will restore default appearance, overlay, and interaction preferences.</string>
+
+    <!-- Appearance -->
+    <string name="lpui_appearance">Appearance</string>
+    <string name="lpui_appearance_keywords">theme, dark mode, amoled, colors</string>
+    <string name="lpui_theme_and_colors">Theme &amp; Colors</string>
+    <string name="lpui_theme_mode">Theme Mode</string>
+    <string name="lpui_theme_mode_keywords">dark, light, system, night</string>
+    <string name="lpui_theme_system">System</string>
+    <string name="lpui_theme_light">Light</string>
+    <string name="lpui_theme_dark">Dark</string>
+    <string name="lpui_dark_style">Dark Style</string>
+    <string name="lpui_dark_style_keywords">gentle, medium, amoled, pure black, dark mode, contrast</string>
+    <string name="lpui_dark_style_gentle">Gentle</string>
+    <string name="lpui_dark_style_medium">Medium</string>
+    <string name="lpui_follow_material_colors">Follow Material Colors</string>
+    <string name="lpui_follow_material_colors_description">Apply Material You and custom palette colors to COUI surfaces</string>
+    <string name="lpui_follow_material_colors_keywords">material you, monet, accent, seed color, swatch, theme color</string>
+    <string name="lpui_dynamic_color">Dynamic Color</string>
+    <string name="lpui_dynamic_color_description">Generate palette from your system wallpaper</string>
+    <string name="lpui_dynamic_color_keywords">wallpaper, monet, material you, system color</string>
+    <string name="lpui_palette_style">Palette Style</string>
+    <string name="lpui_palette_style_keywords">tonal spot, vibrant, expressive, neutral, monochrome, rainbow, color</string>
+    <string name="lpui_palette_tonal_spot">Tonal Spot</string>
+    <string name="lpui_palette_neutral">Neutral</string>
+    <string name="lpui_palette_vibrant">Vibrant</string>
+    <string name="lpui_palette_expressive">Expressive</string>
+    <string name="lpui_palette_rainbow">Rainbow</string>
+    <string name="lpui_palette_fruit_salad">Fruit Salad</string>
+    <string name="lpui_palette_monochrome">Monochrome</string>
+    <string name="lpui_palette_fidelity">Fidelity</string>
+    <string name="lpui_palette_content">Content</string>
+    <string name="lpui_badges">Badges</string>
+    <string name="lpui_colorful_badges">Colorful Badges</string>
+    <string name="lpui_colorful_badges_keywords">badge, icon, monochrome, colors, category</string>
+    <string name="lpui_badge_style">Badge Style</string>
+    <string name="lpui_badge_style_keywords">badge, squircle, rounding, round, circle, coui, android, none</string>
+    <string name="lpui_badge_style_round">Round</string>
+    <string name="lpui_badge_style_none">None</string>
+    <string name="lpui_layout_and_icons">Layout &amp; Icons</string>
+    <string name="lpui_page_scale">Page Scale</string>
+    <string name="lpui_page_scale_description">Adjust overall interface density</string>
+    <string name="lpui_page_scale_keywords">density, dpi, zoom, size, compact, ui scale</string>
+    <string name="lpui_hero_card">Hero Card</string>
+    <string name="lpui_hero_card_keywords">hero, card, framed, frameless, background, header</string>
+    <string name="lpui_device_tile_card">Device Tile Card</string>
+    <string name="lpui_device_tile_card_keywords">devices, tile, thumbnail, card, naked, background</string>
+    <string name="lpui_pod_battery_icons">Pod Battery Icons</string>
+    <string name="lpui_pod_battery_icons_description">Show AirPod silhouettes instead of L/R circles on Devices</string>
+    <string name="lpui_pod_battery_icons_keywords">devices, battery, pod, left, right, circle, airpods, icon</string>
+    <string name="lpui_spring_overscroll">Spring Overscroll</string>
+    <string name="lpui_spring_overscroll_keywords">bounce, scroll, overscroll, elastic, rubber band, physics</string>
+    <string name="lpui_contour_glow">Contour Glow</string>
+    <string name="lpui_contour_glow_keywords">glow, contour, border, specular, edge, glass, coui</string>
+    <string name="lpui_predictive_back">Predictive Back Gesture</string>
+    <string name="lpui_predictive_back_keywords">predictive, back, gesture, preview, swipe, callback</string>
+    <string name="lpui_page_transition">Page Transition</string>
+    <string name="lpui_page_transition_keywords">aosp, animation, back, predictive, slide, horizontal, navigation</string>
+    <string name="lpui_page_transition_system">System</string>
+    <string name="lpui_page_transition_horizontal">Horizontal</string>
+    <string name="lpui_show_volume_slider">Show Volume Slider</string>
+    <string name="lpui_show_volume_slider_description">Display media volume slider below the AirPods hero</string>
+    <string name="lpui_show_volume_slider_keywords">hide volume, hero volume, media volume</string>
+    <string name="lpui_search_button">Search Button</string>
+    <string name="lpui_search_button_keywords">search, top bar, navbar orb, floating button</string>
+    <string name="lpui_search_button_navbar_orb">Navbar Orb</string>
+    <string name="lpui_search_button_top_bar">Top Bar</string>
+    <string name="lpui_hide_navbar_titles">Hide Navbar Titles</string>
+    <string name="lpui_hide_navbar_titles_description">Show centered icons only in the bottom navigation bar</string>
+    <string name="lpui_hide_navbar_titles_keywords">navbar, bottom bar, labels, titles, icons only, navigation</string>
+    <string name="lpui_icon_pack">Icon Pack</string>
+    <string name="lpui_icon_pack_keywords">material symbols, tabler, keyline, phosphor, remix, mingcute, ionicons, fill</string>
+    <!-- %1$s is the name of an icon pack -->
+    <string name="lpui_icon_pack_style">%1$s Style</string>
+    <string name="lpui_icon_pack_filled">Filled</string>
+    <string name="lpui_icon_pack_outline">Outline</string>
+
+    <!-- Overlays & Live Alerts -->
+    <string name="lpui_overlays">Overlays &amp; Live Alerts</string>
+    <!-- Short names of the overlay in use -->
+    <string name="lpui_overlays_live_chip">Live Chip</string>
+    <string name="lpui_overlays_island">Island</string>
+    <string name="lpui_status_bar_feedback">Status Bar Feedback</string>
+    <string name="lpui_live_update_chip">Android 16+ Live Update Chip</string>
+    <string name="lpui_live_update_chip_description">Show battery &amp; takeover alerts in Fluid Cloud / Live Alerts</string>
+    <string name="lpui_live_update_chip_keywords">fluid cloud, live alerts, status bar, pill, chip</string>
+    <string name="lpui_dynamic_island">Dynamic Island Overlay</string>
+    <string name="lpui_dynamic_island_description">Draw custom status-bar overlay window on connect</string>
+    <string name="lpui_dynamic_island_keywords">island, popup, overlay</string>
+    <string name="lpui_pop_up_card">Pop-Up Card</string>
+    <string name="lpui_proximity_card">Proximity Card</string>
+    <string name="lpui_proximity_card_description">Show iOS-style bottom sheet when opening the charging case</string>
+    <string name="lpui_proximity_card_keywords">case popup, bottom sheet, connect card</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="lpui_quick_settings_tile">Quick Settings Tile</string>
+    <string name="lpui_quick_settings_tile_keywords">qs tile, cycle modes, tile behavior</string>
+    <string name="lpui_tap_behavior">Tap Behavior</string>
+    <string name="lpui_tap_dialog">Show listening mode dialog</string>
+    <string name="lpui_tap_dialog_short">Mode dialog</string>
+    <string name="lpui_tap_cycle_all">Cycle all modes</string>
+    <string name="lpui_tap_cycle_all_short">Cycle all</string>
+    <string name="lpui_tap_cycle_selected">Cycle selected modes</string>
+    <string name="lpui_tap_cycle_selected_short">Cycle selected</string>
+    <string name="lpui_modes_to_cycle">Modes to Cycle</string>
+    <string name="lpui_modes_to_cycle_footer">Select at least two listening modes to cycle through when tapping the Quick Settings tile.</string>
+
+    <!-- BLE Scanning Settings -->
+    <string name="lpui_ble_scanning">BLE Scanning Settings</string>
+    <string name="lpui_ble_scanning_keywords">bluetooth, scan mode, report delay, low power, low latency</string>
+    <string name="lpui_scan_mode">Scan Mode</string>
+    <string name="lpui_scan_mode_footer">Do not change these settings unless you experience connection or battery issues.</string>
+    <string name="lpui_scan_low_power">Low Power</string>
+    <string name="lpui_scan_low_power_description">Lowest battery impact; slower case-open detection</string>
+    <string name="lpui_scan_balanced">Balanced</string>
+    <string name="lpui_scan_balanced_description">Good balance of battery usage and detection speed</string>
+    <string name="lpui_scan_low_latency">Low Latency</string>
+    <string name="lpui_scan_low_latency_description">Fastest detection at slightly higher battery use</string>
+    <string name="lpui_report_delay_group">Report Delay</string>
+    <string name="lpui_report_delay">BLE Report Delay</string>
+
+    <!-- UI Experiments -->
+    <string name="lpui_ui_experiments">UI Experiments</string>
+    <string name="lpui_ui_experiments_keywords">prototype, test, design</string>
+    <string name="lpui_airpods_hero">AirPods Hero</string>
+    <string name="lpui_hero_switcher">Hero Style Switcher</string>
+    <string name="lpui_hero_switcher_keywords">hero, ios 26, kase, studio, header style, selector</string>
+    <string name="lpui_airpods_tab_icon">AirPods Tab Icon</string>
+    <string name="lpui_custom_airpods_icon">Always Use Custom Pods Icon</string>
+    <string name="lpui_custom_airpods_icon_description">Show our AirPods icon regardless of Icon Pack</string>
+    <string name="lpui_custom_airpods_icon_keywords">airpods tab icon, navbar, pair, left, right, max, case, solid ear tips</string>
+    <string name="lpui_tab_icon_pair">Pair</string>
+    <string name="lpui_tab_icon_max">Max</string>
+    <string name="lpui_solid_ear_tips">Solid Ear Tips</string>
+    <string name="lpui_solid_ear_tips_on">V6 outline + V4 solid tips (selected)</string>
+    <string name="lpui_solid_ear_tips_off">V6 outline + V6 open tips (selected)</string>
+    <string name="lpui_devices_tab_icon">Devices Tab Icon</string>
+    <string name="lpui_custom_devices_icon">Always Use Custom Devices Icon</string>
+    <string name="lpui_custom_devices_icon_description">Show our Max + Case icon regardless of Icon Pack</string>
+    <string name="lpui_custom_devices_icon_keywords">devices tab icon, navbar, max, case</string>
+
+    <!-- About LibrePods -->
+    <string name="lpui_about_librepods">About LibrePods</string>
+    <string name="lpui_app">App</string>
+    <string name="lpui_device">Device</string>
+    <string name="lpui_community">Community</string>
+    <string name="lpui_github_repository">GitHub Repository</string>
+    <string name="lpui_discord_community">Discord Community</string>
+    <string name="lpui_discord_join">Join</string>
+    <string name="lpui_report_issue">Report an Issue</string>
+    <string name="lpui_licenses">Open Source Licenses</string>
+</resources>

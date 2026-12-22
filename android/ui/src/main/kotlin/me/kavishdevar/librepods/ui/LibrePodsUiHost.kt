@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.ui
 
 import android.content.ComponentName
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 
@@ -27,25 +28,28 @@ interface LibrePodsUiHost {
      */
     val demoTools: DemoTools? get() = null
 
+    /** False in a host that shows only the AirPods page. Search then leaves out the app's settings. */
+    val hasSettingsTab: Boolean get() = true
+
     /**
      * Rows for the host's own pages, shown in place of the parts of [route]'s page that aren't connected yet.
      * They come last on the AirPods page itself ([route] is null). Null means the host relies on the shared
      * pages alone; an empty list hides the row that opens [route].
      */
-    @Composable
     fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup>? = null
 }
 
 @Immutable
-data class HostRowGroup(val title: String?, val rows: List<HostRow>)
+data class HostRowGroup(@param:StringRes val title: Int?, val rows: List<HostRow>)
 
 @Immutable
-data class HostRow(val title: String, val subtitle: String? = null, val onClick: () -> Unit)
+data class HostRow(@param:StringRes val title: Int, @param:StringRes val subtitle: Int? = null, val onClick: () -> Unit)
 
 class DemoTools(
     /** Tapping a battery on the AirPods tab; used to preview other battery states. */
     val onBatteryTap: (deviceId: String, part: BatteryPart) -> Unit,
     /** Extra groups at the end of the UI Experiments page. */
     val experiments: @Composable (state: LibrePodsUiState, dark: Boolean) -> Unit,
-    val searchEntries: List<SearchEntry>,
+    /** What search can find in [experiments]. */
+    val settings: List<SettingSpec>,
 )

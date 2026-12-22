@@ -286,8 +286,8 @@ object FluidCloudPrototype {
                         FluidProximityState.BOTH_OUT -> "Pods 94% · Case 80%"
                     }
                     FluidCloudVariant.STOCK_COMPACT -> "Connected"
-                    FluidCloudVariant.STOCK_PROMOTED -> "Connected · ${mode.label}"
-                    else -> "Connected · $effectiveBattery% · ${mode.label}"
+                    FluidCloudVariant.STOCK_PROMOTED -> "Connected · ${context.getString(mode.label)}"
+                    else -> "Connected · $effectiveBattery% · ${context.getString(mode.label)}"
                 }
             )
             .setLargeIcon(
@@ -330,7 +330,7 @@ object FluidCloudPrototype {
                 val showControls = variant == FluidCloudVariant.OPLUS_CUSTOM_CONTROLS
                 val rv = RemoteViews(context.packageName, R.layout.fluid_cloud_airpods_card).apply {
                     setImageViewResource(R.id.fc_device_img, R.drawable.img_airpods_pro_3_buds)
-                    setTextViewText(R.id.fc_subtitle, if (showControls) "Connected · ${mode.label}" else "Connected")
+                    setTextViewText(R.id.fc_subtitle, if (showControls) "Connected · ${context.getString(mode.label)}" else "Connected")
                     setTextViewText(R.id.fc_title, deviceName)
                     setImageViewBitmap(R.id.fc_battery_ring, batteryRingBitmap)
                 }

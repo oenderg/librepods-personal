@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fluid_cloud_test" translatable="false">Fluid Cloud Prototype</string>
+    <string name="fluid_cloud_test_keywords" translatable="false">simulated alert, test, live alerts, capsule, proximity state, remind level</string>
+</resources>

@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,8 +118,8 @@ internal fun DevicesTab(
                 activeAndNearby.forEach { device ->
                     key(device.id) {
                         val sectionTitle = when (device.id) {
-                            firstConnectedId -> "Connected"
-                            firstNearbyId -> "Nearby"
+                            firstConnectedId -> stringResource(R.string.lpui_connected)
+                            firstNearbyId -> stringResource(R.string.lpui_nearby)
                             else -> null
                         }
                         Box(
@@ -163,7 +164,7 @@ internal fun DevicesTab(
     }
 
     if (offlineDevices.isNotEmpty()) {
-        Group(title = "Other Devices") {
+        Group(title = stringResource(R.string.lpui_other_devices)) {
             offlineDevices.forEachIndexed { index, device ->
                 if (index > 0) Divider()
                 OfflineDeviceRow(
@@ -197,19 +198,19 @@ internal fun DevicesTab(
     if (pendingForget != null) {
         Dialog(
             onDismissRequest = { forgetTarget = null },
-            title = "Forget \"${pendingForget.info.name}\"?",
-            message = "Your phone will no longer automatically connect to this device until you pair it again.",
+            title = stringResource(R.string.lpui_forget_title, pendingForget.info.name),
+            message = stringResource(R.string.lpui_forget_message),
             actionRows = listOf(
                 listOf(
                     CouiDialogAction(
-                        text = "Cancel",
+                        text = stringResource(R.string.lpui_cancel),
                         onClick = {
                             view.couiTick()
                             forgetTarget = null
                         },
                     ),
                     CouiDialogAction(
-                        text = "Forget Device",
+                        text = stringResource(R.string.lpui_forget_device),
                         style = CouiDialogActionStyle.Primary,
                         onClick = {
                             view.couiTick()
@@ -251,12 +252,12 @@ internal fun NoDeviceCard(dark: Boolean) {
                 )
             }
             CouiText(
-                text = "No AirPods Connected",
+                text = stringResource(R.string.lpui_no_airpods_connected),
                 kind = CouiTextKind.ItemTitle,
                 color = pageColors.title,
             )
             CouiText(
-                text = "Open your AirPods case nearby to connect.",
+                text = stringResource(R.string.lpui_no_airpods_connected_hint),
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
             )
@@ -326,7 +327,9 @@ private fun DeviceStatusCard(
             }
             Icon(
                 imageVector = AppIcons.chevronRight(),
-                contentDescription = if (isConnected) "Open AirPods" else "Device Info",
+                contentDescription = stringResource(
+                    if (isConnected) R.string.lpui_open_airpods else R.string.lpui_device_info,
+                ),
                 tint = pageColors.summary.copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp),
             )
@@ -360,7 +363,7 @@ private fun DeviceStatusCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CouiText(
-                            text = "Listening Mode",
+                            text = stringResource(SettingSpecs.ListeningMode.title),
                             kind = CouiTextKind.ItemSummary,
                             color = pageColors.summary,
                         )
@@ -379,7 +382,7 @@ private fun DeviceStatusCard(
                 // Quick Conversation Awareness toggle
                 device.conversationAwareness?.let { enabled ->
                     SwitchRow(
-                        title = "Conversation Awareness",
+                        title = stringResource(SettingSpecs.ConversationAwareness.title),
                         checked = enabled,
                         onCheckedChange = { actions.setConversationAwareness(device.id, it) },
                         dark = dark,
@@ -414,7 +417,7 @@ private fun DeviceStatusCard(
                             dark = dark,
                             style = CouiButtonStyle.Primary,
                         ) {
-                            CouiText(text = "Open AirPods", kind = CouiTextKind.Button)
+                            CouiText(text = stringResource(R.string.lpui_open_airpods), kind = CouiTextKind.Button)
                         }
                         Button(
                             modifier = Modifier.weight(1f),
@@ -425,7 +428,7 @@ private fun DeviceStatusCard(
                             dark = dark,
                             style = CouiButtonStyle.Secondary,
                         ) {
-                            CouiText(text = "Disconnect", kind = CouiTextKind.Button)
+                            CouiText(text = stringResource(R.string.lpui_disconnect), kind = CouiTextKind.Button)
                         }
                     }
                     CardActionState.Connecting -> {
@@ -444,7 +447,7 @@ private fun DeviceStatusCard(
                                     strokeWidth = 2.dp,
                                     color = Color.White,
                                 )
-                                CouiText(text = "Connecting…", kind = CouiTextKind.Button)
+                                CouiText(text = stringResource(R.string.lpui_connecting), kind = CouiTextKind.Button)
                             }
                         }
                     }
@@ -458,7 +461,7 @@ private fun DeviceStatusCard(
                             dark = dark,
                             style = CouiButtonStyle.Primary,
                         ) {
-                            CouiText(text = "Connect", kind = CouiTextKind.Button)
+                            CouiText(text = stringResource(R.string.lpui_connect), kind = CouiTextKind.Button)
                         }
                     }
                 }
@@ -487,7 +490,7 @@ internal fun DeviceCompactBatteryRow(
             if (battery.podsCombined) {
                 CompactBatteryChip(
                     icon = LpDeviceIcons.AirPodsProPair,
-                    contentDescription = "AirPods",
+                    contentDescription = stringResource(R.string.lpui_airpods),
                     reading = battery.combinedPods,
                     dark = dark,
                     iconHeight = 14.dp,
@@ -495,14 +498,14 @@ internal fun DeviceCompactBatteryRow(
             } else {
                 CompactBatteryChip(
                     icon = if (usePodIcons) LpDeviceIcons.AirPodsProLeft else LpDeviceIcons.LeftCircleFill,
-                    contentDescription = "Left",
+                    contentDescription = stringResource(R.string.lpui_left),
                     reading = battery.left.orMissing(),
                     dark = dark,
                     iconHeight = if (usePodIcons) 14.dp else 13.dp,
                 )
                 CompactBatteryChip(
                     icon = if (usePodIcons) LpDeviceIcons.AirPodsProRight else LpDeviceIcons.RightCircleFill,
-                    contentDescription = "Right",
+                    contentDescription = stringResource(R.string.lpui_right),
                     reading = battery.right.orMissing(),
                     dark = dark,
                     iconHeight = if (usePodIcons) 14.dp else 13.dp,
@@ -511,7 +514,7 @@ internal fun DeviceCompactBatteryRow(
             if (battery.case != null) {
                 CompactBatteryChip(
                     icon = LpDeviceIcons.AirPodsPro3CaseFill,
-                    contentDescription = "Case",
+                    contentDescription = stringResource(R.string.lpui_case),
                     reading = battery.case,
                     dark = dark,
                     iconHeight = 12.5.dp,
@@ -546,7 +549,7 @@ internal fun CompactBatteryChip(
         if (reading.charging && !stale) {
             Icon(
                 imageVector = AppIcons.bolt(),
-                contentDescription = "Charging",
+                contentDescription = stringResource(R.string.lpui_charging),
                 tint = IosGreen,
                 modifier = Modifier.size(13.dp),
             )
@@ -674,7 +677,7 @@ private fun OfflineDeviceRow(
                         color = pageColors.title,
                     )
                     Text(
-                        text = "Connecting",
+                        text = stringResource(R.string.lpui_connecting_short),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = pageColors.title,
@@ -682,7 +685,7 @@ private fun OfflineDeviceRow(
                 }
             } else {
                 Text(
-                    text = "Connect",
+                    text = stringResource(R.string.lpui_connect),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = pageColors.title,

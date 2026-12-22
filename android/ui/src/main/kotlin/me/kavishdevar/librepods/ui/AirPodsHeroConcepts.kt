@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -65,7 +66,11 @@ internal fun HeroConceptSwitcher(
     onSelectConcept: (Int) -> Unit,
     dark: Boolean,
 ) {
-    val labels = listOf("1 · iOS 26", "2 · Kase", "3 · Studio")
+    val labels = listOf(
+        stringResource(R.string.lpui_hero_ios_26),
+        stringResource(R.string.lpui_hero_kase),
+        stringResource(R.string.lpui_hero_studio),
+    )
     val view = LocalView.current
 
     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -197,7 +202,7 @@ private fun ListeningModeBarExpanding(
                 { idx, isSelected, _ ->
                     val mode = modes[idx]
                     Text(
-                        text = mode.multilineLabel,
+                        text = stringResource(mode.multilineLabel),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -260,7 +265,7 @@ internal fun ListeningModeBarFillPill(
                 { idx, isSelected ->
                     val mode = modes[idx]
                     Text(
-                        text = mode.multilineLabel,
+                        text = stringResource(mode.multilineLabel),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -355,7 +360,7 @@ private fun ListeningModeBar(
                 modes.forEach { mode ->
                     val isSelected = mode == selectedMode
                     Text(
-                        text = mode.multilineLabel,
+                        text = stringResource(mode.multilineLabel),
                         fontSize = 11.5.sp,
                         lineHeight = 14.sp,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -379,28 +384,28 @@ private fun ListeningModeIcon(
     when (mode) {
         ListeningMode.Off -> Image(
             painter = painterResource(R.drawable.lpui_ic_noise_cancellation),
-            contentDescription = mode.label,
+            contentDescription = stringResource(mode.label),
             colorFilter = ColorFilter.tint(tint),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size),
         )
         ListeningMode.Transparency -> Image(
             painter = painterResource(R.drawable.lpui_ic_transparency),
-            contentDescription = mode.label,
+            contentDescription = stringResource(mode.label),
             colorFilter = ColorFilter.tint(tint),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size),
         )
         ListeningMode.Adaptive -> Image(
             painter = painterResource(R.drawable.lpui_ic_adaptive),
-            contentDescription = mode.label,
+            contentDescription = stringResource(mode.label),
             colorFilter = ColorFilter.tint(tint),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size),
         )
         ListeningMode.NoiseCancellation -> Image(
             painter = painterResource(R.drawable.lpui_ic_noise_cancellation),
-            contentDescription = mode.label,
+            contentDescription = stringResource(mode.label),
             colorFilter = ColorFilter.tint(tint),
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(size),
@@ -516,7 +521,7 @@ internal fun Ios26HeroHeader(
                     ) {
                         Image(
                             painter = painterResource(info.images.left),
-                            contentDescription = "Left AirPod",
+                            contentDescription = stringResource(R.string.lpui_left_airpod),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .height(74.dp)
@@ -524,7 +529,7 @@ internal fun Ios26HeroHeader(
                         )
                         Image(
                             painter = painterResource(info.images.right),
-                            contentDescription = "Right AirPod",
+                            contentDescription = stringResource(R.string.lpui_right_airpod),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .height(74.dp)
@@ -596,7 +601,7 @@ internal fun Ios26HeroHeader(
                                 ) {
                                     Icon(
                                         imageVector = LpDeviceIcons.LeftCircleFill,
-                                        contentDescription = "Left",
+                                        contentDescription = stringResource(R.string.lpui_left),
                                         tint = leftTxtColor,
                                         modifier = Modifier.size(14.5.dp),
                                     )
@@ -623,7 +628,7 @@ internal fun Ios26HeroHeader(
                                 ) {
                                     Icon(
                                         imageVector = LpDeviceIcons.RightCircleFill,
-                                        contentDescription = "Right",
+                                        contentDescription = stringResource(R.string.lpui_right),
                                         tint = rightTxtColor,
                                         modifier = Modifier.size(14.5.dp),
                                     )
@@ -658,7 +663,7 @@ internal fun Ios26HeroHeader(
                     ) {
                         Image(
                             painter = painterResource(info.images.case),
-                            contentDescription = "Charging Case",
+                            contentDescription = stringResource(R.string.lpui_charging_case),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.height(82.dp),
                         )
@@ -675,7 +680,7 @@ internal fun Ios26HeroHeader(
                     ) {
                         Icon(
                             imageVector = LpDeviceIcons.AirPodsPro3CaseFill,
-                            contentDescription = "Case",
+                            contentDescription = stringResource(R.string.lpui_case),
                             tint = caseTxtColor,
                             modifier = Modifier.size(width = 17.5.dp, height = 13.5.dp),
                         )
@@ -749,7 +754,7 @@ internal fun KaseHeroCard(
                     if (case != null) {
                         Image(
                             painter = painterResource(info.images.case),
-                            contentDescription = "Charging Case",
+                            contentDescription = stringResource(R.string.lpui_charging_case),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.height(98.dp),
                         )
@@ -766,27 +771,27 @@ internal fun KaseHeroCard(
             ) {
                 if (info.overEar) {
                     KaseBatteryRing(
-                        label = "Headphones",
+                        label = stringResource(R.string.lpui_headphones),
                         reading = headset,
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Headset, onBatteryTap),
                     )
                 } else {
                     KaseBatteryRing(
-                        label = "Left",
+                        label = stringResource(R.string.lpui_left),
                         reading = left,
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Left, onBatteryTap),
                     )
                     KaseBatteryRing(
-                        label = "Right",
+                        label = stringResource(R.string.lpui_right),
                         reading = right,
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Right, onBatteryTap),
                     )
                     if (case != null) {
                         KaseBatteryRing(
-                            label = "Case",
+                            label = stringResource(R.string.lpui_case),
                             reading = case,
                             dark = dark,
                             modifier = Modifier.batteryTap(BatteryPart.Case, onBatteryTap),
@@ -874,7 +879,7 @@ private fun KaseBatteryRing(
                 if (charging && !stale) {
                     Icon(
                         imageVector = AppIcons.MaterialBolt,
-                        contentDescription = "Charging",
+                        contentDescription = stringResource(R.string.lpui_charging),
                         tint = arcColor,
                         modifier = Modifier.size(13.dp),
                     )
@@ -935,7 +940,7 @@ internal fun StudioHeroCard(
                     BudInRingStat(
                         drawableRes = info.images.left,
                         sideIcon = LpDeviceIcons.LeftCircleFill,
-                        contentDescription = "Left",
+                        contentDescription = stringResource(R.string.lpui_left),
                         reading = left,
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Left, onBatteryTap),
@@ -943,7 +948,7 @@ internal fun StudioHeroCard(
                     BudInRingStat(
                         drawableRes = info.images.right,
                         sideIcon = LpDeviceIcons.RightCircleFill,
-                        contentDescription = "Right",
+                        contentDescription = stringResource(R.string.lpui_right),
                         reading = right,
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Right, onBatteryTap),
@@ -968,7 +973,7 @@ internal fun StudioHeroCard(
                 ) {
                     Image(
                         painter = painterResource(info.images.case),
-                        contentDescription = "Case",
+                        contentDescription = stringResource(R.string.lpui_case),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(34.dp),
                     )
@@ -982,7 +987,7 @@ internal fun StudioHeroCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Charging Case",
+                                text = stringResource(R.string.lpui_charging_case),
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = if (case.stale) pageColors.title.copy(alpha = 0.4f) else pageColors.title,
@@ -994,7 +999,7 @@ internal fun StudioHeroCard(
                                 if (case.charging && !case.stale) {
                                     Icon(
                                         imageVector = AppIcons.MaterialBolt,
-                                        contentDescription = "Charging",
+                                        contentDescription = stringResource(R.string.lpui_charging),
                                         tint = caseBarColor,
                                         modifier = Modifier.size(14.dp),
                                     )
@@ -1100,7 +1105,7 @@ private fun BudInRingStat(
             if (charging && !stale) {
                 Icon(
                     imageVector = AppIcons.MaterialBolt,
-                    contentDescription = "Charging",
+                    contentDescription = stringResource(R.string.lpui_charging),
                     tint = green,
                     modifier = Modifier.size(14.dp),
                 )

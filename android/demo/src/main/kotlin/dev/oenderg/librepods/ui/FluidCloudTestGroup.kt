@@ -11,10 +11,19 @@ import com.itos.coui.layout.Divider
 import com.itos.coui.layout.Group
 import me.kavishdevar.librepods.ui.ActionRow
 import me.kavishdevar.librepods.ui.DropdownRow
-import me.kavishdevar.librepods.ui.HighlightSlot
 import me.kavishdevar.librepods.ui.LibrePodsUiState
 import me.kavishdevar.librepods.ui.NavRow
+import me.kavishdevar.librepods.ui.SettingSlot
+import me.kavishdevar.librepods.ui.SettingSpec
+import me.kavishdevar.librepods.ui.SubRoute
 import me.kavishdevar.librepods.ui.SwitchRow
+
+internal val FluidCloudTest = SettingSpec(
+    key = "fluid_cloud_test",
+    title = R.string.fluid_cloud_test,
+    page = SubRoute.AppUiExperiments,
+    keywords = R.string.fluid_cloud_test_keywords,
+)
 
 /** Sends the simulated alerts from [FluidCloudPrototype]. */
 @Composable
@@ -36,7 +45,7 @@ internal fun FluidCloudTestGroup(
         title = "Fluid Cloud Prototype (Option 2)",
         footer = "POST_NOTIFICATIONS=${if (notifPermGranted) "granted" else "denied"} · Promoted=${if (promotedAllowed) "allowed" else "blocked"}\n$statusText",
     ) {
-        HighlightSlot("fluid_cloud_test", state, dark) {
+        SettingSlot(FluidCloudTest, dark) {
             SwitchRow(
                 title = "Brief Popup Auto-Dismiss",
                 subtitle = "Cancel alert after 4.2s so it vanishes back into the punch hole",

@@ -1,0 +1,728 @@
+package me.kavishdevar.librepods.ui
+
+import androidx.annotation.StringRes
+import me.kavishdevar.librepods.ui.SettingSpec.Reveal
+
+/**
+ * Every setting of the shared pages. To add one, define it here and give it a row on its page, see
+ * docs/fork/SETTINGS.md.
+ */
+object SettingSpecs {
+    private val defined = mutableListOf<SettingSpec>()
+
+    /** In the order they are defined below. */
+    val all: List<SettingSpec> get() = defined
+
+    private fun setting(
+        key: String,
+        @StringRes title: Int,
+        page: Page,
+        @StringRes description: Int? = null,
+        @StringRes keywords: Int? = null,
+        @StringRes section: Int? = null,
+        needsConnection: Boolean = page.tab == MainTab.AirPods,
+        demoOnly: Boolean = false,
+        reveal: Reveal? = null,
+        supportedBy: (DeviceUiState) -> Boolean = { true },
+    ) = SettingSpec(
+        key = key,
+        title = title,
+        page = page,
+        description = description,
+        keywords = keywords,
+        section = section,
+        needsConnection = needsConnection,
+        demoOnly = demoOnly,
+        reveal = reveal,
+        supportedBy = supportedBy,
+    ).also { defined += it }
+
+    /** A row that opens [route], on the page that comes before it. */
+    private fun link(
+        key: String,
+        route: SubRoute,
+        @StringRes keywords: Int? = null,
+        @StringRes title: Int = route.title,
+        badge: SettingBadge? = null,
+        demoOnly: Boolean = false,
+        supportedBy: (DeviceUiState) -> Boolean = { true },
+    ) = SettingSpec(
+        key = key,
+        title = title,
+        page = route.parent,
+        keywords = keywords,
+        badge = badge,
+        opens = route,
+        demoOnly = demoOnly,
+        supportedBy = supportedBy,
+    ).also { defined += it }
+
+    // AirPods
+
+    val ListeningMode = setting(
+        key = "listening_mode",
+        title = R.string.lpui_listening_mode,
+        page = MainTab.AirPods,
+        keywords = R.string.lpui_listening_mode_keywords,
+        supportedBy = { it.listeningMode != null },
+    )
+    val ConversationAwareness = setting(
+        key = "conversation_awareness",
+        title = R.string.lpui_conversation_awareness,
+        page = MainTab.AirPods,
+        keywords = R.string.lpui_conversation_awareness_keywords,
+        supportedBy = { it.conversationAwareness != null },
+    )
+    val MediaVolume = setting(
+        key = "media_volume",
+        title = R.string.lpui_media_volume,
+        page = MainTab.AirPods,
+        keywords = R.string.lpui_media_volume_keywords,
+        demoOnly = true,
+        reveal = Reveal(by = { ShowVolumeSlider }, shown = { it.showVolumeSlider }),
+    )
+    val AudioAndRouting = link(
+        key = "audio_and_routing",
+        route = SubRoute.AudioAndRouting,
+        keywords = R.string.lpui_audio_and_routing_keywords,
+        badge = SettingBadge(IosRed) { AppIcons.volume(badge = true) },
+    )
+    val HearingHealth = link(
+        key = "hearing_health",
+        route = SubRoute.HearingHealth,
+        badge = SettingBadge(IosBlue) { AppIcons.hearingHealth(badge = true) },
+    )
+    val ControlsAndGestures = link(
+        key = "controls_and_gestures",
+        route = SubRoute.ControlsAndGestures,
+        badge = SettingBadge(IosGrayBadge) { AppIcons.controls() },
+    )
+    val Accessibility = link(
+        key = "accessibility",
+        route = SubRoute.Accessibility,
+        badge = SettingBadge(IosBlue) { AppIcons.accessibility() },
+    )
+    val Battery = link(
+        key = "battery",
+        route = SubRoute.Battery,
+        badge = SettingBadge(IosGreen) { AppIcons.battery() },
+    )
+    val PrivacyAndSensors = link(
+        key = "privacy_and_sensors",
+        route = SubRoute.PrivacyAndSensors,
+        badge = SettingBadge(IosBlue) { AppIcons.privacy() },
+        supportedBy = { it.info.supportsHeartRate },
+    )
+    val DeviceName = setting(
+        key = "device_name",
+        title = R.string.lpui_device_name,
+        page = MainTab.AirPods,
+        section = R.string.lpui_about,
+        keywords = R.string.lpui_device_name_keywords,
+    )
+    val SerialNumber = setting(
+        key = "serial_number",
+        title = R.string.lpui_serial_number,
+        page = MainTab.AirPods,
+        section = R.string.lpui_about,
+        keywords = R.string.lpui_serial_number_keywords,
+        needsConnection = false,
+        supportedBy = { it.info.serialNumber.isNotEmpty() },
+    )
+    val FirmwareVersion = setting(
+        key = "firmware_version",
+        title = R.string.lpui_version,
+        page = MainTab.AirPods,
+        section = R.string.lpui_about,
+        keywords = R.string.lpui_version_keywords,
+        needsConnection = false,
+        supportedBy = { it.info.firmwareVersion.isNotEmpty() },
+    )
+
+    // Audio & Routing
+
+    val PersonalizedVolume = setting(
+        key = "personalized_volume",
+        title = R.string.lpui_personalized_volume,
+        page = SubRoute.AudioAndRouting,
+        description = R.string.lpui_personalized_volume_description,
+        keywords = R.string.lpui_personalized_volume_keywords,
+        demoOnly = true,
+    )
+    val AutomaticEarDetection = setting(
+        key = "automatic_ear_detection",
+        title = R.string.lpui_automatic_ear_detection,
+        page = SubRoute.AudioAndRouting,
+        description = R.string.lpui_automatic_ear_detection_description,
+        keywords = R.string.lpui_automatic_ear_detection_keywords,
+        demoOnly = true,
+    )
+    val ConnectToThisPhone = link(
+        key = "connect_to_this_phone",
+        route = SubRoute.AutomaticConnections,
+        keywords = R.string.lpui_connect_to_this_phone_keywords,
+        demoOnly = true,
+    )
+    val Equalizer = link(
+        key = "equalizer",
+        route = SubRoute.Equalizer,
+        keywords = R.string.lpui_equalizer_keywords,
+        supportedBy = { it.equalizer != null },
+    )
+    val Microphone = link(
+        key = "microphone",
+        route = SubRoute.Microphone,
+        keywords = R.string.lpui_microphone_keywords,
+        demoOnly = true,
+    )
+    val PauseFallingAsleep = setting(
+        key = "pause_falling_asleep",
+        title = R.string.lpui_pause_falling_asleep,
+        page = SubRoute.AudioAndRouting,
+        keywords = R.string.lpui_pause_falling_asleep_keywords,
+        demoOnly = true,
+    )
+    val ChargingCaseSounds = setting(
+        key = "charging_case_sounds",
+        title = R.string.lpui_charging_case_sounds,
+        page = SubRoute.AudioAndRouting,
+        keywords = R.string.lpui_charging_case_sounds_keywords,
+        demoOnly = true,
+    )
+    val OffListeningMode = setting(
+        key = "off_listening_mode",
+        title = R.string.lpui_off_listening_mode,
+        page = SubRoute.AudioAndRouting,
+        keywords = R.string.lpui_off_listening_mode_keywords,
+        supportedBy = { it.listeningMode?.offSettingSupported == true },
+    )
+
+    // Connect to This Phone
+
+    val PhoneCallRouting = setting(
+        key = "phone_call_routing",
+        title = R.string.lpui_phone_call_routing,
+        page = SubRoute.AutomaticConnections,
+        description = R.string.lpui_phone_call_routing_description,
+        demoOnly = true,
+    )
+    val MediaAudioRouting = setting(
+        key = "media_audio_routing",
+        title = R.string.lpui_media_audio_routing,
+        page = SubRoute.AutomaticConnections,
+        description = R.string.lpui_media_audio_routing_description,
+        demoOnly = true,
+    )
+    val OnlyConnectByRules = setting(
+        key = "only_connect_by_rules",
+        title = R.string.lpui_only_connect_by_rules,
+        page = SubRoute.AutomaticConnections,
+        description = R.string.lpui_only_connect_by_rules_description,
+        demoOnly = true,
+    )
+
+    // Microphone
+
+    val HiResMic = setting(
+        key = "hi_res_mic",
+        title = R.string.lpui_hi_res_mic,
+        page = SubRoute.Microphone,
+        description = R.string.lpui_hi_res_mic_description,
+        keywords = R.string.lpui_hi_res_mic_keywords,
+        demoOnly = true,
+    )
+    val HiResMicBluetoothApps = setting(
+        key = "hi_res_mic_bluetooth_apps",
+        title = R.string.lpui_hi_res_mic_bluetooth_apps,
+        page = SubRoute.Microphone,
+        description = R.string.lpui_hi_res_mic_bluetooth_apps_description,
+        demoOnly = true,
+    )
+
+    // Hearing Health
+
+    val HearingProtection = link(
+        key = "hearing_protection",
+        route = SubRoute.HearingProtection,
+        keywords = R.string.lpui_hearing_protection_keywords,
+        demoOnly = true,
+    )
+    val LoudSoundReduction = setting(
+        key = "loud_sound_reduction",
+        title = R.string.lpui_loud_sound_reduction,
+        page = SubRoute.HearingProtection,
+        description = R.string.lpui_loud_sound_reduction_description,
+        keywords = R.string.lpui_loud_sound_reduction_keywords,
+        demoOnly = true,
+    )
+    val En352Protection = setting(
+        key = "en352_protection",
+        title = R.string.lpui_en352,
+        page = SubRoute.HearingProtection,
+        keywords = R.string.lpui_en352_keywords,
+        demoOnly = true,
+    )
+    val HearingAssistance = link(
+        key = "hearing_assistance",
+        route = SubRoute.HearingAssistance,
+        keywords = R.string.lpui_hearing_assistance_keywords,
+        demoOnly = true,
+    )
+    val TransparencyCustomization = link(
+        key = "transparency_customization",
+        route = SubRoute.TransparencyCustomization,
+        title = R.string.lpui_transparency_customization,
+        keywords = R.string.lpui_transparency_customization_keywords,
+        demoOnly = true,
+    )
+    val Amplification = setting(
+        key = "transparency_amplification",
+        title = R.string.lpui_amplification,
+        page = SubRoute.TransparencyCustomization,
+        demoOnly = true,
+    )
+    val Balance = setting(
+        key = "transparency_balance",
+        title = R.string.lpui_balance,
+        page = SubRoute.TransparencyCustomization,
+        demoOnly = true,
+    )
+    val Tone = setting(
+        key = "transparency_tone",
+        title = R.string.lpui_tone,
+        page = SubRoute.TransparencyCustomization,
+        demoOnly = true,
+    )
+    val AmbientNoiseReduction = setting(
+        key = "transparency_ambient_noise_reduction",
+        title = R.string.lpui_ambient_noise_reduction,
+        page = SubRoute.TransparencyCustomization,
+        demoOnly = true,
+    )
+
+    // Controls & Gestures
+
+    val PressHoldLeft = link(
+        key = "press_hold_left",
+        route = SubRoute.PressAndHold(isLeft = true),
+        title = R.string.lpui_press_hold_left,
+        keywords = R.string.lpui_press_hold_left_keywords,
+        demoOnly = true,
+    )
+    val PressHoldRight = link(
+        key = "press_hold_right",
+        route = SubRoute.PressAndHold(isLeft = false),
+        title = R.string.lpui_press_hold_right,
+        keywords = R.string.lpui_press_hold_right_keywords,
+        demoOnly = true,
+    )
+    val MuteUnmute = setting(
+        key = "mute_unmute",
+        title = R.string.lpui_mute_unmute,
+        page = SubRoute.ControlsAndGestures,
+        keywords = R.string.lpui_call_controls_keywords,
+        demoOnly = true,
+    )
+    val EndCall = setting(
+        key = "end_call",
+        title = R.string.lpui_end_call,
+        page = SubRoute.ControlsAndGestures,
+        keywords = R.string.lpui_call_controls_keywords,
+        demoOnly = true,
+    )
+    val HeadGestures = setting(
+        key = "head_gestures",
+        title = R.string.lpui_head_gestures,
+        page = SubRoute.ControlsAndGestures,
+        description = R.string.lpui_head_gestures_description,
+        keywords = R.string.lpui_head_gestures_keywords,
+        demoOnly = true,
+    )
+    val CameraRemote = setting(
+        key = "camera_remote",
+        title = R.string.lpui_camera_remote,
+        page = SubRoute.ControlsAndGestures,
+        keywords = R.string.lpui_camera_remote_keywords,
+        demoOnly = true,
+    )
+
+    // Accessibility
+
+    val PressSpeed = setting(
+        key = "press_speed",
+        title = R.string.lpui_press_speed,
+        page = SubRoute.Accessibility,
+        keywords = R.string.lpui_press_speed_keywords,
+        demoOnly = true,
+    )
+    val PressDuration = setting(
+        key = "press_duration",
+        title = R.string.lpui_press_duration,
+        page = SubRoute.Accessibility,
+        demoOnly = true,
+    )
+    val OneAirPodAnc = setting(
+        key = "one_airpod_anc",
+        title = R.string.lpui_one_airpod_anc,
+        page = SubRoute.Accessibility,
+        description = R.string.lpui_one_airpod_anc_description,
+        keywords = R.string.lpui_one_airpod_anc_keywords,
+        demoOnly = true,
+    )
+    val ToneVolume = setting(
+        key = "tone_volume",
+        title = R.string.lpui_tone_volume,
+        page = SubRoute.Accessibility,
+        keywords = R.string.lpui_tone_volume_keywords,
+        demoOnly = true,
+    )
+    val VolumeSwipe = setting(
+        key = "volume_swipe",
+        title = R.string.lpui_volume_swipe,
+        page = SubRoute.Accessibility,
+        description = R.string.lpui_volume_swipe_description,
+        keywords = R.string.lpui_volume_swipe_keywords,
+        demoOnly = true,
+    )
+    val SwipeWaitTime = setting(
+        key = "swipe_wait_time",
+        title = R.string.lpui_swipe_wait_time,
+        page = SubRoute.Accessibility,
+        demoOnly = true,
+        reveal = Reveal(by = { VolumeSwipe }, shown = { it.volumeSwipeEnabled }),
+    )
+
+    // Battery
+
+    val OptimizedChargeLimit = setting(
+        key = "optimized_charge_limit",
+        title = R.string.lpui_optimized_charge_limit,
+        page = SubRoute.Battery,
+        description = R.string.lpui_optimized_charge_limit_description,
+        keywords = R.string.lpui_optimized_charge_limit_keywords,
+        demoOnly = true,
+    )
+    val ChargingNotifications = setting(
+        key = "charging_notifications",
+        title = R.string.lpui_charging_notifications,
+        page = SubRoute.Battery,
+        description = R.string.lpui_charging_notifications_description,
+        keywords = R.string.lpui_charging_notifications_keywords,
+        demoOnly = true,
+    )
+
+    // Privacy & Sensors
+
+    val HeartRate = setting(
+        key = "heart_rate",
+        title = R.string.lpui_heart_rate,
+        page = SubRoute.PrivacyAndSensors,
+        description = R.string.lpui_heart_rate_description,
+        keywords = R.string.lpui_heart_rate_keywords,
+        demoOnly = true,
+    )
+
+    // Settings
+
+    val Appearance = link(
+        key = "appearance",
+        route = SubRoute.AppAppearance,
+        keywords = R.string.lpui_appearance_keywords,
+        badge = SettingBadge(IosPurple) { AppIcons.appearance() },
+    )
+    val IconPack = setting(
+        key = "icon_pack",
+        title = R.string.lpui_icon_pack,
+        page = MainTab.Settings,
+        keywords = R.string.lpui_icon_pack_keywords,
+    )
+    val Overlays = link(
+        key = "overlays",
+        route = SubRoute.AppOverlays,
+        badge = SettingBadge(IosTeal) { AppIcons.overlays() },
+        demoOnly = true,
+    )
+    val NotificationModeButtons = setting(
+        key = "notification_mode_buttons",
+        title = R.string.lpui_notification_mode_buttons,
+        page = MainTab.Settings,
+        description = R.string.lpui_notification_mode_buttons_description,
+        keywords = R.string.lpui_notification_mode_buttons_keywords,
+        demoOnly = true,
+    )
+    val TakeoverNonMediaSession = setting(
+        key = "takeover_non_mediasession",
+        title = R.string.lpui_takeover_non_mediasession,
+        page = MainTab.Settings,
+        description = R.string.lpui_takeover_non_mediasession_description,
+        keywords = R.string.lpui_takeover_non_mediasession_keywords,
+        demoOnly = true,
+    )
+    val QuickSettingsTile = link(
+        key = "quick_settings_tile",
+        route = SubRoute.AppQuickSettingsTile,
+        keywords = R.string.lpui_quick_settings_tile_keywords,
+        demoOnly = true,
+    )
+    val ActAsAppleDevice = setting(
+        key = "act_as_apple_device",
+        title = R.string.lpui_act_as_apple_device,
+        page = MainTab.Settings,
+        description = R.string.lpui_act_as_apple_device_description,
+        keywords = R.string.lpui_act_as_apple_device_keywords,
+        demoOnly = true,
+    )
+    val DebugMode = setting(
+        key = "debug_mode",
+        title = R.string.lpui_debug_mode,
+        page = MainTab.Settings,
+        description = R.string.lpui_debug_mode_description,
+        keywords = R.string.lpui_debug_mode_keywords,
+        demoOnly = true,
+    )
+    val BleScanning = link(
+        key = "ble_scanning",
+        route = SubRoute.AppBleSettings,
+        keywords = R.string.lpui_ble_scanning_keywords,
+        badge = SettingBadge(IosOrange) { AppIcons.bluetoothSearch() },
+        demoOnly = true,
+    )
+    val UiExperiments = link(
+        key = "ui_experiments",
+        route = SubRoute.AppUiExperiments,
+        keywords = R.string.lpui_ui_experiments_keywords,
+        demoOnly = true,
+    )
+    val About = link(
+        key = "about_librepods",
+        route = SubRoute.AppAbout,
+        badge = SettingBadge(IosGrayBadge) { AppIcons.info() },
+    )
+    val Licenses = link(
+        key = "licenses",
+        route = SubRoute.AppLicenses,
+    )
+
+    // Appearance
+
+    val ThemeMode = setting(
+        key = "theme_color_mode",
+        title = R.string.lpui_theme_mode,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_theme_mode_keywords,
+    )
+    val DarkStyle = setting(
+        key = "dark_theme_style",
+        title = R.string.lpui_dark_style,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_dark_style_keywords,
+        reveal = Reveal(by = { ThemeMode }, shown = { it.themeColorMode != ThemeColorMode.Light }),
+    )
+    val FollowMaterialColors = setting(
+        key = "follow_material_colors",
+        title = R.string.lpui_follow_material_colors,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_follow_material_colors_description,
+        keywords = R.string.lpui_follow_material_colors_keywords,
+    )
+    val DynamicColor = setting(
+        key = "dynamic_color",
+        title = R.string.lpui_dynamic_color,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_dynamic_color_description,
+        keywords = R.string.lpui_dynamic_color_keywords,
+        reveal = Reveal(by = { FollowMaterialColors }, shown = { it.followMaterialColors }),
+    )
+    val PaletteStyle = setting(
+        key = "palette_style",
+        title = R.string.lpui_palette_style,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_palette_style_keywords,
+        reveal = Reveal(by = { FollowMaterialColors }, shown = { it.followMaterialColors }),
+    )
+    val ColorfulBadges = setting(
+        key = "colorful_badges",
+        title = R.string.lpui_colorful_badges,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_colorful_badges_keywords,
+    )
+    val BadgeStyle = setting(
+        key = "badge_style",
+        title = R.string.lpui_badge_style,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_badge_style_keywords,
+    )
+    val PageScale = setting(
+        key = "page_scale",
+        title = R.string.lpui_page_scale,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_page_scale_description,
+        keywords = R.string.lpui_page_scale_keywords,
+    )
+    val HeroCard = setting(
+        key = "show_hero_card",
+        title = R.string.lpui_hero_card,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_hero_card_keywords,
+    )
+    val DeviceTileCard = setting(
+        key = "show_device_tile_card",
+        title = R.string.lpui_device_tile_card,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_device_tile_card_keywords,
+    )
+    val PodBatteryIcons = setting(
+        key = "use_pod_battery_icons",
+        title = R.string.lpui_pod_battery_icons,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_pod_battery_icons_description,
+        keywords = R.string.lpui_pod_battery_icons_keywords,
+    )
+    val SpringOverscroll = setting(
+        key = "spring_overscroll",
+        title = R.string.lpui_spring_overscroll,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_spring_overscroll_keywords,
+    )
+    val ContourGlow = setting(
+        key = "contour_glow",
+        title = R.string.lpui_contour_glow,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_contour_glow_keywords,
+    )
+    val PredictiveBack = setting(
+        key = "predictive_back",
+        title = R.string.lpui_predictive_back,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_predictive_back_keywords,
+    )
+    val PageTransition = setting(
+        key = "page_transition",
+        title = R.string.lpui_page_transition,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_page_transition_keywords,
+    )
+    val ShowVolumeSlider = setting(
+        key = "show_volume_slider",
+        title = R.string.lpui_show_volume_slider,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_show_volume_slider_description,
+        keywords = R.string.lpui_show_volume_slider_keywords,
+        demoOnly = true,
+    )
+    val SearchButton = setting(
+        key = "search_placement",
+        title = R.string.lpui_search_button,
+        page = SubRoute.AppAppearance,
+        keywords = R.string.lpui_search_button_keywords,
+    )
+    val HideNavbarTitles = setting(
+        key = "hide_nav_bar_titles",
+        title = R.string.lpui_hide_navbar_titles,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_hide_navbar_titles_description,
+        keywords = R.string.lpui_hide_navbar_titles_keywords,
+    )
+
+    // Overlays & Live Alerts
+
+    val LiveUpdateChip = setting(
+        key = "live_update_chip",
+        title = R.string.lpui_live_update_chip,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_live_update_chip_description,
+        keywords = R.string.lpui_live_update_chip_keywords,
+        demoOnly = true,
+    )
+    val DynamicIsland = setting(
+        key = "dynamic_island",
+        title = R.string.lpui_dynamic_island,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_dynamic_island_description,
+        keywords = R.string.lpui_dynamic_island_keywords,
+        demoOnly = true,
+    )
+    val ProximityCard = setting(
+        key = "proximity_card",
+        title = R.string.lpui_proximity_card,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_proximity_card_description,
+        keywords = R.string.lpui_proximity_card_keywords,
+        demoOnly = true,
+    )
+
+    // Quick Settings Tile
+
+    val TapBehavior = setting(
+        key = "tile_tap_behavior",
+        title = R.string.lpui_tap_behavior,
+        page = SubRoute.AppQuickSettingsTile,
+        demoOnly = true,
+    )
+    val ModesToCycle = setting(
+        key = "tile_modes_to_cycle",
+        title = R.string.lpui_modes_to_cycle,
+        page = SubRoute.AppQuickSettingsTile,
+        demoOnly = true,
+        reveal = Reveal(by = { TapBehavior }, shown = { it.qsTileBehavior == QsTileBehavior.CycleSelected }),
+    )
+
+    // BLE Scanning Settings
+
+    val ScanMode = setting(
+        key = "ble_scan_mode",
+        title = R.string.lpui_scan_mode,
+        page = SubRoute.AppBleSettings,
+        demoOnly = true,
+    )
+    val ReportDelay = setting(
+        key = "ble_report_delay",
+        title = R.string.lpui_report_delay,
+        page = SubRoute.AppBleSettings,
+        demoOnly = true,
+    )
+
+    // UI Experiments
+
+    val HeroSwitcher = setting(
+        key = "show_hero_switcher",
+        title = R.string.lpui_hero_switcher,
+        page = SubRoute.AppUiExperiments,
+        keywords = R.string.lpui_hero_switcher_keywords,
+    )
+    val CustomAirPodsIcon = setting(
+        key = "always_custom_airpods_tab_icon",
+        title = R.string.lpui_custom_airpods_icon,
+        page = SubRoute.AppUiExperiments,
+        description = R.string.lpui_custom_airpods_icon_description,
+        keywords = R.string.lpui_custom_airpods_icon_keywords,
+    )
+    val SolidEarTips = setting(
+        key = "tabler_airpods_solid_tips",
+        title = R.string.lpui_solid_ear_tips,
+        page = SubRoute.AppUiExperiments,
+        reveal = Reveal(by = { CustomAirPodsIcon }, shown = { it.airPodsTabIconHasEarTips }),
+    )
+    val CustomDevicesIcon = setting(
+        key = "always_custom_devices_tab_icon",
+        title = R.string.lpui_custom_devices_icon,
+        page = SubRoute.AppUiExperiments,
+        description = R.string.lpui_custom_devices_icon_description,
+        keywords = R.string.lpui_custom_devices_icon_keywords,
+    )
+
+    /** What search shows before anything is typed. */
+    internal val suggested = listOf(
+        Equalizer,
+        ConversationAwareness,
+        HiResMic,
+        En352Protection,
+        VolumeSwipe,
+        QuickSettingsTile,
+    )
+
+    private val links: Map<SubRoute, SettingSpec> = buildMap { all.forEach { spec -> spec.opens?.let { put(it, spec) } } }
+
+    /** The row that opens [page]. */
+    internal fun opening(page: SubRoute): SettingSpec? = links[page]
+}

@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -110,8 +111,6 @@ internal fun AirPodsTab(
     val showVersionSheet = remember { mutableStateOf(false) }
     val host = state.host
     val simulated = host.demoTools != null
-    val hasHearingPage = host.hostRows(SubRoute.HearingHealth, device)?.isEmpty() != true
-    val hasControlsPage = host.hostRows(SubRoute.ControlsAndGestures, device)?.isEmpty() != true
     var serialRevealed by remember(device.id) { mutableStateOf(false) }
 
     // 3-way Hero Concept Switcher (hidden by default; toggleable in Settings -> Appearance)
@@ -184,7 +183,7 @@ internal fun AirPodsTab(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CouiText(
-                text = if (away.nearby) "Nearby" else "Not Connected",
+                text = if (away.nearby) stringResource(R.string.lpui_nearby) else stringResource(R.string.lpui_not_connected),
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
             )
@@ -209,10 +208,10 @@ internal fun AirPodsTab(
                             strokeWidth = 2.dp,
                             color = Color.White,
                         )
-                        CouiText(text = "Connecting…", kind = CouiTextKind.Button)
+                        CouiText(text = stringResource(R.string.lpui_connecting), kind = CouiTextKind.Button)
                     }
                 } else {
-                    CouiText(text = "Connect", kind = CouiTextKind.Button)
+                    CouiText(text = stringResource(R.string.lpui_connect), kind = CouiTextKind.Button)
                 }
             }
         }
@@ -220,7 +219,7 @@ internal fun AirPodsTab(
 
     // Listening Mode selector (Design A: Apple Expanding; disabled & dimmed while disconnected)
     device.listeningMode?.let { listening ->
-        HighlightSlot("listening_mode", state, dark) {
+        SettingSlot(SettingSpecs.ListeningMode, dark) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -229,7 +228,7 @@ internal fun AirPodsTab(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CouiText(
-                    text = "Listening Mode",
+                    text = stringResource(SettingSpecs.ListeningMode.title),
                     kind = CouiTextKind.ItemSummary,
                     color = pageColors.summary,
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -249,25 +248,23 @@ internal fun AirPodsTab(
     // Quick Conversation Awareness toggle directly beneath Listening Mode
     device.conversationAwareness?.let { enabled ->
         Group {
-            HighlightSlot("conversation_awareness", state, dark) {
-                SwitchRow(
-                    title = "Conversation Awareness",
-                    checked = enabled,
-                    onCheckedChange = { actions.setConversationAwareness(device.id, it) },
-                    dark = dark,
-                    enabled = isConnected,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.ConversationAwareness,
+                checked = enabled,
+                onCheckedChange = { actions.setConversationAwareness(device.id, it) },
+                dark = dark,
+                enabled = isConnected,
+            )
         }
     }
 
     // Volume slider (toggleable from Settings -> Appearance; disabled while disconnected)
     AnimatedVisibility(
-        visible = simulated && state.showVolumeSlider,
+        visible = isAvailable(SettingSpecs.MediaVolume) && SettingSpecs.MediaVolume.isShown(state),
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        HighlightSlot("media_volume", state, dark) {
+        SettingSlot(SettingSpecs.MediaVolume, dark) {
             VolumeControlGroup(
                 volume = { state.mediaVolume },
                 onVolumeChange = { state.mediaVolume = it },
@@ -279,67 +276,31 @@ internal fun AirPodsTab(
 
     // Group 1 — Core iOS 27 AirPods Settings subpages (Simple rule: greyed out when disconnected)
     Group {
-        NavRow(
-            title = "Audio & Routing",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.volume(badge = true), IosRed) },
-            enabled = isConnected,
-            onClick = { state.push(SubRoute.AudioAndRouting) },
-        )
-        if (hasHearingPage) {
+        NavRow(SettingSpecs.AudioAndRouting, dark, enabled = isConnected)
+        if (isAvailable(SettingSpecs.HearingHealth)) {
             Divider()
-            NavRow(
-                title = "Hearing Health",
-                dark = dark,
-                leadingBadge = { SquircleIconBadge(AppIcons.hearingHealth(badge = true), IosBlue) },
-                enabled = isConnected,
-                onClick = { state.push(SubRoute.HearingHealth) },
-            )
+            NavRow(SettingSpecs.HearingHealth, dark, enabled = isConnected)
         }
-        if (hasControlsPage) {
+        if (isAvailable(SettingSpecs.ControlsAndGestures)) {
             Divider()
-            NavRow(
-                title = "Controls & Gestures",
-                dark = dark,
-                leadingBadge = { SquircleIconBadge(AppIcons.controls(), IosGrayBadge) },
-                enabled = isConnected,
-                onClick = { state.push(SubRoute.ControlsAndGestures) },
-            )
+            NavRow(SettingSpecs.ControlsAndGestures, dark, enabled = isConnected)
         }
         Divider()
-        NavRow(
-            title = "Accessibility",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.accessibility(), IosBlue) },
-            enabled = isConnected,
-            onClick = { state.push(SubRoute.Accessibility) },
-        )
+        NavRow(SettingSpecs.Accessibility, dark, enabled = isConnected)
     }
 
     // Group 2 — Battery & Privacy/Sensors (greyed out when disconnected)
     Group {
-        NavRow(
-            title = "Battery",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.battery(), IosGreen) },
-            enabled = isConnected,
-            onClick = { state.push(SubRoute.Battery) },
-        )
-        if (info.supportsHeartRate) {
+        NavRow(SettingSpecs.Battery, dark, enabled = isConnected)
+        if (isAvailable(SettingSpecs.PrivacyAndSensors)) {
             Divider()
-            NavRow(
-                title = "Privacy & Sensors",
-                dark = dark,
-                leadingBadge = { SquircleIconBadge(AppIcons.privacy(), IosBlue) },
-                enabled = isConnected,
-                onClick = { state.push(SubRoute.PrivacyAndSensors) },
-            )
+            NavRow(SettingSpecs.PrivacyAndSensors, dark, enabled = isConnected)
         }
     }
 
     // Group 3 — About (read-only cached info remains interactive; Name editing requires connection)
-    Group(title = "About") {
-        HighlightSlot("device_name", state, dark) {
+    Group(title = stringResource(R.string.lpui_about)) {
+        SettingSlot(SettingSpecs.DeviceName, dark) {
             InlineEditableNameRow(
                 name = info.name,
                 dark = dark,
@@ -351,7 +312,7 @@ internal fun AirPodsTab(
         if (info.modelName.isNotEmpty()) {
             Divider()
             NavRow(
-                title = "Model Name",
+                title = stringResource(R.string.lpui_model_name),
                 value = info.modelName,
                 dark = dark,
                 showChevron = false,
@@ -361,37 +322,33 @@ internal fun AirPodsTab(
         if (info.modelNumber.isNotEmpty()) {
             Divider()
             NavRow(
-                title = "Model Number",
+                title = stringResource(R.string.lpui_model_number),
                 value = info.modelNumber,
                 dark = dark,
                 showChevron = false,
                 copyValue = info.modelNumber,
             )
         }
-        if (info.serialNumber.isNotEmpty()) {
+        if (isAvailable(SettingSpecs.SerialNumber)) {
             Divider()
-            HighlightSlot("serial_number", state, dark) {
-                NavRow(
-                    title = "Serial Number",
-                    value = if (serialRevealed) info.serialNumber else info.serialMasked,
-                    dark = dark,
-                    showChevron = false,
-                    copyValue = info.serialNumber,
-                    onClick = { serialRevealed = !serialRevealed },
-                )
-            }
+            NavRow(
+                setting = SettingSpecs.SerialNumber,
+                value = if (serialRevealed) info.serialNumber else info.serialMasked,
+                dark = dark,
+                showChevron = false,
+                copyValue = info.serialNumber,
+                onClick = { serialRevealed = !serialRevealed },
+            )
         }
-        if (info.firmwareVersion.isNotEmpty()) {
+        if (isAvailable(SettingSpecs.FirmwareVersion)) {
             Divider()
-            HighlightSlot("firmware_version", state, dark) {
-                NavRow(
-                    title = "Version",
-                    value = info.firmwareVersion,
-                    dark = dark,
-                    copyValue = info.firmwareVersion,
-                    onClick = { showVersionSheet.value = true },
-                )
-            }
+            NavRow(
+                setting = SettingSpecs.FirmwareVersion,
+                value = info.firmwareVersion,
+                dark = dark,
+                copyValue = info.firmwareVersion,
+                onClick = { showVersionSheet.value = true },
+            )
         }
     }
 
@@ -399,9 +356,9 @@ internal fun AirPodsTab(
     Group {
         ActionRow(
             title = when {
-                device.connected -> "Disconnect"
-                isConnecting -> "Connecting…"
-                else -> "Connect"
+                device.connected -> stringResource(R.string.lpui_disconnect)
+                isConnecting -> stringResource(R.string.lpui_connecting)
+                else -> stringResource(R.string.lpui_connect)
             },
             dark = dark,
             enabled = !isConnecting,
@@ -416,7 +373,7 @@ internal fun AirPodsTab(
         if (simulated) {
             Divider()
             ActionRow(
-                title = "Forget This Device",
+                title = stringResource(R.string.lpui_forget_this_device),
                 dark = dark,
                 color = IosRed,
                 onClick = { showForgetDialog = true },
@@ -436,19 +393,19 @@ internal fun AirPodsTab(
     if (showForgetDialog) {
         Dialog(
             onDismissRequest = { showForgetDialog = false },
-            title = "Forget \"${info.name}\"?",
-            message = "Your phone will no longer automatically connect to this device until you pair it again.",
+            title = stringResource(R.string.lpui_forget_title, info.name),
+            message = stringResource(R.string.lpui_forget_message),
             actionRows = listOf(
                 listOf(
                     CouiDialogAction(
-                        text = "Cancel",
+                        text = stringResource(R.string.lpui_cancel),
                         onClick = {
                             view.couiTick()
                             showForgetDialog = false
                         },
                     ),
                     CouiDialogAction(
-                        text = "Forget Device",
+                        text = stringResource(R.string.lpui_forget_device),
                         style = CouiDialogActionStyle.Primary,
                         onClick = {
                             view.couiTick()
@@ -477,6 +434,7 @@ private fun InlineEditableNameRow(
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     val context = LocalContext.current
+    val label = stringResource(SettingSpecs.DeviceName.title)
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -587,7 +545,7 @@ private fun InlineEditableNameRow(
                             },
                             onLongClick = {
                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                context.copyTextToClipboard("Name", name)
+                                context.copyTextToClipboard(label, name)
                                 showCopied = true
                             },
                         )
@@ -604,7 +562,7 @@ private fun InlineEditableNameRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CouiText(
-            text = "Name",
+            text = label,
             kind = CouiTextKind.ItemTitle,
             color = pageColors.title,
         )
@@ -655,7 +613,7 @@ private fun InlineEditableNameRow(
                     ) {
                         if (textFieldState.text.isEmpty()) {
                             CouiText(
-                                text = "AirPods Pro",
+                                text = stringResource(R.string.lpui_device_name_placeholder),
                                 kind = CouiTextKind.ItemValue,
                                 color = pageColors.summary.copy(alpha = 0.55f),
                             )
@@ -677,7 +635,7 @@ private fun InlineEditableNameRow(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Cancel",
+                    contentDescription = stringResource(R.string.lpui_cancel),
                     tint = pageColors.summary,
                     modifier = Modifier.size(19.dp),
                 )
@@ -696,7 +654,7 @@ private fun InlineEditableNameRow(
             ) {
                 Icon(
                     imageVector = AppIcons.check(),
-                    contentDescription = "Save name",
+                    contentDescription = stringResource(R.string.lpui_save_name),
                     tint = if (canSave) pageColors.accent else pageColors.summary.copy(alpha = 0.35f),
                     modifier = Modifier.size(20.dp),
                 )
@@ -707,7 +665,7 @@ private fun InlineEditableNameRow(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 AnimatedContent(
-                    targetState = if (showCopied) "Copied" else name,
+                    targetState = if (showCopied) stringResource(R.string.lpui_copied) else name,
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "inlineNameValue",
                 ) { displayText ->
@@ -739,10 +697,15 @@ private fun InlineEditableNameRow(
 @Composable
 internal fun HostRows(groups: List<HostRowGroup>?, dark: Boolean) {
     groups?.forEach { group ->
-        Group(title = group.title) {
+        Group(title = group.title?.let { stringResource(it) }) {
             group.rows.forEachIndexed { index, row ->
                 if (index > 0) Divider()
-                NavRow(title = row.title, subtitle = row.subtitle, dark = dark, onClick = row.onClick)
+                NavRow(
+                    title = stringResource(row.title),
+                    subtitle = row.subtitle?.let { stringResource(it) },
+                    dark = dark,
+                    onClick = row.onClick,
+                )
             }
         }
     }
@@ -760,7 +723,7 @@ private fun VolumeControlGroup(
     val current = volume()
     var lastStep by remember { mutableIntStateOf((current * 20f).roundToInt()) }
 
-    Group(title = "Volume") {
+    Group(title = stringResource(R.string.lpui_volume)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -779,18 +742,18 @@ private fun VolumeControlGroup(
                 ) {
                     Icon(
                         imageVector = AppIcons.volume(),
-                        contentDescription = "Volume",
+                        contentDescription = stringResource(R.string.lpui_volume),
                         tint = pageColors.summary,
                         modifier = Modifier.size(18.dp),
                     )
                     CouiText(
-                        text = "Media Volume",
+                        text = stringResource(SettingSpecs.MediaVolume.title),
                         kind = CouiTextKind.ItemTitle,
                         color = pageColors.title,
                     )
                 }
                 CouiText(
-                    text = "${(current * 100).roundToInt()}%",
+                    text = percentText((current * 100).roundToInt()),
                     kind = CouiTextKind.ItemValue,
                     color = pageColors.summary,
                 )

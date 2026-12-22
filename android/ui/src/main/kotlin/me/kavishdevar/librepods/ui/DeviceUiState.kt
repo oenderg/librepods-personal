@@ -1,7 +1,10 @@
 package me.kavishdevar.librepods.ui
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
 
 /*
@@ -9,18 +12,23 @@ import kotlin.math.abs
  * (fake devices in :demo) and reacts to DeviceActions by publishing a new DevicesUiState.
  */
 
-enum class ListeningMode(val label: String, val multilineLabel: String, val description: String) {
-    Off("Off", "Off", "Turns off noise cancellation and transparency"),
-    Transparency("Transparency", "Transparency", "Lets in external sounds"),
-    Adaptive("Adaptive", "Adaptive", "Dynamically adjusts external noise"),
-    NoiseCancellation("Noise Cancellation", "Noise\nCancellation", "Blocks out external sounds"),
+enum class ListeningMode(
+    @param:StringRes val label: Int,
+    @param:StringRes val description: Int,
+    /** For the narrow space below its icon. */
+    @param:StringRes val multilineLabel: Int = label,
+) {
+    Off(R.string.lpui_mode_off, R.string.lpui_mode_off_description),
+    Transparency(R.string.lpui_mode_transparency, R.string.lpui_mode_transparency_description),
+    Adaptive(R.string.lpui_mode_adaptive, R.string.lpui_mode_adaptive_description),
+    NoiseCancellation(
+        R.string.lpui_mode_noise_cancellation,
+        R.string.lpui_mode_noise_cancellation_description,
+        R.string.lpui_mode_noise_cancellation_two_lines,
+    ),
 }
 
-enum class DeviceConnectionState(val label: String) {
-    Connected("Connected"),
-    Nearby("Nearby"),
-    Offline("Offline"),
-}
+enum class DeviceConnectionState { Connected, Nearby, Offline }
 
 enum class BatteryPart { Left, Right, Case, Headset }
 
@@ -177,7 +185,10 @@ internal val BatteryReading.number: String
     get() = if (this === MissingBattery) "–" else "$percent"
 
 internal val BatteryReading.label: String
-    get() = if (this === MissingBattery) "–" else "$percent%"
+    @Composable get() = if (this === MissingBattery) "–" else percentText(percent)
+
+@Composable
+internal fun percentText(percent: Int): String = stringResource(R.string.lpui_percent, percent)
 
 /** True when both pods can share one battery ring. */
 internal val DeviceBattery.podsCombined: Boolean

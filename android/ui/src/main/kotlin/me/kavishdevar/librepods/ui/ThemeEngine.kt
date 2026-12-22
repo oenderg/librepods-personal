@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.ui
 
 import android.app.Activity
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -61,10 +62,10 @@ internal val ThemeSeedColorOptions = listOf(
     0xFFFF9CA8.toInt(),
 )
 
-enum class ThemeColorMode(val key: String, val label: String) {
-    System("system", "System"),
-    Light("light", "Light"),
-    Dark("dark", "Dark");
+enum class ThemeColorMode(val key: String, @param:StringRes val label: Int) {
+    System("system", R.string.lpui_theme_system),
+    Light("light", R.string.lpui_theme_light),
+    Dark("dark", R.string.lpui_theme_dark);
 
     @Composable
     fun resolveDark(): Boolean = when (this) {
@@ -81,10 +82,10 @@ enum class ThemeColorMode(val key: String, val label: String) {
     }
 }
 
-enum class DarkThemeStyle(val key: String, val label: String) {
-    Gentle("gentle", "Gentle"),
-    Medium("medium", "Medium"),
-    Amoled("amoled", "AMOLED");
+enum class DarkThemeStyle(val key: String, @param:StringRes val label: Int) {
+    Gentle("gentle", R.string.lpui_dark_style_gentle),
+    Medium("medium", R.string.lpui_dark_style_medium),
+    Amoled("amoled", R.string.lpui_amoled);
 
     companion object {
         fun fromKey(key: String?): DarkThemeStyle = when (key) {
@@ -107,18 +108,19 @@ internal val PaletteStyles: List<PaletteStyle> = listOf(
     PaletteStyle.Content,
 )
 
-internal val PaletteStyle.label: String
+@get:StringRes
+internal val PaletteStyle.label: Int
     get() = when (this) {
-        PaletteStyle.TonalSpot -> "Tonal Spot"
-        PaletteStyle.Neutral -> "Neutral"
-        PaletteStyle.Vibrant -> "Vibrant"
-        PaletteStyle.Expressive -> "Expressive"
-        PaletteStyle.Rainbow -> "Rainbow"
-        PaletteStyle.FruitSalad -> "Fruit Salad"
-        PaletteStyle.Monochrome -> "Monochrome"
-        PaletteStyle.Fidelity -> "Fidelity"
-        PaletteStyle.Content -> "Content"
-        else -> name
+        PaletteStyle.TonalSpot -> R.string.lpui_palette_tonal_spot
+        PaletteStyle.Neutral -> R.string.lpui_palette_neutral
+        PaletteStyle.Vibrant -> R.string.lpui_palette_vibrant
+        PaletteStyle.Expressive -> R.string.lpui_palette_expressive
+        PaletteStyle.Rainbow -> R.string.lpui_palette_rainbow
+        PaletteStyle.FruitSalad -> R.string.lpui_palette_fruit_salad
+        PaletteStyle.Monochrome -> R.string.lpui_palette_monochrome
+        PaletteStyle.Fidelity -> R.string.lpui_palette_fidelity
+        PaletteStyle.Content -> R.string.lpui_palette_content
+        else -> error("$name is not offered")
     }
 
 private val PaletteStyle.supportsSpec2025: Boolean

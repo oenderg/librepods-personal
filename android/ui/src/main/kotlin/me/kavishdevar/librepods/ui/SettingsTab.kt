@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.dialog.CouiDialogAction
@@ -69,14 +70,9 @@ internal fun SettingsTab(
 
     // Core App Preferences
     Group {
-        NavRow(
-            title = "Appearance",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.appearance(), IosPurple) },
-            onClick = { state.push(SubRoute.AppAppearance) },
-        )
+        NavRow(SettingSpecs.Appearance, dark)
         Divider()
-        HighlightSlot("icon_pack", state, dark) {
+        SettingSlot(SettingSpecs.IconPack, dark) {
             IconPackDropdownRow(
                 selected = state.iconPack,
                 dark = dark,
@@ -85,11 +81,15 @@ internal fun SettingsTab(
         }
         Divider()
         NavRow(
-            title = "Overlays & Live Alerts",
-            value = if (state.liveUpdateChipEnabled) "Live Chip" else if (state.dynamicIslandEnabled) "Island" else "Off",
+            setting = SettingSpecs.Overlays,
+            value = stringResource(
+                when {
+                    state.liveUpdateChipEnabled -> R.string.lpui_overlays_live_chip
+                    state.dynamicIslandEnabled -> R.string.lpui_overlays_island
+                    else -> R.string.lpui_off
+                },
+            ),
             dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.overlays(), IosTeal) },
-            onClick = { state.push(SubRoute.AppOverlays) },
         )
     }
 
@@ -103,89 +103,59 @@ internal fun SettingsTab(
     }
 
     // Interaction
-    Group(title = "Interaction") {
-        HighlightSlot("notification_mode_buttons", state, dark) {
-            SwitchRow(
-                title = "Notification Mode Buttons",
-                subtitle = "Show listening mode toggles in the persistent notification",
-                checked = state.notificationModeButtons,
-                onCheckedChange = { state.notificationModeButtons = it },
-                dark = dark,
-            )
-        }
+    Group(title = stringResource(R.string.lpui_interaction)) {
+        SwitchRow(
+            setting = SettingSpecs.NotificationModeButtons,
+            checked = state.notificationModeButtons,
+            onCheckedChange = { state.notificationModeButtons = it },
+            dark = dark,
+        )
         Divider()
-        HighlightSlot("takeover_non_mediasession", state, dark) {
-            SwitchRow(
-                title = "Takeover Non-MediaSession Audio",
-                subtitle = "Claim audio for games and apps without a MediaSession",
-                checked = state.takeoverNonMediaSession,
-                onCheckedChange = { state.takeoverNonMediaSession = it },
-                dark = dark,
-            )
-        }
+        SwitchRow(
+            setting = SettingSpecs.TakeoverNonMediaSession,
+            checked = state.takeoverNonMediaSession,
+            onCheckedChange = { state.takeoverNonMediaSession = it },
+            dark = dark,
+        )
         Divider()
         NavRow(
-            title = "Quick Settings Tile",
-            value = state.qsTileBehavior.shortLabel,
+            setting = SettingSpecs.QuickSettingsTile,
+            value = stringResource(state.qsTileBehavior.shortLabel),
             dark = dark,
-            onClick = { state.push(SubRoute.AppQuickSettingsTile) },
         )
     }
 
     // Advanced
-    Group(title = "Advanced") {
-        HighlightSlot("act_as_apple_device", state, dark) {
-            SwitchRow(
-                title = "Act as an Apple Device",
-                subtitle = "Requires LSPosed Bluetooth scope",
-                checked = state.actAsAppleDevice,
-                onCheckedChange = { state.actAsAppleDevice = it },
-                dark = dark,
-            )
-        }
-        Divider()
-        HighlightSlot("debug_mode", state, dark) {
-            SwitchRow(
-                title = "Debug Mode",
-                subtitle = "Expose protocol diagnostics and experimental controls",
-                checked = state.debugMode,
-                onCheckedChange = { state.debugMode = it },
-                dark = dark,
-            )
-        }
-        Divider()
-        NavRow(
-            title = "BLE Scanning Settings",
+    Group(title = stringResource(R.string.lpui_advanced)) {
+        SwitchRow(
+            setting = SettingSpecs.ActAsAppleDevice,
+            checked = state.actAsAppleDevice,
+            onCheckedChange = { state.actAsAppleDevice = it },
             dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.bluetoothSearch(), IosOrange) },
-            onClick = { state.push(SubRoute.AppBleSettings) },
         )
         Divider()
-        NavRow(
-            title = "UI Experiments",
+        SwitchRow(
+            setting = SettingSpecs.DebugMode,
+            checked = state.debugMode,
+            onCheckedChange = { state.debugMode = it },
             dark = dark,
-            onClick = { state.push(SubRoute.AppUiExperiments) },
         )
+        Divider()
+        NavRow(SettingSpecs.BleScanning, dark)
+        if (isAvailable(SettingSpecs.UiExperiments)) {
+            Divider()
+            NavRow(SettingSpecs.UiExperiments, dark)
+        }
     }
 
     // About section at the bottom of Settings
-    Group(title = "About") {
-        NavRow(
-            title = "About LibrePods",
-            value = "v1.0-ui",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.info(), IosGrayBadge) },
-            onClick = { state.push(SubRoute.AppAbout) },
-        )
+    Group(title = stringResource(R.string.lpui_about)) {
+        NavRow(SettingSpecs.About, dark, value = stringResource(R.string.lpui_app_version_short))
         Divider()
-        NavRow(
-            title = "Open Source Licenses",
-            dark = dark,
-            onClick = { state.push(SubRoute.AppLicenses) },
-        )
+        NavRow(SettingSpecs.Licenses, dark)
         Divider()
         ActionRow(
-            title = "Reset App Settings",
+            title = stringResource(R.string.lpui_reset_app_settings),
             dark = dark,
             color = IosRed,
             onClick = { showResetDialog = true },
@@ -195,19 +165,19 @@ internal fun SettingsTab(
     if (showResetDialog) {
         Dialog(
             onDismissRequest = { showResetDialog = false },
-            title = "Reset App Settings?",
-            message = "This will restore default appearance, overlay, and interaction preferences.",
+            title = stringResource(R.string.lpui_reset_app_settings_title),
+            message = stringResource(R.string.lpui_reset_app_settings_message),
             actionRows = listOf(
                 listOf(
                     CouiDialogAction(
-                        text = "Cancel",
+                        text = stringResource(R.string.lpui_cancel),
                         onClick = {
                             view.couiTick()
                             showResetDialog = false
                         },
                     ),
                     CouiDialogAction(
-                        text = "Reset",
+                        text = stringResource(R.string.lpui_reset),
                         style = CouiDialogActionStyle.Primary,
                         onClick = {
                             view.couiTick()
@@ -234,9 +204,9 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
 
-    SubPageScaffold(title = "Appearance", dark = dark, onBack = { state.pop() }) {
-        Group(title = "Theme & Colors") {
-            HighlightSlot("theme_color_mode", state, dark) {
+    SubPageScaffold(SubRoute.AppAppearance, dark, onBack = { state.pop() }) {
+        Group(title = stringResource(R.string.lpui_theme_and_colors)) {
+            SettingSlot(SettingSpecs.ThemeMode, dark) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -244,13 +214,13 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     CouiText(
-                        text = "Theme Mode",
+                        text = stringResource(SettingSpecs.ThemeMode.title),
                         kind = CouiTextKind.ItemTitle,
                         color = pageColors.title,
                     )
                     SegmentedControl(
                         modifier = Modifier.fillMaxWidth(),
-                        labels = ThemeColorMode.entries.map { it.label },
+                        labels = ThemeColorMode.entries.map { stringResource(it.label) },
                         selectedIndex = ThemeColorMode.entries.indexOf(state.themeColorMode),
                         onSelected = { idx ->
                             view.couiTick()
@@ -262,13 +232,13 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 }
             }
             AnimatedVisibility(
-                visible = state.themeColorMode != ThemeColorMode.Light,
+                visible = SettingSpecs.DarkStyle.isShown(state),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Divider()
-                    HighlightSlot("dark_theme_style", state, dark) {
+                    SettingSlot(SettingSpecs.DarkStyle, dark) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -276,13 +246,13 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             CouiText(
-                                text = "Dark Style",
+                                text = stringResource(SettingSpecs.DarkStyle.title),
                                 kind = CouiTextKind.ItemTitle,
                                 color = pageColors.title,
                             )
                             SegmentedControl(
                                 modifier = Modifier.fillMaxWidth(),
-                                labels = DarkThemeStyle.entries.map { it.label },
+                                labels = DarkThemeStyle.entries.map { stringResource(it.label) },
                                 selectedIndex = DarkThemeStyle.entries.indexOf(state.darkThemeStyle),
                                 onSelected = { idx ->
                                     view.couiTick()
@@ -296,15 +266,12 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 }
             }
             Divider()
-            HighlightSlot("follow_material_colors", state, dark) {
-                SwitchRow(
-                    title = "Follow Material Colors",
-                    subtitle = "Apply Material You and custom palette colors to COUI surfaces",
-                    checked = state.followMaterialColors,
-                    onCheckedChange = { state.updateFollowMaterialColors(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.FollowMaterialColors,
+                checked = state.followMaterialColors,
+                onCheckedChange = { state.updateFollowMaterialColors(it) },
+                dark = dark,
+            )
             AnimatedVisibility(
                 visible = state.followMaterialColors,
                 enter = expandVertically() + fadeIn(),
@@ -313,59 +280,48 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Divider()
                     ThemeSeedColorStrip(state = state, dark = dark)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Divider()
-                        HighlightSlot("dynamic_color", state, dark) {
-                            SwitchRow(
-                                title = "Dynamic Color",
-                                subtitle = "Generate palette from your system wallpaper",
-                                checked = state.dynamicColor,
-                                onCheckedChange = { state.updateDynamicColor(it) },
-                                dark = dark,
-                            )
-                        }
-                    }
                     Divider()
-                    HighlightSlot("palette_style", state, dark) {
-                        DropdownRow(
-                            title = "Palette Style",
-                            selected = state.paletteStyle,
-                            options = PaletteStyles,
-                            labelFor = { it.label },
-                            dark = dark,
-                            onSelect = { state.selectPaletteStyle(it) },
-                        )
-                    }
+                    SwitchRow(
+                        setting = SettingSpecs.DynamicColor,
+                        checked = state.dynamicColor,
+                        onCheckedChange = { state.updateDynamicColor(it) },
+                        dark = dark,
+                    )
+                    Divider()
+                    DropdownRow(
+                        setting = SettingSpecs.PaletteStyle,
+                        selected = state.paletteStyle,
+                        options = PaletteStyles,
+                        labelFor = { stringResource(it.label) },
+                        dark = dark,
+                        onSelect = { state.selectPaletteStyle(it) },
+                    )
                 }
             }
         }
 
-        Group(title = "Badges") {
+        Group(title = stringResource(R.string.lpui_badges)) {
             BadgePreviewStrip()
             Divider()
-            HighlightSlot("colorful_badges", state, dark) {
-                SwitchRow(
-                    title = "Colorful Badges",
-                    checked = state.colorfulBadges,
-                    onCheckedChange = { state.updateColorfulBadges(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.ColorfulBadges,
+                checked = state.colorfulBadges,
+                onCheckedChange = { state.updateColorfulBadges(it) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("badge_style", state, dark) {
-                DropdownRow(
-                    title = "Badge Style",
-                    selected = state.badgeStyle,
-                    options = BadgeStyle.entries,
-                    labelFor = { it.label },
-                    dark = dark,
-                    onSelect = { state.selectBadgeStyle(it) },
-                )
-            }
+            DropdownRow(
+                setting = SettingSpecs.BadgeStyle,
+                selected = state.badgeStyle,
+                options = BadgeStyle.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                onSelect = { state.selectBadgeStyle(it) },
+            )
         }
 
-        Group(title = "Layout & Icons") {
-            HighlightSlot("page_scale", state, dark) {
+        Group(title = stringResource(R.string.lpui_layout_and_icons)) {
+            SettingSlot(SettingSpecs.PageScale, dark) {
                 PageScaleSliderRow(
                     pageScale = state.pageScale,
                     dark = dark,
@@ -373,103 +329,82 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 )
             }
             Divider()
-            HighlightSlot("show_hero_card", state, dark) {
-                SwitchRow(
-                    title = "Hero Card",
-                    checked = state.showHeroCard,
-                    onCheckedChange = { state.updateShowHeroCard(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.HeroCard,
+                checked = state.showHeroCard,
+                onCheckedChange = { state.updateShowHeroCard(it) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("show_device_tile_card", state, dark) {
-                SwitchRow(
-                    title = "Device Tile Card",
-                    checked = state.showDeviceTileCard,
-                    onCheckedChange = { state.updateShowDeviceTileCard(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.DeviceTileCard,
+                checked = state.showDeviceTileCard,
+                onCheckedChange = { state.updateShowDeviceTileCard(it) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("use_pod_battery_icons", state, dark) {
-                SwitchRow(
-                    title = "Pod Battery Icons",
-                    subtitle = "Show AirPod silhouettes instead of L/R circles on Devices",
-                    checked = state.usePodBatteryIcons,
-                    onCheckedChange = { state.updateUsePodBatteryIcons(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.PodBatteryIcons,
+                checked = state.usePodBatteryIcons,
+                onCheckedChange = { state.updateUsePodBatteryIcons(it) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("spring_overscroll", state, dark) {
-                SwitchRow(
-                    title = "Spring Overscroll",
-                    checked = state.springOverscroll,
-                    onCheckedChange = { state.updateSpringOverscroll(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.SpringOverscroll,
+                checked = state.springOverscroll,
+                onCheckedChange = { state.updateSpringOverscroll(it) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("contour_glow", state, dark) {
-                SwitchRow(
-                    title = "Contour Glow",
-                    checked = state.contourGlow,
-                    onCheckedChange = { state.updateContourGlow(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.ContourGlow,
+                checked = state.contourGlow,
+                onCheckedChange = { state.updateContourGlow(it) },
+                dark = dark,
+            )
             Divider()
             val ctx = LocalContext.current
-            HighlightSlot("predictive_back", state, dark) {
-                SwitchRow(
-                    title = "Predictive Back Gesture",
-                    checked = state.predictiveBack,
-                    onCheckedChange = { state.updatePredictiveBack(it, ctx) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.PredictiveBack,
+                checked = state.predictiveBack,
+                onCheckedChange = { state.updatePredictiveBack(it, ctx) },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("page_transition", state, dark) {
-                DropdownRow(
-                    title = "Page Transition",
-                    selected = state.pageTransitionStyle,
-                    options = PageTransitionStyle.entries,
-                    labelFor = { it.label },
-                    dark = dark,
-                    onSelect = { state.selectPageTransitionStyle(it) },
-                )
-            }
-            Divider()
-            HighlightSlot("show_volume_slider", state, dark) {
+            DropdownRow(
+                setting = SettingSpecs.PageTransition,
+                selected = state.pageTransitionStyle,
+                options = PageTransitionStyle.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                onSelect = { state.selectPageTransitionStyle(it) },
+            )
+            if (isAvailable(SettingSpecs.ShowVolumeSlider)) {
+                Divider()
                 SwitchRow(
-                    title = "Show Volume Slider",
-                    subtitle = "Display media volume slider below the AirPods hero",
+                    setting = SettingSpecs.ShowVolumeSlider,
                     checked = state.showVolumeSlider,
                     onCheckedChange = { state.updateShowVolumeSlider(it) },
                     dark = dark,
                 )
             }
             Divider()
-            HighlightSlot("search_placement", state, dark) {
-                DropdownRow(
-                    title = "Search Button",
-                    selected = state.searchPlacement,
-                    options = SearchPlacement.entries,
-                    labelFor = { it.label },
-                    dark = dark,
-                    onSelect = { state.selectSearchPlacement(it) },
-                )
-            }
+            DropdownRow(
+                setting = SettingSpecs.SearchButton,
+                selected = state.searchPlacement,
+                options = SearchPlacement.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                onSelect = { state.selectSearchPlacement(it) },
+            )
             Divider()
-            HighlightSlot("hide_nav_bar_titles", state, dark) {
-                SwitchRow(
-                    title = "Hide Navbar Titles",
-                    subtitle = "Show centered icons only in the bottom navigation bar",
-                    checked = state.hideNavBarTitles,
-                    onCheckedChange = { state.toggleHideNavBarTitles(it) },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.HideNavbarTitles,
+                checked = state.hideNavBarTitles,
+                onCheckedChange = { state.toggleHideNavBarTitles(it) },
+                dark = dark,
+            )
             Divider()
             IconPackDropdownRow(
                 selected = state.iconPack,
@@ -494,13 +429,13 @@ private fun IconPackStyleGroup(
     dark: Boolean,
 ) {
     val view = LocalView.current
-    Group(title = "${state.iconPack.label} Style") {
+    Group(title = stringResource(R.string.lpui_icon_pack_style, stringResource(state.iconPack.label))) {
         BadgePreviewStrip()
         Divider()
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             SegmentedControl(
                 modifier = Modifier.fillMaxWidth(),
-                labels = listOf("Filled", "Outline"),
+                labels = listOf(stringResource(R.string.lpui_icon_pack_filled), stringResource(R.string.lpui_icon_pack_outline)),
                 selectedIndex = if (state.iconPackFilled) 0 else 1,
                 onSelected = { idx ->
                     val next = idx == 0
@@ -650,7 +585,7 @@ private fun SeedColorSwatchButton(
                     ) {
                         Icon(
                             imageVector = AppIcons.check(),
-                            contentDescription = "Selected color",
+                            contentDescription = stringResource(R.string.lpui_selected_color),
                             tint = swatchScheme.onPrimary,
                             modifier = Modifier.size(14.dp),
                         )
@@ -704,12 +639,12 @@ private fun PageScaleSliderRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 CouiText(
-                    text = "Page Scale",
+                    text = stringResource(SettingSpecs.PageScale.title),
                     kind = CouiTextKind.ItemTitle,
                     color = pageColors.title,
                 )
                 CouiText(
-                    text = "Adjust overall interface density",
+                    text = stringResource(R.string.lpui_page_scale_description),
                     kind = CouiTextKind.ItemSummary,
                     color = pageColors.summary,
                 )
@@ -721,7 +656,7 @@ private fun PageScaleSliderRow(
             ) {
                 if (draftPercent != 100) {
                     CouiText(
-                        text = "Reset",
+                        text = stringResource(R.string.lpui_reset),
                         kind = CouiTextKind.ItemValue,
                         color = pageColors.summary,
                         modifier = Modifier
@@ -736,7 +671,7 @@ private fun PageScaleSliderRow(
                     )
                 }
                 CouiText(
-                    text = "$draftPercent%",
+                    text = percentText(draftPercent),
                     kind = CouiTextKind.ItemValue,
                     color = pageColors.accent,
                 )
@@ -766,8 +701,8 @@ private fun PageScaleSliderRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            CouiText(text = "80%", kind = CouiTextKind.ItemSummary, color = pageColors.summary)
-            CouiText(text = "110%", kind = CouiTextKind.ItemSummary, color = pageColors.summary)
+            CouiText(text = percentText(80), kind = CouiTextKind.ItemSummary, color = pageColors.summary)
+            CouiText(text = percentText(110), kind = CouiTextKind.ItemSummary, color = pageColors.summary)
         }
     }
 }
@@ -834,10 +769,10 @@ private fun IconPackDropdownRow(
     onSelect: (IconPack) -> Unit,
 ) {
     DropdownRow(
-        title = "Icon Pack",
+        title = stringResource(SettingSpecs.IconPack.title),
         selected = selected,
         options = IconPack.entries,
-        labelFor = { it.label },
+        labelFor = { stringResource(it.label) },
         dark = dark,
         onSelect = onSelect,
     )
@@ -845,79 +780,74 @@ private fun IconPackDropdownRow(
 
 @Composable
 internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(title = "Overlays & Live Alerts", dark = dark, onBack = { state.pop() }) {
-        Group(title = "Status Bar Feedback") {
-            HighlightSlot("live_update_chip", state, dark) {
-                SwitchRow(
-                    title = "Android 16+ Live Update Chip",
-                    subtitle = "Show battery & takeover alerts in Fluid Cloud / Live Alerts",
-                    checked = state.liveUpdateChipEnabled,
-                    onCheckedChange = { state.liveUpdateChipEnabled = it },
-                    dark = dark,
-                )
-            }
+    SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
+        Group(title = stringResource(R.string.lpui_status_bar_feedback)) {
+            SwitchRow(
+                setting = SettingSpecs.LiveUpdateChip,
+                checked = state.liveUpdateChipEnabled,
+                onCheckedChange = { state.liveUpdateChipEnabled = it },
+                dark = dark,
+            )
             Divider()
-            HighlightSlot("dynamic_island", state, dark) {
-                SwitchRow(
-                    title = "Dynamic Island Overlay",
-                    subtitle = "Draw custom status-bar overlay window on connect",
-                    checked = state.dynamicIslandEnabled,
-                    onCheckedChange = { state.dynamicIslandEnabled = it },
-                    dark = dark,
-                )
-            }
+            SwitchRow(
+                setting = SettingSpecs.DynamicIsland,
+                checked = state.dynamicIslandEnabled,
+                onCheckedChange = { state.dynamicIslandEnabled = it },
+                dark = dark,
+            )
         }
 
-        Group(title = "Pop-Up Card") {
-            HighlightSlot("proximity_card", state, dark) {
-                SwitchRow(
-                    title = "Proximity Card",
-                    subtitle = "Show iOS-style bottom sheet when opening the charging case",
-                    checked = state.proximityCardEnabled,
-                    onCheckedChange = { state.proximityCardEnabled = it },
-                    dark = dark,
-                )
-            }
+        Group(title = stringResource(R.string.lpui_pop_up_card)) {
+            SwitchRow(
+                setting = SettingSpecs.ProximityCard,
+                checked = state.proximityCardEnabled,
+                onCheckedChange = { state.proximityCardEnabled = it },
+                dark = dark,
+            )
         }
     }
 }
 
 @Composable
 internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(title = "Quick Settings Tile", dark = dark, onBack = { state.pop() }) {
-        Group(title = "Tap Behavior") {
-            QsTileBehavior.entries.forEachIndexed { idx, opt ->
-                if (idx > 0) Divider()
-                CheckRow(
-                    title = opt.label,
-                    selected = state.qsTileBehavior == opt,
-                    dark = dark,
-                    onClick = { state.qsTileBehavior = opt },
-                )
+    SubPageScaffold(SubRoute.AppQuickSettingsTile, dark, onBack = { state.pop() }) {
+        SettingSlot(SettingSpecs.TapBehavior, dark) {
+            Group(title = stringResource(SettingSpecs.TapBehavior.title)) {
+                QsTileBehavior.entries.forEachIndexed { idx, opt ->
+                    if (idx > 0) Divider()
+                    CheckRow(
+                        title = stringResource(opt.label),
+                        selected = state.qsTileBehavior == opt,
+                        dark = dark,
+                        onClick = { state.qsTileBehavior = opt },
+                    )
+                }
             }
         }
 
-        if (state.qsTileBehavior == QsTileBehavior.CycleSelected) {
-            Group(
-                title = "Modes to Cycle",
-                footer = "Select at least two listening modes to cycle through when tapping the Quick Settings tile.",
-            ) {
-                ListeningMode.entries.forEachIndexed { idx, mode ->
-                    if (idx > 0) Divider()
-                    val selected = mode in state.qsTileCycleModes
-                    CheckRow(
-                        title = mode.label,
-                        subtitle = mode.description,
-                        selected = selected,
-                        dark = dark,
-                        onClick = {
-                            if (selected) {
-                                if (state.qsTileCycleModes.size > 2) state.qsTileCycleModes.remove(mode)
-                            } else {
-                                state.qsTileCycleModes.add(mode)
-                            }
-                        },
-                    )
+        if (SettingSpecs.ModesToCycle.isShown(state)) {
+            SettingSlot(SettingSpecs.ModesToCycle, dark) {
+                Group(
+                    title = stringResource(SettingSpecs.ModesToCycle.title),
+                    footer = stringResource(R.string.lpui_modes_to_cycle_footer),
+                ) {
+                    ListeningMode.entries.forEachIndexed { idx, mode ->
+                        if (idx > 0) Divider()
+                        val selected = mode in state.qsTileCycleModes
+                        CheckRow(
+                            title = stringResource(mode.label),
+                            subtitle = stringResource(mode.description),
+                            selected = selected,
+                            dark = dark,
+                            onClick = {
+                                if (selected) {
+                                    if (state.qsTileCycleModes.size > 2) state.qsTileCycleModes.remove(mode)
+                                } else {
+                                    state.qsTileCycleModes.add(mode)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -929,69 +859,75 @@ internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
     val delayStops = listOf(50, 100, 250, 500, 750, 1000, 1500, 2000, 2500)
     val delayIdx = delayStops.indexOf(state.bleReportDelayMs).coerceAtLeast(0)
 
-    SubPageScaffold(title = "BLE Scanning Settings", dark = dark, onBack = { state.pop() }) {
-        Group(
-            title = "Scan Mode",
-            footer = "Do not change these settings unless you experience connection or battery issues.",
-        ) {
-            BleScanMode.entries.forEachIndexed { idx, mode ->
-                if (idx > 0) Divider()
-                CheckRow(
-                    title = mode.label,
-                    subtitle = mode.description,
-                    selected = state.bleScanMode == mode,
-                    dark = dark,
-                    onClick = { state.bleScanMode = mode },
-                )
+    SubPageScaffold(SubRoute.AppBleSettings, dark, onBack = { state.pop() }) {
+        SettingSlot(SettingSpecs.ScanMode, dark) {
+            Group(
+                title = stringResource(SettingSpecs.ScanMode.title),
+                footer = stringResource(R.string.lpui_scan_mode_footer),
+            ) {
+                BleScanMode.entries.forEachIndexed { idx, mode ->
+                    if (idx > 0) Divider()
+                    CheckRow(
+                        title = stringResource(mode.label),
+                        subtitle = stringResource(mode.description),
+                        selected = state.bleScanMode == mode,
+                        dark = dark,
+                        onClick = { state.bleScanMode = mode },
+                    )
+                }
             }
         }
 
-        Group(title = "Report Delay") {
-            DiscreteAxisSliderRow(
-                title = "BLE Report Delay",
-                valueLabel = "${state.bleReportDelayMs} ms",
-                minLabel = "50 ms",
-                maxLabel = "2500 ms",
-                index = delayIdx,
-                stopCount = delayStops.size,
-                dark = dark,
-                onIndexChange = { idx -> state.bleReportDelayMs = delayStops[idx] },
-            )
+        Group(title = stringResource(R.string.lpui_report_delay_group)) {
+            SettingSlot(SettingSpecs.ReportDelay, dark) {
+                DiscreteAxisSliderRow(
+                    title = stringResource(SettingSpecs.ReportDelay.title),
+                    valueLabel = stringResource(R.string.lpui_milliseconds, state.bleReportDelayMs),
+                    minLabel = stringResource(R.string.lpui_milliseconds, delayStops.first()),
+                    maxLabel = stringResource(R.string.lpui_milliseconds, delayStops.last()),
+                    index = delayIdx,
+                    stopCount = delayStops.size,
+                    dark = dark,
+                    onIndexChange = { idx -> state.bleReportDelayMs = delayStops[idx] },
+                )
+            }
         }
     }
 }
 
 @Composable
 internal fun AppAboutSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(title = "About LibrePods", dark = dark, onBack = { state.pop() }) {
-        Group(title = "App") {
+    SubPageScaffold(SubRoute.AppAbout, dark, onBack = { state.pop() }) {
+        Group(title = stringResource(R.string.lpui_app)) {
             val deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}"
-            val androidLabel = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
-            NavRow("Version", value = "1.0-ui (COUI-Kit Rewrite)", dark = dark, showChevron = false, copyValue = "1.0-ui (COUI-Kit Rewrite)")
+            val androidLabel =
+                stringResource(R.string.lpui_android_version, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+            val versionLabel = stringResource(R.string.lpui_app_version)
+            NavRow(stringResource(R.string.lpui_version), value = versionLabel, dark = dark, showChevron = false, copyValue = versionLabel)
             Divider()
-            NavRow("Device", value = deviceLabel, dark = dark, showChevron = false, copyValue = deviceLabel)
+            NavRow(stringResource(R.string.lpui_device), value = deviceLabel, dark = dark, showChevron = false, copyValue = deviceLabel)
             Divider()
-            NavRow("Android", value = androidLabel, dark = dark, showChevron = false, copyValue = androidLabel)
+            NavRow(stringResource(R.string.lpui_android), value = androidLabel, dark = dark, showChevron = false, copyValue = androidLabel)
         }
-        Group(title = "Community") {
-            NavRow("GitHub Repository", value = "librepods", dark = dark, onClick = { })
+        Group(title = stringResource(R.string.lpui_community)) {
+            NavRow(stringResource(R.string.lpui_github_repository), value = stringResource(R.string.lpui_repository_name), dark = dark, onClick = { })
             Divider()
-            NavRow("Discord Community", value = "Join", dark = dark, onClick = { })
+            NavRow(stringResource(R.string.lpui_discord_community), value = stringResource(R.string.lpui_discord_join), dark = dark, onClick = { })
             Divider()
-            NavRow("Report an Issue", value = "GitHub", dark = dark, onClick = { })
+            NavRow(stringResource(R.string.lpui_report_issue), value = stringResource(R.string.lpui_github), dark = dark, onClick = { })
         }
     }
 }
 
 @Composable
 internal fun AppLicensesSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(title = "Open Source Licenses", dark = dark, onBack = { state.pop() }) {
+    SubPageScaffold(SubRoute.AppLicenses, dark, onBack = { state.pop() }) {
         Group {
-            NavRow("LibrePods", subtitle = "GNU GPL v3.0", dark = dark, showChevron = false)
+            NavRow(stringResource(R.string.lpui_librepods), subtitle = stringResource(R.string.lpui_license_librepods), dark = dark, showChevron = false)
             Divider()
-            NavRow("COUI-Kit", subtitle = "MPL 2.0 · ColorOS 17 Compose UI", dark = dark, showChevron = false)
+            NavRow(stringResource(R.string.lpui_coui_kit), subtitle = stringResource(R.string.lpui_license_coui_kit), dark = dark, showChevron = false)
             Divider()
-            NavRow("Jetpack Compose", subtitle = "Apache 2.0", dark = dark, showChevron = false)
+            NavRow(stringResource(R.string.lpui_jetpack_compose), subtitle = stringResource(R.string.lpui_license_compose), dark = dark, showChevron = false)
         }
     }
 }

@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
@@ -207,7 +208,7 @@ fun NavRow(
             if (value != null || showCopied) {
                 Spacer(Modifier.width(8.dp))
                 AnimatedContent(
-                    targetState = if (showCopied) "Copied" else (value ?: ""),
+                    targetState = if (showCopied) stringResource(R.string.lpui_copied) else (value ?: ""),
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "navRowValue",
                 ) { displayText ->
@@ -436,7 +437,7 @@ internal fun CheckRow(
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     imageVector = AppIcons.check(),
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.lpui_selected),
                     tint = pageColors.accent,
                     modifier = Modifier.size(20.dp),
                 )
@@ -453,7 +454,7 @@ fun <T : Any> DropdownRow(
     title: String,
     selected: T,
     options: List<T>,
-    labelFor: (T) -> String,
+    labelFor: @Composable (T) -> String,
     dark: Boolean,
     subtitle: String? = null,
     leadingBadge: (@Composable () -> Unit)? = null,
@@ -676,7 +677,7 @@ internal fun BackButton(onBack: () -> Unit, dark: Boolean) {
     ) {
         Icon(
             imageVector = AppIcons.back(),
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.lpui_back),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -684,7 +685,7 @@ internal fun BackButton(onBack: () -> Unit, dark: Boolean) {
 
 @Composable
 internal fun SubPageScaffold(
-    title: String,
+    page: SubRoute,
     dark: Boolean,
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -699,7 +700,7 @@ internal fun SubPageScaffold(
             TopAppBar(
                 title = {
                     BasicText(
-                        text = title,
+                        text = stringResource(page.title),
                         style = LocalCouiTextStyle.current,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
