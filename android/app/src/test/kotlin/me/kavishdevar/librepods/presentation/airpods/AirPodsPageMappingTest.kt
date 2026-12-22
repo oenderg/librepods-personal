@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.presentation.airpods
 
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.CustomEqPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
@@ -44,7 +45,7 @@ class AirPodsPageMappingTest {
         connection: ConnectionState = ConnectionState.CONNECTED,
         battery: Set<Battery> = emptySet(),
         controls: ControlValues = emptyMap(),
-        customEq: CustomEq = flatEq,
+        customEq: CustomEq? = flatEq,
         reportedMode: ListeningMode? = ListeningMode.Transparency,
         pending: PendingChanges = PendingChanges(),
         isPremium: Boolean = true,
@@ -135,6 +136,8 @@ class AirPodsPageMappingTest {
     fun theEqualizerNeedsFirmware9() {
         assertNull(page(firmware = "8B39").equalizer)
         assertNull(page(firmware = "").equalizer)
+        // Not reported yet
+        assertNull(page(customEq = null).equalizer)
         assertEquals(
             EqualizerState(custom = true, low = 0.7f, mid = 0.5f, high = 0.2f),
             page(customEq = CustomEq(state = 2, low = 70, mid = 50, high = 20)).equalizer,
@@ -169,7 +172,8 @@ class AirPodsPageMappingTest {
     fun connectionStates() {
         assertEquals(DeviceConnectionState.Connected, page(connection = ConnectionState.CONNECTED).connection)
         assertEquals(DeviceConnectionState.Nearby, page(connection = ConnectionState.AVAILABLE).connection)
-        for (away in listOf(ConnectionState.CONNECTING, ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED)) {
+        assertEquals(DeviceConnectionState.Nearby, page(connection = ConnectionState.CONNECTING).connection)
+        for (away in listOf(ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED)) {
             assertEquals(DeviceConnectionState.Offline, page(connection = away).connection)
         }
     }
@@ -178,7 +182,7 @@ class AirPodsPageMappingTest {
 
     @Test
     fun aSentModeIsNotAReport() {
-        val reported = ReportedListeningMode()
+        val reported = AirPodsReports()
         val received = packet(2, PacketDestination.HOST)
         val sent = packet(4, PacketDestination.DEVICE)
         // LibrePods writes the new mode into its control values as soon as it sends it
@@ -191,12 +195,12 @@ class AirPodsPageMappingTest {
         assertEquals(ListeningMode.NoiseCancellation, reported.mode)
         reported.update(AppleState(aacpPackets = listOf(received, sent, packet(4, PacketDestination.HOST))))
         assertEquals(ListeningMode.Adaptive, reported.mode)
-        assertEquals(2, reported.reports)
+        assertEquals(2, reported.modeReports)
     }
 
     @Test
     fun theSavedModeCountsUntilTheFirstReportAndTheLastOneSurvivesADisconnect() {
-        val reported = ReportedListeningMode()
+        val reported = AirPodsReports()
         reported.update(AppleState(controlStates = controls(ControlCommandIdentifier.LISTENING_MODE to 3)))
         assertEquals(ListeningMode.Transparency, reported.mode)
         reported.update(AppleState(aacpPackets = listOf(packet(2, PacketDestination.HOST))))
@@ -208,12 +212,42 @@ class AirPodsPageMappingTest {
     }
 
     @Test
+    fun theOffThatStartsEveryConnectionIsNotTheMode() {
+        val reported = AirPodsReports()
+        reported.update(AppleState(aacpPackets = listOf(packet(4, PacketDestination.HOST))))
+        reported.update(AppleState())
+        val off = packet(1, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = listOf(off)))
+        assertEquals(ListeningMode.Adaptive, reported.mode)
+        reported.update(AppleState(aacpPackets = listOf(off, packet(3, PacketDestination.HOST))))
+        assertEquals(ListeningMode.Transparency, reported.mode)
+
+        // Really in Off: it's reported again
+        val offAgain = packet(1, PacketDestination.HOST)
+        reported.update(AppleState())
+        reported.update(AppleState(aacpPackets = listOf(off)))
+        assertEquals(ListeningMode.Transparency, reported.mode)
+        reported.update(AppleState(aacpPackets = listOf(off, offAgain)))
+        assertEquals(ListeningMode.Off, reported.mode)
+    }
+
+    @Test
+    fun theEqualizerIsKnownOnceTheAirPodsReportIt() {
+        val reported = AirPodsReports()
+        val eq = CustomEq(state = 2, low = 20, mid = 40, high = 60)
+        reported.update(AppleState(aacpPackets = listOf(CustomEqPacket(eq, PacketDestination.DEVICE))))
+        assertFalse(reported.hasEqualizer)
+        reported.update(AppleState(aacpPackets = listOf(CustomEqPacket(eq, PacketDestination.HOST))))
+        assertTrue(reported.hasEqualizer)
+    }
+
+    @Test
     fun aPickedModeIsShownUntilAReportThatCameAfterIt() {
-        val reported = ReportedListeningMode()
+        val reported = AirPodsReports()
         val first = packet(2, PacketDestination.HOST)
         reported.update(AppleState(aacpPackets = listOf(first)))
         // Adaptive, then right back to Noise Cancellation, which the old report already says
-        val pending = PendingChanges(mode = PickedMode(ListeningMode.NoiseCancellation, reported.reports))
+        val pending = PendingChanges(mode = PickedMode(ListeningMode.NoiseCancellation, reported.modeReports))
         assertEquals(pending, pending.settle(reported, emptyMap(), flatEq))
 
         val adaptive = packet(4, PacketDestination.HOST)
@@ -232,10 +266,10 @@ class AirPodsPageMappingTest {
     fun aDraggedLevelStaysUntilItWasSent() {
         val pending = PendingChanges(adaptiveLevel = 0.634f)
         val before = controls(ControlCommandIdentifier.AUTO_ANC_STRENGTH to 20)
-        assertEquals(pending, pending.settle(ReportedListeningMode(), before, flatEq))
+        assertEquals(pending, pending.settle(AirPodsReports(), before, flatEq))
         assertEquals(0.634f, page(controls = before, pending = pending).listeningMode?.adaptiveLevel)
         val after = controls(ControlCommandIdentifier.AUTO_ANC_STRENGTH to 63)
-        assertEquals(PendingChanges(), pending.settle(ReportedListeningMode(), after, flatEq))
+        assertEquals(PendingChanges(), pending.settle(AirPodsReports(), after, flatEq))
     }
 
     @Test
@@ -243,9 +277,9 @@ class AirPodsPageMappingTest {
         val dragged = EqualizerState(custom = true, low = 0.81f)
         val pending = PendingChanges(equalizer = dragged)
         val before = CustomEq(state = 2, low = 50, mid = 50, high = 50)
-        assertEquals(pending, pending.settle(ReportedListeningMode(), emptyMap(), before))
+        assertEquals(pending, pending.settle(AirPodsReports(), emptyMap(), before))
         assertEquals(dragged, page(customEq = before, pending = pending).equalizer)
-        assertEquals(PendingChanges(), pending.settle(ReportedListeningMode(), emptyMap(), before.copy(low = 81)))
+        assertEquals(PendingChanges(), pending.settle(AirPodsReports(), emptyMap(), before.copy(low = 81)))
     }
 
     @Test

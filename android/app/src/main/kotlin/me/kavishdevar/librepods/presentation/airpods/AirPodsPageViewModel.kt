@@ -32,7 +32,7 @@ internal class AirPodsPageViewModel(
     private val isPremium: StateFlow<Boolean>,
 ) : ViewModel(), DeviceActions {
     private val pending = MutableStateFlow(PendingChanges())
-    private val reported = ReportedListeningMode()
+    private val reports = AirPodsReports()
 
     /** Kept while disconnected: LibrePods clears its own copy, but the page still shows the last values. */
     private var controls: ControlValues = emptyMap()
@@ -62,9 +62,9 @@ internal class AirPodsPageViewModel(
         isPremium: Boolean,
         changes: PendingChanges,
     ): DevicesUiState {
-        reported.update(state)
+        reports.update(state)
         if (state.controlStates.isNotEmpty()) controls = state.controlStates
-        val open = changes.settle(reported, controls, state.customEq)
+        val open = changes.settle(reports, controls, state.customEq)
         if (open != changes) pending.compareAndSet(changes, open)
         val page = airPodsPageState(
             macAddress = device.macAddress,
@@ -72,8 +72,8 @@ internal class AirPodsPageViewModel(
             metadata = metadata,
             battery = state.battery,
             controls = controls,
-            customEq = state.customEq,
-            reportedMode = reported.mode,
+            customEq = state.customEq.takeIf { reports.hasEqualizer },
+            reportedMode = reports.mode,
             pending = open,
             isPremium = isPremium,
         )
@@ -98,7 +98,7 @@ internal class AirPodsPageViewModel(
 
     override fun setListeningMode(deviceId: String, mode: ListeningMode) {
         if (mode == uiState.value.activeDevice?.listeningMode?.mode) return
-        val picked = PickedMode(mode, reported.reports)
+        val picked = PickedMode(mode, reports.modeReports)
         pending.update { it.copy(mode = picked) }
         modeTimeout?.cancel()
         modeTimeout = viewModelScope.launch {

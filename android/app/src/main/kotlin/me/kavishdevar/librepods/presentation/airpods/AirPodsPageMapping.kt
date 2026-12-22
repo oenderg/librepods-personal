@@ -3,6 +3,8 @@ package me.kavishdevar.librepods.presentation.airpods
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.CustomEqPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
 import me.kavishdevar.librepods.core.devices.AirPodsModel
@@ -48,22 +50,29 @@ internal data class PendingChanges(
      * Drops the changes that have arrived. The AirPods answer a new listening mode, so that one waits for a
      * report that came after it. They don't answer the others, which are done once they were sent.
      */
-    fun settle(reported: ReportedListeningMode, controls: ControlValues, customEq: CustomEq) = PendingChanges(
-        mode = mode?.takeIf { it.mode != reported.mode || reported.reports <= it.reportsBefore },
+    fun settle(reports: AirPodsReports, controls: ControlValues, customEq: CustomEq) = PendingChanges(
+        mode = mode?.takeIf { it.mode != reports.mode || reports.modeReports <= it.reportsBefore },
         adaptiveLevel = adaptiveLevel?.takeIf { it.toPercent() != controls.adaptiveStrength },
         equalizer = equalizer?.takeIf { !it.matches(customEq) },
     )
 }
 
 /**
- * The listening mode the AirPods themselves reported last. LibrePods writes a new mode into its control values
- * before the AirPods have answered, so those can't tell whether the change went through.
+ * What the AirPods themselves reported last. LibrePods writes a change into its own state before the AirPods have
+ * answered, so that can't tell whether the change went through.
  */
-internal class ReportedListeningMode {
+internal class AirPodsReports {
     var mode: ListeningMode? = null
         private set
-    var reports = 0
+
+    /** How many listening mode reports there were. */
+    var modeReports = 0
         private set
+
+    /** False while LibrePods only has its flat default, which isn't what the AirPods use. */
+    var hasEqualizer = false
+        private set
+    private var firstModeOfConnection = true
     private var readPackets = 0
     private var lastRead: AACPPacket? = null
 
@@ -71,17 +80,28 @@ internal class ReportedListeningMode {
         val packets = state.aacpPackets
         // The list only grows during a connection and starts over with the next one
         val sameList = readPackets in 1..packets.size && packets[readPackets - 1] === lastRead
+        if (!sameList) firstModeOfConnection = true
         for (i in (if (sameList) readPackets else 0) until packets.size) {
-            val packet = packets[i] as? ControlCommandPacket ?: continue
+            val packet = packets[i]
             if (packet.destination != PacketDestination.HOST) continue
-            if (packet.controlCommand.identifier != ControlCommandIdentifier.LISTENING_MODE) continue
-            mode = listeningModeOf(packet.controlCommand.value.firstOrNull()) ?: continue
-            reports++
+            if (packet is CustomEqPacket) hasEqualizer = true
+            if (packet is ControlCommandPacket) read(packet.controlCommand)
         }
         readPackets = packets.size
         lastRead = packets.lastOrNull()
         // Nothing reported yet: the saved value from the last connection
         if (mode == null) mode = listeningModeOf(state.controlStates.byte(ControlCommandIdentifier.LISTENING_MODE))
+    }
+
+    private fun read(command: ControlCommand) {
+        if (command.identifier != ControlCommandIdentifier.LISTENING_MODE) return
+        val reported = listeningModeOf(command.value.firstOrNull()) ?: return
+        // Every connection starts with Off, whatever the mode is. The real one follows within a few seconds, Off too.
+        val placeholder = firstModeOfConnection && reported == ListeningMode.Off
+        firstModeOfConnection = false
+        if (placeholder) return
+        mode = reported
+        modeReports++
     }
 }
 
@@ -91,7 +111,7 @@ internal fun airPodsPageState(
     metadata: AppleMetadata,
     battery: Set<Battery>,
     controls: ControlValues,
-    customEq: CustomEq,
+    customEq: CustomEq?,
     reportedMode: ListeningMode?,
     pending: PendingChanges = PendingChanges(),
     isPremium: Boolean = true,
@@ -103,9 +123,8 @@ internal fun airPodsPageState(
         info = metadata.toDeviceInfo(),
         connection = when (connection) {
             ConnectionState.CONNECTED -> DeviceConnectionState.Connected
-            ConnectionState.AVAILABLE -> DeviceConnectionState.Nearby
-            ConnectionState.CONNECTING, ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED ->
-                DeviceConnectionState.Offline
+            ConnectionState.AVAILABLE, ConnectionState.CONNECTING -> DeviceConnectionState.Nearby
+            ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED -> DeviceConnectionState.Offline
         },
         lastConnectedLabel = "",
         battery = battery.toDeviceBattery(),
@@ -126,7 +145,7 @@ internal fun airPodsPageState(
         } else {
             null
         },
-        equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq.toEqualizerState() else null,
+        equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq?.toEqualizerState() else null,
     )
 }
 
