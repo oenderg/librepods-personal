@@ -1,0 +1,256 @@
+package me.kavishdevar.librepods.ui
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+internal val LocalIconPack = staticCompositionLocalOf { IconPack.MaterialSymbols }
+internal val LocalIconPackFilled = staticCompositionLocalOf { true }
+internal val LocalTablerAirPodsSolidTips = staticCompositionLocalOf { false }
+internal val LocalAirPodsTabIconPose = staticCompositionLocalOf { AirPodsTabIconPose.Pair }
+internal val LocalAirPodsMaxTabIconStyle = staticCompositionLocalOf { AirPodsMaxTabIconStyle.M6 }
+internal val LocalAirPodsCaseTabIconStyle = staticCompositionLocalOf { AirPodsCaseTabIconStyle.C1 }
+internal val LocalAlwaysCustomAirPodsTabIcon = staticCompositionLocalOf { false }
+internal val LocalAlwaysCustomDevicesTabIcon = staticCompositionLocalOf { true }
+
+@Composable
+private fun chrome(
+    slot: String,
+    msCodepoint: Int,
+    msFillOverride: Boolean? = null,
+): ImageVector = when (val pack = LocalIconPack.current) {
+    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint, filled = msFillOverride ?: false)
+    else -> ExtraIconPacks.get(pack, slot, filled = msFillOverride ?: false)
+}
+
+@Composable
+private fun content(
+    slot: String,
+    msCodepoint: Int,
+): ImageVector = when (val pack = LocalIconPack.current) {
+    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint)
+    else -> ExtraIconPacks.get(pack, slot, filled = LocalIconPackFilled.current)
+}
+
+internal object AppIcons {
+    private fun customTabStrokeWidth(pack: IconPack): Float = when (pack) {
+        IconPack.Phosphor, IconPack.IonIcons -> 1.5f
+        IconPack.MaterialSymbols -> 1.725f // matches font weight 400
+        else -> 2.0f
+    }
+
+    // Bottom Navigation (outlined unselected / filled selected)
+    @Composable
+    fun navDevices(selected: Boolean): ImageVector {
+        val pack = LocalIconPack.current
+        val useCustom = pack == IconPack.Tabler || LocalAlwaysCustomDevicesTabIcon.current
+        if (useCustom) {
+            return ExtraIconPacks.customDevicesTabIcon(
+                selected = selected,
+                strokeWidth = customTabStrokeWidth(pack),
+            )
+        }
+        return chrome(
+            slot = "navDevices",
+            msCodepoint = MaterialSymbols.Devices,
+            msFillOverride = selected,
+        )
+    }
+
+    @Composable
+    fun navAirPods(selected: Boolean): ImageVector {
+        val pack = LocalIconPack.current
+        val useCustom = pack == IconPack.Tabler || LocalAlwaysCustomAirPodsTabIcon.current
+        if (useCustom) {
+            return ExtraIconPacks.customAirPodsTabIcon(
+                pose = LocalAirPodsTabIconPose.current,
+                solidTips = LocalTablerAirPodsSolidTips.current,
+                maxStyle = LocalAirPodsMaxTabIconStyle.current,
+                caseStyle = LocalAirPodsCaseTabIconStyle.current,
+                selected = selected,
+                strokeWidth = customTabStrokeWidth(pack),
+            )
+        }
+        return chrome(
+            slot = "navAirPods",
+            msCodepoint = MaterialSymbols.Headphones,
+            msFillOverride = selected,
+        )
+    }
+
+    @Composable
+    fun navSettings(selected: Boolean): ImageVector = chrome(
+        slot = "navSettings",
+        msCodepoint = MaterialSymbols.Settings,
+        msFillOverride = selected,
+    )
+
+    // Chrome / Navigation
+    @Composable
+    fun back(): ImageVector = chrome(
+        slot = "back",
+        msCodepoint = MaterialSymbols.ArrowBack,
+    )
+
+    @Composable
+    fun chevronRight(): ImageVector = chrome(
+        slot = "chevronRight",
+        msCodepoint = MaterialSymbols.ChevronRight,
+    )
+
+    @Composable
+    fun dropdownIndicator(): ImageVector = when (val pack = LocalIconPack.current) {
+        IconPack.MaterialSymbols -> MaterialSymbols.vector(MaterialSymbols.UnfoldMore)
+        else -> ExtraIconPacks.get(pack, "dropdown", filled = false)
+    }
+
+    @Composable
+    fun darkLight(dark: Boolean): ImageVector = chrome(
+        slot = if (dark) "lightMode" else "darkMode",
+        msCodepoint = if (dark) MaterialSymbols.LightMode else MaterialSymbols.DarkMode,
+        msFillOverride = LocalIconPackFilled.current,
+    )
+
+    @Composable
+    fun search(): ImageVector = when (val pack = LocalIconPack.current) {
+        IconPack.MaterialSymbols -> Icons.Rounded.Search
+        else -> ExtraIconPacks.get(pack, "search", filled = false)
+    }
+
+    // AirPods Tab & Subpages
+    @Composable
+    fun volume(): ImageVector = content(
+        slot = "volume",
+        msCodepoint = MaterialSymbols.VolumeUp,
+    )
+
+    @Composable
+    fun hearingHealth(): ImageVector = content(
+        slot = "hearing",
+        msCodepoint = MaterialSymbols.Hearing,
+    )
+
+    @Composable
+    fun controls(): ImageVector = content(
+        slot = "controls",
+        msCodepoint = MaterialSymbols.TouchApp,
+    )
+
+    @Composable
+    fun accessibility(): ImageVector = content(
+        slot = "accessibility",
+        msCodepoint = MaterialSymbols.AccessibilityNew,
+    )
+
+    @Composable
+    fun battery(): ImageVector = content(
+        slot = "battery",
+        msCodepoint = MaterialSymbols.BatteryChargingFull,
+    )
+
+    @Composable
+    fun privacy(): ImageVector = content(
+        slot = "privacy",
+        msCodepoint = MaterialSymbols.FrontHand,
+    )
+
+    @Composable
+    fun equalizer(): ImageVector = content(
+        slot = "equalizer",
+        msCodepoint = MaterialSymbols.GraphicEq,
+    )
+
+    @Composable
+    fun heart(): ImageVector = content(
+        slot = "heart",
+        msCodepoint = MaterialSymbols.Favorite,
+    )
+
+    @Composable
+    fun bluetooth(): ImageVector = content(
+        slot = "bluetooth",
+        msCodepoint = MaterialSymbols.Bluetooth,
+    )
+
+    @Composable
+    fun bluetoothSearch(): ImageVector = content(
+        slot = "bluetoothSearch",
+        msCodepoint = MaterialSymbols.BluetoothSearching,
+    )
+
+    @Composable
+    fun headphones(): ImageVector = content(
+        slot = "headphones",
+        msCodepoint = MaterialSymbols.Headphones,
+    )
+
+    // Settings Tab
+    @Composable
+    fun appearance(): ImageVector = content(
+        slot = "appearance",
+        msCodepoint = MaterialSymbols.Palette,
+    )
+
+    @Composable
+    fun overlays(): ImageVector = content(
+        slot = "overlays",
+        msCodepoint = MaterialSymbols.Layers,
+    )
+
+    @Composable
+    fun info(): ImageVector = content(
+        slot = "info",
+        msCodepoint = MaterialSymbols.Info,
+    )
+
+    @Composable
+    fun check(): ImageVector = chrome(
+        slot = "check",
+        msCodepoint = MaterialSymbols.Check,
+    )
+
+    @Composable
+    fun bolt(): ImageVector = content(
+        slot = "bolt",
+        msCodepoint = MaterialSymbols.Bolt,
+    )
+
+    val MaterialBolt: ImageVector by lazy {
+        ImageVector.Builder("MaterialBolt", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M11,21h-1l1,-7H7.5c-0.88,0 -0.33,-0.75 -0.31,-0.78C8.48,10.94 10.42,7.54 13.01,3h1l-1,7h3.51c0.4,0 0.62,0.19 0.4,0.66C12.97,17.55 11,21 11,21z"
+                ).toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build()
+    }
+
+    val MaterialMusicNote: ImageVector by lazy {
+        ImageVector.Builder("MaterialMusicNote", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"
+                ).toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build()
+    }
+
+    val MaterialPause: ImageVector by lazy {
+        ImageVector.Builder("MaterialPause", 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M8,19c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2v10c0,1.1 0.9,2 2,2zm6,-12v10c0,1.1 0.9,2 2,2s2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2z"
+                ).toNodes(),
+                fill = SolidColor(Color.Black),
+            )
+        }.build()
+    }
+}
