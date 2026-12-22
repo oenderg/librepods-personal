@@ -6,7 +6,7 @@ This repository (`oenderg/librepods-personal`, default branch `fork`) is a perso
 - `android/app/` — Android application UI (Jetpack Compose, custom Apple-style primitives on Material3 + `backdrop`/`haze`), foreground service (`LibrePodsService`), Quick Settings tile (`AirPodsQSService`), home-screen widgets, app-icon shortcuts, Dynamic Island overlay, and LSPosed hooks (`KotlinModule.kt`, `src/main/cpp/`).
 - `android/core/` — Protocol & Bluetooth core (`BLEManager`, `AACPManager`, `AppleDevice`, `MediaController`, packet encoders/decoders, Room `AppleCache`, unit tests).
 - `android/privileged/` — Privileged Bluetooth/system API helpers (reflection/hidden APIs requiring `BLUETOOTH_PRIVILEGED` / system-app permissions).
-- `android/ui/` — New shared Compose UI (COUI-Kit): screens, components, theme, icons, search. Knows AirPods only through `DevicesUiState` and `DeviceActions` (`DeviceUiState.kt`), and its host app through `LibrePodsUiHost`. `:app` uses it for the AirPods page behind its "New AirPods page" switch (`presentation/airpods/`); without `demoTools`, simulated values stay hidden. Resources are prefixed `lpui_`; `couikit/` holds MPL-2.0 files, keep their headers.
+- `android/ui/` — New shared Compose UI (COUI-Kit): screens, components, theme, icons, search. Knows AirPods only through `DevicesUiState` and `DeviceActions` (`DeviceUiState.kt`), and its host app through `LibrePodsUiHost`. `:app` uses it for the AirPods page behind its "New AirPods page" switch (`presentation/airpods/`); without `demoTools`, simulated values stay hidden. Every setting is defined in `SettingSpecs.kt`, see [`SETTINGS.md`](docs/fork/SETTINGS.md). Texts go into its `strings.xml`; resources are prefixed `lpui_`; `couikit/` holds MPL-2.0 files, keep their headers.
 - `android/demo/` — Demo app for `:ui` with fake AirPods (`FakeDevices.kt`) and developer-only controls. Keep its application ID, activity and service class names and preference keys: existing installs depend on them.
 - `linux/` — Upstream Rust Linux client (not actively modified on this fork).
 - `docs/` — Upstream Apple AAP protocol documentation (`AAP Definitions.md`, `opcodes.md`, `control_commands.md`, `device-info.md`).
@@ -14,6 +14,7 @@ This repository (`oenderg/librepods-personal`, default branch `fork`) is a perso
   - [`FORK-CHANGES.md`](docs/fork/FORK-CHANGES.md) — Categorized summary of everything added/fixed on `fork` vs. `upstream/android/rewrite`.
   - [`SMART-ROUTING.md`](docs/fork/SMART-ROUTING.md) — Apple Smart Routing, active-A2DP handoff, and `MediaController` takeover gating.
   - [`COLOROS-BATTERY.md`](docs/fork/COLOROS-BATTERY.md) — ColorOS 17 native AirPods battery injection via LSPosed.
+  - [`SETTINGS.md`](docs/fork/SETTINGS.md) — How to add a setting to the new UI, and how search finds it.
   - [`BUILDING.md`](docs/fork/BUILDING.md) — JDK/NDK setup, Gradle heap flags, unit tests, and ADB/LSPosed debugging.
 
 ## Build & Test

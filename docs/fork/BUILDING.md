@@ -39,6 +39,17 @@ ANDROID_HOME=~/Library/Android/sdk \
 ./gradlew :core:testDebugUnitTest :ui:testDebugUnitTest :demo:testDebugUnitTest :app:testFossDebugUnitTest
 ```
 
+`:ui` also has a test that opens every page and checks that search can lead to each setting on it. It needs an emulator or a device (about 20 seconds):
+```bash
+ANDROID_SERIAL=emulator-5580 ./gradlew :ui:connectedDebugAndroidTest
+```
+
+To see texts that are still hardcoded, switch the demo's debug build to the pseudo-language. Everything from the string resources then looks [Ļîķé ţĥîš one]; names marked `translatable="false"` stay as they are. Run it again without a language to go back:
+```bash
+adb shell cmd locale set-app-locales dev.oenderg.librepods.ui --locales en-XA
+adb shell cmd locale set-app-locales dev.oenderg.librepods.ui --locales
+```
+
 ## ADB & LSPosed Debugging Tips
 - **Raise logcat buffer** (resets to 64 KiB on reboot):
   ```bash
