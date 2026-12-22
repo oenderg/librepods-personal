@@ -36,7 +36,7 @@ adb install -r demo/build/outputs/apk/release/demo-release.apk
 cd android
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 ANDROID_HOME=~/Library/Android/sdk \
-./gradlew :core:testDebugUnitTest :ui:testDebugUnitTest :demo:testDebugUnitTest
+./gradlew :core:testDebugUnitTest :ui:testDebugUnitTest :demo:testDebugUnitTest :app:testFossDebugUnitTest
 ```
 
 ## ADB & LSPosed Debugging Tips

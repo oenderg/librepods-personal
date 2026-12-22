@@ -106,6 +106,11 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Wires `IslandType.MOVED_TO_OTHER_DEVICE` (with circular iOS-blue undo button calling `sendHijackReversed` to reclaim audio) and `IslandType.TAKING_OVER`.
   - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` and `ProximityCardWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
 
+## New AirPods Page (off by default)
+- *Settings → New AirPods page* shows the shared COUI page (`:ui`) for the connected AirPods: battery, listening mode, Adaptive slider, Off setting, Conversation Awareness, name, equalizer, connect and disconnect.
+- A picked listening mode counts once the AirPods report it; without an answer the page goes back to the real one.
+- Everything it doesn't have yet opens the existing pages.
+
 ## Upstream PRs Integrated
 - `#850` (`30ff029`) — Toggle listening mode app shortcut
 - `#855` (`41da501`) — Prevent Conversation Awareness volume overshoot & stale ramp
