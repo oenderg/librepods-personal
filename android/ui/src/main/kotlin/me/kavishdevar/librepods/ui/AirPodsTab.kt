@@ -164,7 +164,13 @@ internal fun AirPodsTab(
         }
     }
 
-    // Status label + quick Connect button under the hero when Nearby or Offline
+    // Status label + quick Connect button under the hero when Nearby or Offline.
+    // Once connected it keeps its last look while it slides away.
+    val away = remember(device.id) { AwayLook() }
+    if (!isConnected) {
+        away.nearby = device.nearby
+        away.connecting = isConnecting
+    }
     AnimatedVisibility(
         visible = !isConnected,
         enter = expandVertically() + fadeIn(),
@@ -178,22 +184,22 @@ internal fun AirPodsTab(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             CouiText(
-                text = if (device.nearby) "Nearby" else "Not Connected",
+                text = if (away.nearby) "Nearby" else "Not Connected",
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
             )
             Button(
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
-                    if (!isConnecting) {
+                    if (!away.connecting && !isConnected) {
                         view.couiTick()
                         actions.connect(device.id)
                     }
                 },
                 dark = dark,
-                style = if (device.nearby || isConnecting) CouiButtonStyle.Primary else CouiButtonStyle.Secondary,
+                style = if (away.nearby || away.connecting) CouiButtonStyle.Primary else CouiButtonStyle.Secondary,
             ) {
-                if (isConnecting) {
+                if (away.connecting) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -457,6 +463,8 @@ internal fun AirPodsTab(
         )
     }
 }
+
+private class AwayLook(var nearby: Boolean = false, var connecting: Boolean = false)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
