@@ -155,7 +155,6 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
     MuteCall(R.string.mute_unmute),
     HangUp(R.string.hang_up),
     HeadGestures(R.string.head_gestures),
-    Accessibility(R.string.accessibility),
     HeartRate(R.string.heart_rate),
     Everything(R.string.previous_airpods_page, R.string.previous_airpods_page_description);
 
@@ -167,7 +166,6 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
         PressAndHoldLeft, PressAndHoldRight -> Screen.LongPress(macAddress, context.getString(title))
         MuteCall, HangUp -> Screen.CallControl(macAddress, context.getString(title))
         HeadGestures -> Screen.HeadTracking(macAddress)
-        Accessibility -> Screen.Accessibility(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
         AutomaticConnection, Everything -> Screen.PreviousAppleScreen(macAddress)
     }
@@ -209,15 +207,18 @@ internal fun oldPagesFor(
             pages = if (BaseCapability.HEAD_GESTURES in capabilities) listOf(OldPage.HeadGestures) else emptyList(),
         ),
     )
-    SubRoute.Accessibility -> listOf(OldPageGroup(null, listOf(OldPage.Accessibility)))
     SubRoute.PrivacyAndSensors -> listOf(OldPageGroup(null, listOf(OldPage.HeartRate)))
-    // Optimized Charge Limit is on the old AirPods page itself
-    SubRoute.Battery -> listOf(OldPageGroup(null, listOf(OldPage.Everything)))
     else -> emptyList()
 }.filter { it.pages.isNotEmpty() }
 
 /** The shared pages that work with real AirPods. The rest only leads to old pages. */
-private val ConnectedPages = setOf(SubRoute.AudioAndRouting, SubRoute.Equalizer, SubRoute.Microphone)
+private val ConnectedPages = setOf(
+    SubRoute.AudioAndRouting,
+    SubRoute.Equalizer,
+    SubRoute.Microphone,
+    SubRoute.Accessibility,
+    SubRoute.Battery,
+)
 
 private class AirPodsPageHost(
     private val context: Context,

@@ -273,6 +273,16 @@ class AirPodsPageMappingTest {
     }
 
     @Test
+    fun aDraggedToneVolumeStaysUntilItWasSent() {
+        val pending = PendingChanges(toneVolume = 63.4f)
+        val before = controls(ControlCommandIdentifier.CHIME_VOLUME to 20)
+        assertEquals(pending, pending.settle(AirPodsReports(), before, flatEq))
+        assertEquals(63.4f, page(controls = before, pending = pending).settings.toneVolume)
+        val after = controls(ControlCommandIdentifier.CHIME_VOLUME to 63)
+        assertEquals(PendingChanges(), pending.settle(AirPodsReports(), after, flatEq))
+    }
+
+    @Test
     fun aDraggedBandStaysUntilItWasSent() {
         val dragged = EqualizerState(custom = true, low = 0.81f)
         val pending = PendingChanges(equalizer = dragged)

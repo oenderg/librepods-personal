@@ -46,6 +46,7 @@ internal data class PendingChanges(
     val mode: PickedMode? = null,
     val adaptiveLevel: Float? = null,
     val equalizer: EqualizerState? = null,
+    val toneVolume: Float? = null,
 ) {
     /**
      * Drops the changes that have arrived. The AirPods answer a new listening mode, so that one waits for a
@@ -55,6 +56,7 @@ internal data class PendingChanges(
         mode = mode?.takeIf { it.mode != reports.mode || reports.modeReports <= it.reportsBefore },
         adaptiveLevel = adaptiveLevel?.takeIf { it.toPercent() != controls.adaptiveStrength },
         equalizer = equalizer?.takeIf { !it.matches(customEq) },
+        toneVolume = toneVolume?.takeIf { it.roundToInt() != controls.toneVolume },
     )
 }
 
@@ -156,7 +158,9 @@ internal fun airPodsPageState(
             null
         },
         equalizer = if (metadata.firmwareMajor >= 9) pending.equalizer ?: customEq?.toEqualizerState() else null,
-        settings = deviceSettings(capabilities, controls, saved, isPremium, canDisconnectAudio),
+        settings = deviceSettings(capabilities, controls, saved, isPremium, canDisconnectAudio).let {
+            if (pending.toneVolume != null) it.copy(toneVolume = pending.toneVolume) else it
+        },
     )
 }
 

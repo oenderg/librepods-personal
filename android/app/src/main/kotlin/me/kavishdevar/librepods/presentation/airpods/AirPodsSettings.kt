@@ -8,7 +8,11 @@ import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.ui.DeviceSettings
 import me.kavishdevar.librepods.ui.MicrophoneMode
+import me.kavishdevar.librepods.ui.PressDuration
+import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
+import me.kavishdevar.librepods.ui.SwipeWait
+import kotlin.math.roundToInt
 
 /*
  * The settings on the pages behind the shared AirPods page: how the AirPods encode them, in both directions.
@@ -40,8 +44,35 @@ internal fun deviceSettings(
             2 -> MicrophoneMode.AlwaysLeft
             else -> MicrophoneMode.Automatic
         },
+        pressSpeed = when (controls.byte(ControlCommandIdentifier.DOUBLE_CLICK_INTERVAL)?.toInt()) {
+            1 -> PressSpeed.Slower
+            2 -> PressSpeed.Slowest
+            else -> PressSpeed.Default
+        },
+        pressDuration = when (controls.byte(ControlCommandIdentifier.CLICK_HOLD_INTERVAL)?.toInt()) {
+            1 -> PressDuration.Shorter
+            2 -> PressDuration.Shortest
+            else -> PressDuration.Default
+        },
+        oneAirPodAnc = premium(ControlCommandIdentifier.ONE_BUD_ANC_MODE),
+        toneVolume = controls.toneVolume?.takeIf { isPremium }?.toFloat(),
+        volumeSwipe = premium(ControlCommandIdentifier.VOLUME_SWIPE_MODE, BaseCapability.SWIPE_FOR_VOLUME),
+        swipeWait = if (BaseCapability.SWIPE_FOR_VOLUME in capabilities) {
+            when (controls.byte(ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL)?.toInt()) {
+                2 -> SwipeWait.Longer
+                3 -> SwipeWait.Longest
+                else -> SwipeWait.Default
+            }
+        } else {
+            null
+        },
+        optimizedChargeLimit = controls.isOn(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE),
     )
 }
+
+/** In percent. */
+internal val ControlValues.toneVolume: Int?
+    get() = byte(ControlCommandIdentifier.CHIME_VOLUME)?.toInt()
 
 /** A value for the AirPods. */
 internal class ControlChange(val identifier: ControlCommandIdentifier, vararg bytes: Int) {
@@ -63,6 +94,35 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
             MicrophoneMode.AlwaysLeft -> 2
         },
     )
+    is SettingChange.Speed -> ControlChange(
+        ControlCommandIdentifier.DOUBLE_CLICK_INTERVAL,
+        when (speed) {
+            PressSpeed.Default -> 0
+            PressSpeed.Slower -> 1
+            PressSpeed.Slowest -> 2
+        },
+    )
+    is SettingChange.Duration -> ControlChange(
+        ControlCommandIdentifier.CLICK_HOLD_INTERVAL,
+        when (duration) {
+            PressDuration.Default -> 0
+            PressDuration.Shorter -> 1
+            PressDuration.Shortest -> 2
+        },
+    )
+    is SettingChange.OneAirPodAnc -> ControlChange(ControlCommandIdentifier.ONE_BUD_ANC_MODE, on)
+    // The AirPods send the second byte along with the volume, and always this one
+    is SettingChange.ToneVolume -> ControlChange(ControlCommandIdentifier.CHIME_VOLUME, percent.roundToInt(), 0x50)
+    is SettingChange.VolumeSwipe -> ControlChange(ControlCommandIdentifier.VOLUME_SWIPE_MODE, on)
+    is SettingChange.Wait -> ControlChange(
+        ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL,
+        when (wait) {
+            SwipeWait.Default -> 1
+            SwipeWait.Longer -> 2
+            SwipeWait.Longest -> 3
+        },
+    )
+    is SettingChange.OptimizedChargeLimit -> ControlChange(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, on)
     else -> null
 }
 

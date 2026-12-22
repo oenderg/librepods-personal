@@ -51,6 +51,7 @@ internal class AirPodsPageViewModel(
     private var modeTimeout: Job? = null
     private var adaptiveCommand: Job? = null
     private var equalizerCommand: Job? = null
+    private var toneCommand: Job? = null
 
     init {
         // From LibrePods's database, before a disconnect loses it
@@ -124,7 +125,8 @@ internal class AirPodsPageViewModel(
         adaptiveCommand?.cancel()
         adaptiveCommand = commands.launch {
             delay(DragPause)
-            device.setControlCommand(ControlCommandIdentifier.AUTO_ANC_STRENGTH, level.toPercent())
+            val sent = device.setControlCommand(ControlCommandIdentifier.AUTO_ANC_STRENGTH, level.toPercent())
+            if (!sent) pending.update { if (it.adaptiveLevel == level) it.copy(adaptiveLevel = null) else it }
         }
     }
 
@@ -161,14 +163,26 @@ internal class AirPodsPageViewModel(
     }
 
     override fun change(deviceId: String, change: SettingChange) {
-        commands.launch { send(change) }
+        when (change) {
+            is SettingChange.ToneVolume -> {
+                pending.update { it.copy(toneVolume = change.percent) }
+                toneCommand?.cancel()
+                toneCommand = commands.launch {
+                    delay(DragPause)
+                    if (send(change)) return@launch
+                    pending.update { if (it.toneVolume == change.percent) it.copy(toneVolume = null) else it }
+                }
+            }
+            else -> commands.launch { send(change) }
+        }
     }
 
     /** What LibrePods keeps itself only changes along with the AirPods. */
-    private fun send(change: SettingChange) {
+    private fun send(change: SettingChange): Boolean {
         val control = change.toControlChange()
-        if (control != null && !device.setControlCommand(control.identifier, control.value)) return
+        if (control != null && !device.setControlCommand(control.identifier, control.value)) return false
         device.updateSettings { change.savedIn(it) ?: it }
+        return true
     }
 
     // The page shows a single device and leaves out what LibrePods can't do yet

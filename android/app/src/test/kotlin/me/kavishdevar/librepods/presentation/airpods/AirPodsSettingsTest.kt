@@ -12,7 +12,10 @@ import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.PacketDestination
 import me.kavishdevar.librepods.ui.DeviceSettings
 import me.kavishdevar.librepods.ui.MicrophoneMode
+import me.kavishdevar.librepods.ui.PressDuration
+import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
+import me.kavishdevar.librepods.ui.SwipeWait
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +102,39 @@ class AirPodsSettingsTest {
         assertEquals(MicrophoneMode.Automatic, settings().microphone)
     }
 
+    // Accessibility and Battery
+
+    @Test
+    fun accessibilitySwitches() {
+        assertSwitch(ControlCommandIdentifier.ONE_BUD_ANC_MODE, SettingChange::OneAirPodAnc) { oneAirPodAnc }
+        assertSwitch(ControlCommandIdentifier.VOLUME_SWIPE_MODE, SettingChange::VolumeSwipe) { volumeSwipe }
+        assertSwitch(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, SettingChange::OptimizedChargeLimit) { optimizedChargeLimit }
+    }
+
+    @Test
+    fun speedDurationAndWait() {
+        PressSpeed.entries.forEachIndexed { i, speed ->
+            assertSends(SettingChange.Speed(speed), ControlCommandIdentifier.DOUBLE_CLICK_INTERVAL, i)
+            assertEquals(speed, after(SettingChange.Speed(speed)).pressSpeed)
+        }
+        PressDuration.entries.forEachIndexed { i, duration ->
+            assertSends(SettingChange.Duration(duration), ControlCommandIdentifier.CLICK_HOLD_INTERVAL, i)
+            assertEquals(duration, after(SettingChange.Duration(duration)).pressDuration)
+        }
+        // This one starts at 1, like on the old page
+        SwipeWait.entries.forEachIndexed { i, wait ->
+            assertSends(SettingChange.Wait(wait), ControlCommandIdentifier.VOLUME_SWIPE_INTERVAL, i + 1)
+            assertEquals(wait, after(SettingChange.Wait(wait)).swipeWait)
+        }
+    }
+
+    @Test
+    fun toneVolume() {
+        assertSends(SettingChange.ToneVolume(33.4f), ControlCommandIdentifier.CHIME_VOLUME, 33, 0x50)
+        assertEquals(33f, settings(controls(ControlCommandIdentifier.CHIME_VOLUME to byteArrayOf(0x21, 0x50))).toneVolume)
+        assertNull(settings().toneVolume)
+    }
+
     // Values the AirPods never report
 
     private fun packet(mode: Int, destination: PacketDestination = PacketDestination.DEVICE) =
@@ -140,6 +176,8 @@ class AirPodsSettingsTest {
         val pro1 = settings(everything, AirPodsModel.AIRPODS_PRO_1)
         assertNull(pro1.personalizedVolume)
         assertNull(pro1.pauseWhenAsleep)
+        assertNull(pro1.volumeSwipe)
+        assertNull(pro1.swipeWait)
         assertEquals(true, pro1.earDetection)
     }
 
@@ -149,6 +187,11 @@ class AirPodsSettingsTest {
         val free = settings(everything, isPremium = false)
         assertNull(free.personalizedVolume)
         assertNull(free.pauseWhenAsleep)
+        assertNull(free.oneAirPodAnc)
+        assertNull(free.toneVolume)
+        assertNull(free.volumeSwipe)
+        assertEquals(SwipeWait.Default, free.swipeWait)
+        assertEquals(true, free.optimizedChargeLimit)
         assertEquals(true, free.earDetection)
         assertEquals(MicrophoneMode.AlwaysRight, free.microphone)
     }
