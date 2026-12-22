@@ -10,9 +10,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,6 +31,9 @@ class SettingRowsTest {
     private var page by mutableStateOf<Page>(MainTab.AirPods)
     private val opened = mutableListOf<SubRoute>()
 
+    /** False for a host with real AirPods, like LibrePods. */
+    private var isDemo = true
+
     private val host = object : LibrePodsUiHost {
         override val isSubPageInFront = true
         override fun openSubPage(route: SubRoute) {
@@ -37,7 +42,8 @@ class SettingRowsTest {
         override fun closeSubPage() = true
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
         override val mediaListener = ComponentName("none", "none")
-        override val demoTools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
+        private val tools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
+        override val demoTools get() = tools.takeIf { isDemo }
     }
 
     private var devices by mutableStateOf(DevicesUiState(
@@ -96,7 +102,10 @@ class SettingRowsTest {
         override fun change(deviceId: String, change: SettingChange) = this@SettingRowsTest.change(change)
     }
 
+    private var changes = 0
+
     private fun change(change: SettingChange) {
+        changes++
         val device = devices.devices.single()
         devices = DevicesUiState(listOf(device.copy(settings = device.settings.with(change))))
     }
@@ -170,5 +179,77 @@ class SettingRowsTest {
         open(SubRoute.HearingProtection)
         assertTrue(lightsUp(SettingSpecs.LoudSoundReduction))
         assertTrue(lightsUp(SettingSpecs.En352Protection))
+    }
+
+    private fun hasRow(text: Int, note: Int) =
+        compose.onAllNodes(hasText(context.getString(text)) and hasText(context.getString(note)) and isNotEnabled())
+            .fetchSemanticsNodes().isNotEmpty() ||
+            // A row without a click is not one node
+            compose.onAllNodes(hasText(context.getString(text))).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodes(hasText(context.getString(note))).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun outsideTheDemoUnfinishedSettingsAreGreyedOut() {
+        isDemo = false
+        showPages()
+        val notReady = SettingSpecs.all.filterNot { it.isReady(host) }
+        assertEquals(6, notReady.size)
+        for (setting in notReady) {
+            open(setting.page)
+            assertTrue(setting.key, hasRow(setting.title, R.string.lpui_not_available_yet))
+            assertTrue("${setting.key} is where search leads", lightsUp(setting))
+            assertFalse("${setting.key} opens nothing", opens(setting))
+        }
+    }
+
+    @Test
+    fun en352DoesNotClaimLoudSoundReductionOutsideTheDemo() {
+        isDemo = false
+        showPages()
+        compose.runOnUiThread { change(SettingChange.En352(true)) }
+        open(SubRoute.HearingProtection)
+        assertEquals(0, compose.onAllNodes(hasText(context.getString(R.string.lpui_on))).fetchSemanticsNodes().size)
+        assertTrue(hasRow(R.string.lpui_loud_sound_reduction, R.string.lpui_not_available_yet))
+    }
+
+    @Test
+    fun disconnectWhenNotWearingSaysWhatItNeeds() {
+        showPages()
+        open(SubRoute.AudioAndRouting)
+        val title = R.string.lpui_disconnect_when_not_wearing
+        val earDetection = R.string.lpui_disconnect_when_not_wearing_needs_ear_detection
+        val rootModule = R.string.lpui_disconnect_when_not_wearing_needs_root_module
+        assertFalse(hasRow(title, earDetection) || hasRow(title, rootModule))
+        compose.runOnUiThread { change(SettingChange.EarDetection(false)) }
+        compose.waitForIdle()
+        assertTrue(hasRow(title, earDetection))
+        val device = devices.devices.single()
+        compose.runOnUiThread {
+            devices = DevicesUiState(listOf(device.copy(settings = device.settings.copy(earDetection = true, canDisconnectAudio = false))))
+        }
+        compose.waitForIdle()
+        assertTrue(hasRow(title, rootModule))
+    }
+
+    @Test
+    fun bothSidesShareTheirListeningModes() {
+        showPages()
+        for (isLeft in listOf(true, false)) {
+            open(SubRoute.PressAndHold(isLeft))
+            compose.onAllNodes(hasText(context.getString(ListeningMode.Adaptive.label)) and hasClickAction())[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            val expected = setOf(ListeningMode.Transparency, ListeningMode.NoiseCancellation)
+            assertEquals(if (isLeft) expected + ListeningMode.Adaptive else expected, devices.devices.single().settings.holdModes)
+        }
+    }
+
+    @Test
+    fun openingAPageChangesNothing() {
+        showPages()
+        val before = devices
+        SettingSpecs.all.map { it.page }.distinct().forEach { open(it) }
+        assertEquals(before, devices)
+        assertEquals(0, changes)
     }
 }
