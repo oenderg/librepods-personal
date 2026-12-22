@@ -123,26 +123,19 @@ internal fun SubRouteHost(
     dark: Boolean,
 ) {
     val device = devices().activeDevice
-    val hostRows = device?.let { state.host.hostRows(route, it) }
-    if (state.host.replaces(route, device)) {
-        SubPageScaffold(route, dark, onBack = { state.pop() }) {
-            HostRows(hostRows, dark)
-        }
-        return
-    }
     when (route) {
-        SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, device, hostRows, actions, dark)
+        SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, device, actions, dark)
         SubRoute.Equalizer -> EqualizerSubPage(state, device, actions, dark)
         SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, dark)
-        SubRoute.Microphone -> MicrophoneSubPage(state, dark)
-        SubRoute.HearingHealth -> HearingHealthSubPage(state, dark)
-        SubRoute.HearingProtection -> HearingProtectionSubPage(state, dark)
+        SubRoute.Microphone -> MicrophoneSubPage(state, device, actions, dark)
+        SubRoute.HearingHealth -> HearingHealthSubPage(state, device, dark)
+        SubRoute.HearingProtection -> HearingProtectionSubPage(state, device, actions, dark)
         SubRoute.HearingAssistance -> HearingAssistanceSubPage(state, dark)
         SubRoute.TransparencyCustomization -> TransparencySubPage(state, dark)
-        SubRoute.ControlsAndGestures -> ControlsAndGesturesSubPage(state, dark)
-        is SubRoute.PressAndHold -> PressAndHoldSubPage(route.isLeft, state, devices().activeDevice, dark)
-        SubRoute.Accessibility -> AccessibilitySubPage(state, dark)
-        SubRoute.Battery -> BatterySubPage(state, dark)
+        SubRoute.ControlsAndGestures -> ControlsAndGesturesSubPage(state, device, actions, dark)
+        is SubRoute.PressAndHold -> PressAndHoldSubPage(route.isLeft, state, device, actions, dark)
+        SubRoute.Accessibility -> AccessibilitySubPage(state, device, actions, dark)
+        SubRoute.Battery -> BatterySubPage(state, device, actions, dark)
         SubRoute.PrivacyAndSensors -> PrivacyAndSensorsSubPage(state, dark)
 
         // App Settings subpages
@@ -182,76 +175,85 @@ private fun OffModeGroup(device: DeviceUiState?, actions: DeviceActions, dark: B
     }
 }
 
-/**
- * Matches IMG_0334 — Audio & Routing (ColorOS-native grouped layout). With [hostRows], only the connected parts
- * and those rows are shown.
- */
+/** Matches IMG_0334 — Audio & Routing (ColorOS-native grouped layout) */
 @Composable
-private fun AudioAndRoutingSubPage(
-    state: LibrePodsUiState,
-    device: DeviceUiState?,
-    hostRows: List<HostRowGroup>?,
-    actions: DeviceActions,
-    dark: Boolean,
-) {
+private fun AudioAndRoutingSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     SubPageScaffold(SubRoute.AudioAndRouting, dark, onBack = { state.pop() }) {
-        if (hostRows != null) {
-            device?.equalizer?.let { Group { EqualizerRow(it, dark) } }
-            OffModeGroup(device, actions, dark)
-            HostRows(hostRows, dark)
-            return@SubPageScaffold
-        }
+        val settings = device?.settings ?: return@SubPageScaffold
+        fun change(change: SettingChange) = actions.change(device.id, change)
 
-        Group(title = stringResource(R.string.lpui_adaptive_audio)) {
-            SwitchRow(
-                setting = SettingSpecs.PersonalizedVolume,
-                checked = state.personalizedVolume,
-                onCheckedChange = { state.personalizedVolume = it },
-                dark = dark,
-            )
-        }
-
-        Group(title = stringResource(R.string.lpui_audio_routing)) {
-            SwitchRow(
-                setting = SettingSpecs.AutomaticEarDetection,
-                checked = state.automaticEarDetection,
-                onCheckedChange = { state.automaticEarDetection = it },
-                dark = dark,
-            )
-            Divider()
-            NavRow(
-                setting = SettingSpecs.ConnectToThisPhone,
-                value = stringResource(state.smartRoutingMode.shortLabel),
-                dark = dark,
-            )
-        }
-
-        Group(title = stringResource(R.string.lpui_sound)) {
-            device?.equalizer?.let {
-                EqualizerRow(it, dark)
-                Divider()
+        SettingGroup(title = stringResource(R.string.lpui_adaptive_audio)) {
+            row(SettingSpecs.PersonalizedVolume) {
+                SwitchRow(
+                    setting = SettingSpecs.PersonalizedVolume,
+                    checked = settings.personalizedVolume == true,
+                    onCheckedChange = { change(SettingChange.PersonalizedVolume(it)) },
+                    dark = dark,
+                )
             }
-            NavRow(
-                setting = SettingSpecs.Microphone,
-                value = stringResource(state.microphoneMode.shortLabel),
-                dark = dark,
-            )
         }
 
-        Group(title = stringResource(R.string.lpui_playback_and_case)) {
-            SwitchRow(
-                setting = SettingSpecs.PauseFallingAsleep,
-                checked = state.pauseWhenFallingAsleep,
-                onCheckedChange = { state.pauseWhenFallingAsleep = it },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.ChargingCaseSounds,
-                checked = state.chargingCaseSounds,
-                onCheckedChange = { state.chargingCaseSounds = it },
-                dark = dark,
-            )
+        SettingGroup(title = stringResource(R.string.lpui_audio_routing)) {
+            row(SettingSpecs.AutomaticEarDetection) {
+                SwitchRow(
+                    setting = SettingSpecs.AutomaticEarDetection,
+                    checked = settings.earDetection == true,
+                    onCheckedChange = { change(SettingChange.EarDetection(it)) },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.DisconnectWhenNotWearing) {
+                val missing = when {
+                    !settings.canDisconnectAudio -> R.string.lpui_disconnect_when_not_wearing_needs_root_module
+                    settings.earDetection == false -> R.string.lpui_disconnect_when_not_wearing_needs_ear_detection
+                    else -> null
+                }
+                SwitchRow(
+                    setting = SettingSpecs.DisconnectWhenNotWearing,
+                    checked = settings.disconnectWhenNotWearing == true,
+                    onCheckedChange = { change(SettingChange.DisconnectWhenNotWearing(it)) },
+                    dark = dark,
+                    subtitle = missing?.let { stringResource(it) } ?: SettingSpecs.DisconnectWhenNotWearing.subtitle(),
+                    enabled = missing == null,
+                )
+            }
+            row(SettingSpecs.ConnectToThisPhone) {
+                NavRow(
+                    setting = SettingSpecs.ConnectToThisPhone,
+                    value = stringResource(state.smartRoutingMode.shortLabel),
+                    dark = dark,
+                )
+            }
+        }
+
+        SettingGroup(title = stringResource(R.string.lpui_sound)) {
+            row(SettingSpecs.Equalizer) { device.equalizer?.let { EqualizerRow(it, dark) } }
+            row(SettingSpecs.Microphone) {
+                NavRow(
+                    setting = SettingSpecs.Microphone,
+                    value = settings.microphone?.let { stringResource(it.shortLabel) },
+                    dark = dark,
+                )
+            }
+        }
+
+        SettingGroup(title = stringResource(R.string.lpui_playback_and_case)) {
+            row(SettingSpecs.PauseFallingAsleep) {
+                SwitchRow(
+                    setting = SettingSpecs.PauseFallingAsleep,
+                    checked = settings.pauseWhenAsleep == true,
+                    onCheckedChange = { change(SettingChange.PauseWhenAsleep(it)) },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.ChargingCaseSounds) {
+                SwitchRow(
+                    setting = SettingSpecs.ChargingCaseSounds,
+                    checked = state.chargingCaseSounds,
+                    onCheckedChange = { state.chargingCaseSounds = it },
+                    dark = dark,
+                )
+            }
         }
 
         OffModeGroup(device, actions, dark)
@@ -1006,133 +1008,167 @@ private fun AutomaticConnectionsSubPage(state: LibrePodsUiState, dark: Boolean) 
 
 /** Matches IMG_0339 — Microphone + LibrePods Hi-Res Mic */
 @Composable
-private fun MicrophoneSubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun MicrophoneSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     SubPageScaffold(SubRoute.Microphone, dark, onBack = { state.pop() }) {
-        Group {
-            MicrophoneMode.entries.forEachIndexed { idx, mode ->
-                if (idx > 0) Divider()
-                CheckRow(
-                    title = stringResource(mode.label),
-                    selected = state.microphoneMode == mode,
-                    dark = dark,
-                    onClick = { state.microphoneMode = mode },
-                )
+        device?.settings?.microphone?.let { current ->
+            Group {
+                MicrophoneMode.entries.forEachIndexed { idx, mode ->
+                    if (idx > 0) Divider()
+                    CheckRow(
+                        title = stringResource(mode.label),
+                        selected = current == mode,
+                        dark = dark,
+                        onClick = { if (current != mode) actions.change(device.id, SettingChange.Microphone(mode)) },
+                    )
+                }
             }
         }
 
-        Group(title = stringResource(R.string.lpui_librepods_hi_res_microphone)) {
-            SwitchRow(
-                setting = SettingSpecs.HiResMic,
-                checked = state.hiResMicEnabled,
-                onCheckedChange = { state.hiResMicEnabled = it },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.HiResMicBluetoothApps,
-                checked = state.hiResMicOnlyBtApps,
-                onCheckedChange = { state.hiResMicOnlyBtApps = it },
-                dark = dark,
-                enabled = state.hiResMicEnabled,
-            )
+        SettingGroup(title = stringResource(R.string.lpui_librepods_hi_res_microphone)) {
+            row(SettingSpecs.HiResMic) {
+                SwitchRow(
+                    setting = SettingSpecs.HiResMic,
+                    checked = state.hiResMicEnabled,
+                    onCheckedChange = { state.hiResMicEnabled = it },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.HiResMicBluetoothApps) {
+                SwitchRow(
+                    setting = SettingSpecs.HiResMicBluetoothApps,
+                    checked = state.hiResMicOnlyBtApps,
+                    onCheckedChange = { state.hiResMicOnlyBtApps = it },
+                    dark = dark,
+                    enabled = state.hiResMicEnabled,
+                )
+            }
         }
     }
 }
 
 /** Matches IMG_0335 — Hearing Health */
 @Composable
-private fun HearingHealthSubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?, dark: Boolean) {
+    val reductionReady = isReady(SettingSpecs.LoudSoundReduction)
+    val protection = when {
+        device?.settings?.en352 == true || (reductionReady && state.loudSoundReduction) -> R.string.lpui_on
+        reductionReady -> R.string.lpui_off
+        // The AirPods may have Loud Sound Reduction on
+        else -> null
+    }
+    val hearingTest = isAvailable(SettingSpecs.HearingAssistance)
     SubPageScaffold(SubRoute.HearingHealth, dark, onBack = { state.pop() }) {
-        Group(
+        SettingGroup(
             title = stringResource(R.string.lpui_hearing_health),
             footer = stringResource(R.string.lpui_hearing_health_footer),
         ) {
-            NavRow(
-                setting = SettingSpecs.HearingProtection,
-                value = stringResource(if (state.loudSoundReduction) R.string.lpui_on else R.string.lpui_off),
-                dark = dark,
-            )
-            Divider()
-            NavRow(
-                setting = SettingSpecs.HearingAssistance,
-                value = stringResource(if (state.hearingAssistanceEnabled) R.string.lpui_on else R.string.lpui_off),
-                dark = dark,
-            )
-            Divider()
-            NavRow(SettingSpecs.TransparencyCustomization, dark)
-            Divider()
-            ActionRow(
-                title = stringResource(R.string.lpui_take_hearing_test),
-                dark = dark,
-                onClick = { state.push(SubRoute.HearingAssistance) },
-            )
+            row(SettingSpecs.HearingProtection) {
+                NavRow(
+                    setting = SettingSpecs.HearingProtection,
+                    value = protection?.let { stringResource(it) },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.HearingAssistance) {
+                NavRow(
+                    setting = SettingSpecs.HearingAssistance,
+                    value = stringResource(if (state.hearingAssistanceEnabled) R.string.lpui_on else R.string.lpui_off),
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.TransparencyCustomization) { NavRow(SettingSpecs.TransparencyCustomization, dark) }
+            if (hearingTest) {
+                row {
+                    ActionRow(
+                        title = stringResource(R.string.lpui_take_hearing_test),
+                        dark = dark,
+                        onClick = { state.push(SubRoute.HearingAssistance) },
+                    )
+                }
+            }
         }
     }
 }
 
 /** Matches IMG_0336, IMG_0358 & IMG_0359 — Hearing Protection & EN 352 Setup */
 @Composable
-private fun HearingProtectionSubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     val showEn352Sheet = remember { mutableStateOf(false) }
-    SubPageScaffold(SubRoute.HearingProtection, dark, onBack = { state.pop() }) {
-        if (state.en352ProtectionEnabled) {
-            Group(
-                title = stringResource(R.string.lpui_workplace_use),
-                footer = stringResource(R.string.lpui_en352_footer),
-            ) {
-                SettingSlot(SettingSpecs.En352Protection, dark) {
-                    NavRow(
-                        title = stringResource(R.string.lpui_en352_is_on),
-                        dark = dark,
-                        showChevron = false,
-                    )
-                }
-                Divider()
-                SettingSlot(SettingSpecs.LoudSoundReduction, dark) {
-                    NavRow(
-                        title = stringResource(SettingSpecs.LoudSoundReduction.title),
-                        value = stringResource(R.string.lpui_on),
-                        dark = dark,
-                        showChevron = false,
-                    )
-                }
-                Divider()
-                NavRow(
-                    title = stringResource(R.string.lpui_media_volume_limit),
-                    value = stringResource(R.string.lpui_media_volume_limit_value),
-                    dark = dark,
-                    showChevron = false,
-                )
-                Divider()
-                ActionRow(
-                    title = stringResource(R.string.lpui_en352_turn_off),
-                    dark = dark,
-                    onClick = { state.en352ProtectionEnabled = false },
-                )
-            }
-        } else {
-            Group(
-                title = stringResource(R.string.lpui_environmental_noise),
-                footer = stringResource(R.string.lpui_loud_sound_reduction_footer),
-            ) {
-                SwitchRow(
-                    setting = SettingSpecs.LoudSoundReduction,
-                    checked = state.loudSoundReduction,
-                    onCheckedChange = { state.loudSoundReduction = it },
-                    dark = dark,
-                )
-            }
+    val reductionReady = isReady(SettingSpecs.LoudSoundReduction)
 
-            Group(
+    @Composable
+    fun LoudSoundReductionGroup() = SettingGroup(
+        title = stringResource(R.string.lpui_environmental_noise),
+        footer = if (reductionReady) stringResource(R.string.lpui_loud_sound_reduction_footer) else null,
+    ) {
+        row(SettingSpecs.LoudSoundReduction) {
+            SwitchRow(
+                setting = SettingSpecs.LoudSoundReduction,
+                checked = state.loudSoundReduction,
+                onCheckedChange = { state.loudSoundReduction = it },
+                dark = dark,
+            )
+        }
+    }
+
+    SubPageScaffold(SubRoute.HearingProtection, dark, onBack = { state.pop() }) {
+        if (device?.settings?.en352 == true) {
+            SettingGroup(
                 title = stringResource(R.string.lpui_workplace_use),
                 footer = stringResource(R.string.lpui_en352_footer),
             ) {
-                SettingSlot(SettingSpecs.En352Protection, dark) {
-                    ActionRow(
-                        title = stringResource(R.string.lpui_en352_set_up),
+                row(SettingSpecs.En352Protection) {
+                    SettingSlot(SettingSpecs.En352Protection, dark) {
+                        NavRow(
+                            title = stringResource(R.string.lpui_en352_is_on),
+                            dark = dark,
+                            showChevron = false,
+                        )
+                    }
+                }
+                if (reductionReady) {
+                    row(SettingSpecs.LoudSoundReduction) {
+                        SettingSlot(SettingSpecs.LoudSoundReduction, dark) {
+                            NavRow(
+                                title = stringResource(SettingSpecs.LoudSoundReduction.title),
+                                value = stringResource(R.string.lpui_on),
+                                dark = dark,
+                                showChevron = false,
+                            )
+                        }
+                    }
+                }
+                row {
+                    NavRow(
+                        title = stringResource(R.string.lpui_media_volume_limit),
+                        value = stringResource(R.string.lpui_media_volume_limit_value),
                         dark = dark,
-                        onClick = { showEn352Sheet.value = true },
+                        showChevron = false,
                     )
+                }
+                row {
+                    ActionRow(
+                        title = stringResource(R.string.lpui_en352_turn_off),
+                        dark = dark,
+                        onClick = { actions.change(device.id, SettingChange.En352(false)) },
+                    )
+                }
+            }
+            if (!reductionReady) LoudSoundReductionGroup()
+        } else {
+            LoudSoundReductionGroup()
+            SettingGroup(
+                title = stringResource(R.string.lpui_workplace_use),
+                footer = stringResource(R.string.lpui_en352_footer),
+            ) {
+                row(SettingSpecs.En352Protection) {
+                    SettingSlot(SettingSpecs.En352Protection, dark) {
+                        ActionRow(
+                            title = stringResource(R.string.lpui_en352_set_up),
+                            dark = dark,
+                            onClick = { showEn352Sheet.value = true },
+                        )
+                    }
                 }
             }
         }
@@ -1141,7 +1177,7 @@ private fun HearingProtectionSubPage(state: LibrePodsUiState, dark: Boolean) {
         visible = showEn352Sheet,
         dark = dark,
         onTurnOn = {
-            state.en352ProtectionEnabled = true
+            device?.let { actions.change(it.id, SettingChange.En352(true)) }
             state.loudSoundReduction = true
             showEn352Sheet.value = false
         },
@@ -1279,108 +1315,152 @@ private fun LabeledSlider(
 
 /** Matches IMG_0340 — Controls & Gestures */
 @Composable
-private fun ControlsAndGesturesSubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun ControlsAndGesturesSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
+    val assistantReady = isReady(SettingSpecs.HoldForAssistant)
+    val cameraReady = isReady(SettingSpecs.CameraRemote)
     SubPageScaffold(SubRoute.ControlsAndGestures, dark, onBack = { state.pop() }) {
-        Group(title = stringResource(R.string.lpui_press_and_hold_airpods)) {
-            NavRow(
-                setting = SettingSpecs.PressHoldLeft,
-                title = stringResource(R.string.lpui_left),
-                value = stringResource(state.leftPressHoldAction.label),
-                dark = dark,
-            )
-            Divider()
-            NavRow(
-                setting = SettingSpecs.PressHoldRight,
-                title = stringResource(R.string.lpui_right),
-                value = stringResource(state.rightPressHoldAction.label),
-                dark = dark,
-            )
-        }
+        val settings = device?.settings ?: return@SubPageScaffold
 
-        Group(title = stringResource(R.string.lpui_call_controls)) {
-            NavRow(
-                title = stringResource(R.string.lpui_answer_call),
-                value = stringResource(R.string.lpui_press_once),
-                dark = dark,
-                showChevron = false,
-            )
-            Divider()
-            DropdownRow(
-                setting = SettingSpecs.MuteUnmute,
-                selected = state.muteUnmuteGesture,
-                options = PressGesture.entries,
-                labelFor = { stringResource(it.label) },
-                dark = dark,
-                onSelect = { state.muteUnmuteGesture = it },
-            )
-            Divider()
-            DropdownRow(
-                setting = SettingSpecs.EndCall,
-                selected = state.endCallGesture,
-                options = PressGesture.entries,
-                labelFor = { stringResource(it.label) },
-                dark = dark,
-                onSelect = { state.endCallGesture = it },
-            )
-        }
-
-        Group(
-            title = stringResource(R.string.lpui_gestures),
-            footer = stringResource(R.string.lpui_gestures_footer),
-        ) {
-            SwitchRow(
-                setting = SettingSpecs.HeadGestures,
-                checked = state.headGesturesEnabled,
-                onCheckedChange = { state.headGesturesEnabled = it },
-                dark = dark,
-            )
-            Divider()
-            DropdownRow(
-                setting = SettingSpecs.CameraRemote,
-                selected = state.cameraRemoteAction,
-                options = CameraRemoteAction.entries,
-                labelFor = { stringResource(it.label) },
-                dark = dark,
-                onSelect = { state.cameraRemoteAction = it },
-            )
-        }
-    }
-}
-
-/** Matches IMG_0341 — Press and Hold Left / Right */
-@Composable
-private fun PressAndHoldSubPage(isLeft: Boolean, state: LibrePodsUiState, device: DeviceUiState?, dark: Boolean) {
-    val action = if (isLeft) state.leftPressHoldAction else state.rightPressHoldAction
-    val cycleList = if (isLeft) state.leftCycleModes else state.rightCycleModes
-    val modes = device?.listeningMode?.modes.orEmpty()
-
-    SubPageScaffold(SubRoute.PressAndHold(isLeft), dark, onBack = { state.pop() }) {
-        Group {
-            PressHoldAction.entries.forEachIndexed { idx, opt ->
-                if (idx > 0) Divider()
-                CheckRow(
-                    title = stringResource(opt.label),
-                    selected = action == opt,
+        SettingGroup(title = stringResource(R.string.lpui_press_and_hold_airpods)) {
+            row(SettingSpecs.PressHoldLeft) {
+                NavRow(
+                    setting = SettingSpecs.PressHoldLeft,
+                    title = stringResource(R.string.lpui_left),
+                    value = stringResource(state.pressHoldAction(isLeft = true, assistantReady).label),
                     dark = dark,
-                    onClick = {
-                        if (isLeft) state.leftPressHoldAction = opt else state.rightPressHoldAction = opt
-                    },
+                )
+            }
+            row(SettingSpecs.PressHoldRight) {
+                NavRow(
+                    setting = SettingSpecs.PressHoldRight,
+                    title = stringResource(R.string.lpui_right),
+                    value = stringResource(state.pressHoldAction(isLeft = false, assistantReady).label),
+                    dark = dark,
                 )
             }
         }
 
-        if (action == PressHoldAction.ListeningMode) {
+        settings.muteGesture?.let { mute ->
+            // Muting and ending a call share one setting: each takes the gesture that the other doesn't
+            val end = mute.other
+            SettingGroup(title = stringResource(R.string.lpui_call_controls)) {
+                row {
+                    NavRow(
+                        title = stringResource(R.string.lpui_answer_call),
+                        value = stringResource(R.string.lpui_press_once),
+                        dark = dark,
+                        showChevron = false,
+                    )
+                }
+                row(SettingSpecs.MuteUnmute) {
+                    DropdownRow(
+                        setting = SettingSpecs.MuteUnmute,
+                        selected = mute,
+                        options = PressGesture.entries,
+                        labelFor = { stringResource(it.label) },
+                        dark = dark,
+                        onSelect = { if (it != mute) actions.change(device.id, SettingChange.MuteGesture(it)) },
+                    )
+                }
+                row(SettingSpecs.EndCall) {
+                    DropdownRow(
+                        setting = SettingSpecs.EndCall,
+                        selected = end,
+                        options = PressGesture.entries,
+                        labelFor = { stringResource(it.label) },
+                        dark = dark,
+                        onSelect = { if (it != end) actions.change(device.id, SettingChange.MuteGesture(it.other)) },
+                    )
+                }
+            }
+        }
+
+        SettingGroup(
+            title = stringResource(R.string.lpui_gestures),
+            footer = if (cameraReady) stringResource(R.string.lpui_gestures_footer) else null,
+        ) {
+            row(SettingSpecs.HeadGestures) {
+                SwitchRow(
+                    setting = SettingSpecs.HeadGestures,
+                    checked = settings.headGestures == true,
+                    onCheckedChange = { actions.change(device.id, SettingChange.HeadGestures(it)) },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.CameraRemote) {
+                DropdownRow(
+                    setting = SettingSpecs.CameraRemote,
+                    selected = state.cameraRemoteAction,
+                    options = CameraRemoteAction.entries,
+                    labelFor = { stringResource(it.label) },
+                    dark = dark,
+                    onSelect = { state.cameraRemoteAction = it },
+                )
+            }
+        }
+    }
+}
+
+private fun LibrePodsUiState.pressHoldAction(isLeft: Boolean, assistantReady: Boolean): PressHoldAction = when {
+    !assistantReady -> PressHoldAction.ListeningMode
+    isLeft -> leftPressHoldAction
+    else -> rightPressHoldAction
+}
+
+/** Matches IMG_0341 — Press and Hold Left / Right */
+@Composable
+private fun PressAndHoldSubPage(
+    isLeft: Boolean,
+    state: LibrePodsUiState,
+    device: DeviceUiState?,
+    actions: DeviceActions,
+    dark: Boolean,
+) {
+    val assistantReady = isReady(SettingSpecs.HoldForAssistant)
+    val action = state.pressHoldAction(isLeft, assistantReady)
+    val modes = device?.listeningMode?.holdModes.orEmpty()
+    val chosen = device?.settings?.holdModes.orEmpty().intersect(modes.toSet())
+
+    fun select(action: PressHoldAction) {
+        if (isLeft) state.leftPressHoldAction = action else state.rightPressHoldAction = action
+    }
+
+    SubPageScaffold(SubRoute.PressAndHold(isLeft), dark, onBack = { state.pop() }) {
+        Group {
+            CheckRow(
+                title = stringResource(PressHoldAction.ListeningMode.label),
+                selected = action == PressHoldAction.ListeningMode,
+                dark = dark,
+                onClick = { select(PressHoldAction.ListeningMode) },
+            )
+            if (isAvailable(SettingSpecs.HoldForAssistant)) {
+                Divider()
+                SettingSlot(SettingSpecs.HoldForAssistant, dark) {
+                    CheckRow(
+                        title = stringResource(PressHoldAction.Assistant.label),
+                        selected = action == PressHoldAction.Assistant,
+                        dark = dark,
+                        subtitle = SettingSpecs.HoldForAssistant.subtitle(),
+                        enabled = assistantReady,
+                        onClick = { select(PressHoldAction.Assistant) },
+                    )
+                }
+            }
+        }
+
+        if (action == PressHoldAction.ListeningMode && modes.isNotEmpty()) {
             Group(
                 title = stringResource(R.string.lpui_listening_mode),
-                footer = stringResource(R.string.lpui_press_hold_footer),
+                footer = stringResource(
+                    if (chosen.size < 2) R.string.lpui_press_hold_unknown_footer else R.string.lpui_press_hold_footer,
+                ),
             ) {
                 modes.forEachIndexed { idx, mode ->
                     if (idx > 0) Divider()
-                    val isChecked = mode in cycleList
                     CheckRow(
                         title = stringResource(mode.label),
                         subtitle = stringResource(mode.description),
-                        selected = isChecked,
+                        selected = mode in chosen,
                         dark = dark,
                         leadingIcon = {
                             val modeAccent = CouiTheme.colorSchemeFor(dark).accent
@@ -1412,10 +1492,8 @@ private fun PressAndHoldSubPage(isLeft: Boolean, state: LibrePodsUiState, device
                             }
                         },
                         onClick = {
-                            if (isChecked) {
-                                if (cycleList.size > 2) cycleList.remove(mode)
-                            } else {
-                                cycleList.add(mode)
+                            chosen.toggled(mode)?.let { next ->
+                                device?.let { actions.change(it.id, SettingChange.HoldModes(next)) }
                             }
                         },
                     )
@@ -1427,12 +1505,15 @@ private fun PressAndHoldSubPage(isLeft: Boolean, state: LibrePodsUiState, device
 
 /** Matches IMG_0345 & IMG_0346 — Accessibility */
 @Composable
-private fun AccessibilitySubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun AccessibilitySubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     var lastToneStep by remember { mutableIntStateOf(-1) }
 
     SubPageScaffold(SubRoute.Accessibility, dark, onBack = { state.pop() }) {
+        val settings = device?.settings ?: return@SubPageScaffold
+        fun change(change: SettingChange) = actions.change(device.id, change)
+
         SettingSlot(SettingSpecs.PressSpeed, dark) {
             Group(
                 title = stringResource(SettingSpecs.PressSpeed.title),
@@ -1442,9 +1523,9 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, dark: Boolean) {
                     if (idx > 0) Divider()
                     CheckRow(
                         title = stringResource(opt.label),
-                        selected = state.pressSpeed == opt,
+                        selected = settings.pressSpeed == opt,
                         dark = dark,
-                        onClick = { state.pressSpeed = opt },
+                        onClick = { if (settings.pressSpeed != opt) change(SettingChange.Speed(opt)) },
                     )
                 }
             }
@@ -1459,78 +1540,86 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, dark: Boolean) {
                     if (idx > 0) Divider()
                     CheckRow(
                         title = stringResource(opt.label),
-                        selected = state.pressDuration == opt,
+                        selected = settings.pressDuration == opt,
                         dark = dark,
-                        onClick = { state.pressDuration = opt },
+                        onClick = { if (settings.pressDuration != opt) change(SettingChange.Duration(opt)) },
                     )
                 }
             }
         }
 
-        Group(title = stringResource(R.string.lpui_audio_and_noise_control)) {
-            SwitchRow(
-                setting = SettingSpecs.OneAirPodAnc,
-                checked = state.oneAirPodAnc,
-                onCheckedChange = { state.oneAirPodAnc = it },
-                dark = dark,
-            )
+        SettingGroup(title = stringResource(R.string.lpui_audio_and_noise_control)) {
+            row(SettingSpecs.OneAirPodAnc) {
+                SwitchRow(
+                    setting = SettingSpecs.OneAirPodAnc,
+                    checked = settings.oneAirPodAnc == true,
+                    onCheckedChange = { change(SettingChange.OneAirPodAnc(it)) },
+                    dark = dark,
+                )
+            }
         }
 
-        Group(
+        val tone = settings.toneVolume ?: ToneVolumeRange.start
+        SettingGroup(
             title = stringResource(SettingSpecs.ToneVolume.title),
             footer = stringResource(R.string.lpui_tone_volume_footer),
         ) {
-            SettingSlot(SettingSpecs.ToneVolume, dark) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+            row(SettingSpecs.ToneVolume) {
+                SettingSlot(SettingSpecs.ToneVolume, dark) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CouiText(
-                            text = stringResource(R.string.lpui_sound_effects),
-                            kind = CouiTextKind.ItemTitle,
-                            color = pageColors.title,
-                        )
-                        CouiText(
-                            text = percentText((state.toneVolume * 100).roundToInt()),
-                            kind = CouiTextKind.ItemValue,
-                            color = pageColors.summary,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CouiText(
+                                text = stringResource(R.string.lpui_sound_effects),
+                                kind = CouiTextKind.ItemTitle,
+                                color = pageColors.title,
+                            )
+                            CouiText(
+                                text = percentText(tone.roundToInt()),
+                                kind = CouiTextKind.ItemValue,
+                                color = pageColors.summary,
+                            )
+                        }
+                        Slider(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = tone.coerceIn(ToneVolumeRange),
+                            valueRange = ToneVolumeRange,
+                            hapticEnabled = false,
+                            onValueChange = { next ->
+                                change(SettingChange.ToneVolume(next))
+                                val step = (next / 5f).roundToInt()
+                                if (step != lastToneStep) {
+                                    lastToneStep = step
+                                    view.couiSliderTick()
+                                }
+                            },
+                            dark = dark,
                         )
                     }
-                    Slider(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = state.toneVolume,
-                        hapticEnabled = false,
-                        onValueChange = { next ->
-                            state.toneVolume = next
-                            val step = (next * 20f).roundToInt()
-                            if (step != lastToneStep) {
-                                lastToneStep = step
-                                view.couiSliderTick()
-                            }
-                        },
-                        dark = dark,
-                    )
                 }
             }
         }
 
-        Group(title = stringResource(R.string.lpui_volume_control)) {
-            SwitchRow(
-                setting = SettingSpecs.VolumeSwipe,
-                checked = state.volumeSwipeEnabled,
-                onCheckedChange = { state.volumeSwipeEnabled = it },
-                dark = dark,
-            )
+        SettingGroup(title = stringResource(R.string.lpui_volume_control)) {
+            row(SettingSpecs.VolumeSwipe) {
+                SwitchRow(
+                    setting = SettingSpecs.VolumeSwipe,
+                    checked = settings.volumeSwipe == true,
+                    onCheckedChange = { change(SettingChange.VolumeSwipe(it)) },
+                    dark = dark,
+                )
+            }
         }
 
-        if (SettingSpecs.SwipeWaitTime.isShown(state)) {
+        if (SettingSpecs.SwipeWaitTime.isShown(state, device)) {
             SettingSlot(SettingSpecs.SwipeWaitTime, dark) {
                 Group(
                     title = stringResource(SettingSpecs.SwipeWaitTime.title),
@@ -1540,9 +1629,9 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, dark: Boolean) {
                         if (idx > 0) Divider()
                         CheckRow(
                             title = stringResource(opt.label),
-                            selected = state.volumeSwipeWait == opt,
+                            selected = settings.swipeWait == opt,
                             dark = dark,
-                            onClick = { state.volumeSwipeWait = opt },
+                            onClick = { if (settings.swipeWait != opt) change(SettingChange.Wait(opt)) },
                         )
                     }
                 }
@@ -1553,24 +1642,27 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, dark: Boolean) {
 
 /** Matches IMG_0347 — Battery */
 @Composable
-private fun BatterySubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun BatterySubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     SubPageScaffold(SubRoute.Battery, dark, onBack = { state.pop() }) {
-        Group(
+        SettingGroup(
             footer = stringResource(R.string.lpui_battery_footer),
         ) {
-            SwitchRow(
-                setting = SettingSpecs.OptimizedChargeLimit,
-                checked = state.optimizedChargeLimit,
-                onCheckedChange = { state.optimizedChargeLimit = it },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.ChargingNotifications,
-                checked = state.chargingNotifications,
-                onCheckedChange = { state.chargingNotifications = it },
-                dark = dark,
-            )
+            row(SettingSpecs.OptimizedChargeLimit) {
+                SwitchRow(
+                    setting = SettingSpecs.OptimizedChargeLimit,
+                    checked = device?.settings?.optimizedChargeLimit == true,
+                    onCheckedChange = { on -> device?.let { actions.change(it.id, SettingChange.OptimizedChargeLimit(on)) } },
+                    dark = dark,
+                )
+            }
+            row(SettingSpecs.ChargingNotifications) {
+                SwitchRow(
+                    setting = SettingSpecs.ChargingNotifications,
+                    checked = state.chargingNotifications,
+                    onCheckedChange = { state.chargingNotifications = it },
+                    dark = dark,
+                )
+            }
         }
     }
 }
@@ -1580,16 +1672,18 @@ private fun BatterySubPage(state: LibrePodsUiState, dark: Boolean) {
 private fun PrivacyAndSensorsSubPage(state: LibrePodsUiState, dark: Boolean) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     SubPageScaffold(SubRoute.PrivacyAndSensors, dark, onBack = { state.pop() }) {
-        Group(title = stringResource(R.string.lpui_privacy)) {
-            SwitchRow(
-                setting = SettingSpecs.HeartRate,
-                checked = state.heartRateSensorEnabled,
-                onCheckedChange = { state.heartRateSensorEnabled = it },
-                dark = dark,
-            )
+        SettingGroup(title = stringResource(R.string.lpui_privacy)) {
+            row(SettingSpecs.HeartRate) {
+                SwitchRow(
+                    setting = SettingSpecs.HeartRate,
+                    checked = state.heartRateSensorEnabled,
+                    onCheckedChange = { state.heartRateSensorEnabled = it },
+                    dark = dark,
+                )
+            }
         }
 
-        if (state.heartRateSensorEnabled) {
+        if (state.heartRateSensorEnabled && isAvailable(SettingSpecs.HeartRate)) {
             Group(title = stringResource(R.string.lpui_live_reading)) {
                 Row(
                     modifier = Modifier

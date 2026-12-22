@@ -16,12 +16,19 @@ import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceConnectionState
 import me.kavishdevar.librepods.ui.DeviceImages
 import me.kavishdevar.librepods.ui.DeviceInfo
+import me.kavishdevar.librepods.ui.DeviceSettings
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.DevicesUiState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
+import me.kavishdevar.librepods.ui.MicrophoneMode
+import me.kavishdevar.librepods.ui.PressDuration
+import me.kavishdevar.librepods.ui.PressGesture
+import me.kavishdevar.librepods.ui.PressSpeed
+import me.kavishdevar.librepods.ui.SettingChange
+import me.kavishdevar.librepods.ui.SwipeWait
 
 /** Simulated AirPods. Nothing is saved: every start begins with the same three devices. */
 internal class FakeDevices(
@@ -98,6 +105,10 @@ internal class FakeDevices(
         it.copy(equalizer = it.equalizer?.with(band, level))
     }
 
+    override fun change(deviceId: String, change: SettingChange) = update(deviceId) {
+        it.copy(settings = it.settings.with(change))
+    }
+
     private val previewSteps = mutableMapOf<BatteryPart, Int>()
 
     /** Steps one battery through its possible looks. */
@@ -172,6 +183,28 @@ private val CaseLooks = listOf(
 
 private val InitialListening = ListeningModeState(mode = ListeningMode.Adaptive, adaptiveLevel = 0.55f)
 
+/** What every model has. */
+private val BasicSettings = DeviceSettings(
+    earDetection = true,
+    disconnectWhenNotWearing = true,
+    personalizedVolume = false,
+    microphone = MicrophoneMode.Automatic,
+    muteGesture = PressGesture.PressOnce,
+    pressSpeed = PressSpeed.Default,
+    pressDuration = PressDuration.Default,
+    oneAirPodAnc = true,
+    toneVolume = 38f,
+    optimizedChargeLimit = true,
+)
+
+private val ProSettings = BasicSettings.copy(
+    pauseWhenAsleep = true,
+    holdModes = setOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation),
+    headGestures = false,
+    volumeSwipe = true,
+    swipeWait = SwipeWait.Longer,
+)
+
 private val InitialDevices = listOf(
     DeviceUiState(
         id = "app3",
@@ -188,6 +221,7 @@ private val InitialDevices = listOf(
                 case = R.drawable.img_airpods_pro_3_case,
             ),
             supportsHeartRate = true,
+            supportsLoudSoundReduction = true,
             caseFirmwareVersion = "75.10.2",
         ),
         connection = DeviceConnectionState.Connected,
@@ -200,6 +234,7 @@ private val InitialDevices = listOf(
         listeningMode = InitialListening,
         conversationAwareness = true,
         equalizer = EqualizerState(),
+        settings = ProSettings.copy(en352 = false),
     ),
     DeviceUiState(
         id = "app2",
@@ -209,6 +244,7 @@ private val InitialDevices = listOf(
             modelNumber = "A2931",
             firmwareVersion = "7E93",
             serialNumber = "DEMO00000002",
+            supportsLoudSoundReduction = true,
             caseFirmwareVersion = "75.10.2",
             images = DeviceImages(
                 main = R.drawable.img_airpods_pro_2_buds,
@@ -227,6 +263,7 @@ private val InitialDevices = listOf(
         listeningMode = InitialListening,
         conversationAwareness = true,
         equalizer = EqualizerState(),
+        settings = ProSettings,
     ),
     DeviceUiState(
         id = "apmax",
@@ -238,6 +275,7 @@ private val InitialDevices = listOf(
             serialNumber = "DEMO00000003",
             images = DeviceImages(main = R.drawable.img_airpods_max_2_blue),
             overEar = true,
+            supportsLoudSoundReduction = true,
         ),
         connection = DeviceConnectionState.Offline,
         lastConnectedLabel = "4 days ago",
@@ -245,5 +283,6 @@ private val InitialDevices = listOf(
         listeningMode = InitialListening,
         conversationAwareness = true,
         equalizer = EqualizerState(),
+        settings = BasicSettings,
     ),
 )

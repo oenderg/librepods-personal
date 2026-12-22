@@ -43,7 +43,6 @@ import me.kavishdevar.librepods.ui.LibrePodsUiHost
 import me.kavishdevar.librepods.ui.LibrePodsUiState
 import me.kavishdevar.librepods.ui.SubRoute
 import me.kavishdevar.librepods.ui.ThemeColorMode
-import me.kavishdevar.librepods.ui.decodeSubRoute
 import me.kavishdevar.librepods.ui.encode
 
 private const val PREF_NEW_AIRPODS_PAGE = "new_airpods_page"
@@ -107,7 +106,7 @@ private fun LibrePodsUiState.follow(nightMode: NightTheme) {
 
 /** The shared AirPods page, or with [route] one of the pages behind it. */
 @Composable
-internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: String?) {
+internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: SubRoute?) {
     val viewModel: AirPodsPageViewModel = viewModel(
         key = "page:${device.macAddress.value}",
         factory = viewModelFactory {
@@ -119,7 +118,7 @@ internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: St
         LibrePodsDevicePage(state = state, devices = devices::value, actions = viewModel)
     } else {
         LibrePodsSubPage(
-            route = decodeSubRoute(route, false) ?: return,
+            route = route,
             state = state,
             devices = devices::value,
             actions = viewModel
@@ -219,7 +218,10 @@ private class AirPodsPageHost(
             onlyPage != null -> open(onlyPage.screen(macAddress, context))
             route == SubRoute.Equalizer || route == SubRoute.AudioAndRouting ||
                 route == SubRoute.HearingHealth || route == SubRoute.ControlsAndGestures ->
-                open(Screen.AirPodsSubPage(macAddress, route.encode().first))
+                {
+                    val (key, flag) = route.encode()
+                    open(Screen.AirPodsSubPage(macAddress, key, flag))
+                }
         }
     }
 
@@ -229,8 +231,6 @@ private class AirPodsPageHost(
     override val hasSettingsTab = false
 
     override fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup>? {
-        // Works with real AirPods, so there is nothing to replace
-        if (route == SubRoute.Equalizer) return null
         val macAddress = MacAddress(device.id)
         return oldPagesFor(route, capabilities(macAddress), hearingAidAvailable).map { group ->
             HostRowGroup(

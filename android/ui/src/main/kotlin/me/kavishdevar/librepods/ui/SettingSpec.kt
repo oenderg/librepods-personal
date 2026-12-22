@@ -26,37 +26,48 @@ class SettingSpec(
     val needsConnection: Boolean = page.tab == MainTab.AirPods,
     /** True until it does something outside the demo. */
     val demoOnly: Boolean = false,
+    /** True until it works outside the demo. There it's listed, but greyed out with "Not available yet". */
+    val notReady: Boolean = false,
     /** Set if its row only appears once another setting is changed. */
     val reveal: Reveal? = null,
     /** Whether these AirPods have it. */
     val supportedBy: (DeviceUiState) -> Boolean = { true },
 ) {
     /** While [shown] is false, search leads to the setting [by] which it appears. */
-    class Reveal(val by: () -> SettingSpec, val shown: (LibrePodsUiState) -> Boolean)
+    class Reveal(val by: () -> SettingSpec, val shown: (LibrePodsUiState, DeviceUiState?) -> Boolean)
 
-    internal fun isShown(state: LibrePodsUiState): Boolean = reveal?.shown?.invoke(state) ?: true
+    internal fun isShown(state: LibrePodsUiState, device: DeviceUiState?): Boolean =
+        reveal?.shown?.invoke(state, device) ?: true
+
+    /** False if it's only listed as not available yet. */
+    internal fun isReady(host: LibrePodsUiHost): Boolean = !notReady || host.demoTools != null
 }
 
 class SettingBadge(val color: Color, val icon: @Composable () -> ImageVector)
 
 /**
  * Whether the app and the AirPods have this setting. Decides both about its row and about search. A setting that only
- * needs connected AirPods counts as available, and so does one that another setting has to reveal.
+ * needs connected AirPods counts as available, and so do one that another setting has to reveal and one that isn't ready.
  */
 internal fun SettingSpec.isAvailable(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
-    if (demoOnly && host.demoTools == null) return false
-    when (page) {
-        is MainTab -> if (page == MainTab.Settings && !host.hasSettingsTab) return false
-        is SubRoute -> {
-            if (host.replaces(page, device)) return false
-            if (SettingSpecs.opening(page)?.isAvailable(host, device) != true) return false
-        }
+    if (page == MainTab.Settings && !host.hasSettingsTab) return false
+    if (page is SubRoute) {
+        val link = SettingSpecs.opening(page) ?: return false
+        if (!link.isReady(host) || !link.isAvailable(host, device)) return false
     }
-    // Without any AirPods the model is unknown: search lists the setting, but asks to connect them
-    if (device == null) return needsConnection || page.tab != MainTab.AirPods
-    return supportedBy(device) && (opens == null || host.hostRows(opens, device)?.isEmpty() != true)
+    return isOffered(host, device)
 }
 
-/** Whether the host shows its own rows on [page] instead of the shared ones. Audio & Routing shows both. */
-internal fun LibrePodsUiHost.replaces(page: SubRoute, device: DeviceUiState?): Boolean =
-    device != null && page != SubRoute.AudioAndRouting && hostRows(page, device) != null
+/** Like [isAvailable], without checking the way to its page. */
+private fun SettingSpec.isOffered(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
+    if (demoOnly && host.demoTools == null) return false
+    // Without any AirPods the model is unknown: search lists the setting, but asks to connect them
+    if (device == null) return needsConnection || page.tab != MainTab.AirPods
+    return supportedBy(device) && (opens == null || !isReady(host) || host.hasContent(opens, device))
+}
+
+/** False if the page would be empty with this device. */
+private fun LibrePodsUiHost.hasContent(page: SubRoute, device: DeviceUiState): Boolean {
+    val settings = SettingSpecs.all.filter { it.page == page }
+    return settings.isEmpty() || settings.any { it.isOffered(this, device) } || !hostRows(page, device).isNullOrEmpty()
+}

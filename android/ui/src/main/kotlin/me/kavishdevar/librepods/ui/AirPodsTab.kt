@@ -260,7 +260,7 @@ internal fun AirPodsTab(
 
     // Volume slider (toggleable from Settings -> Appearance; disabled while disconnected)
     AnimatedVisibility(
-        visible = isAvailable(SettingSpecs.MediaVolume) && SettingSpecs.MediaVolume.isShown(state),
+        visible = isAvailable(SettingSpecs.MediaVolume) && SettingSpecs.MediaVolume.isShown(state, device),
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
@@ -275,27 +275,17 @@ internal fun AirPodsTab(
     }
 
     // Group 1 — Core iOS 27 AirPods Settings subpages (Simple rule: greyed out when disconnected)
-    Group {
-        NavRow(SettingSpecs.AudioAndRouting, dark, enabled = isConnected)
-        if (isAvailable(SettingSpecs.HearingHealth)) {
-            Divider()
-            NavRow(SettingSpecs.HearingHealth, dark, enabled = isConnected)
-        }
-        if (isAvailable(SettingSpecs.ControlsAndGestures)) {
-            Divider()
-            NavRow(SettingSpecs.ControlsAndGestures, dark, enabled = isConnected)
-        }
-        Divider()
-        NavRow(SettingSpecs.Accessibility, dark, enabled = isConnected)
+    SettingGroup {
+        row(SettingSpecs.AudioAndRouting) { NavRow(SettingSpecs.AudioAndRouting, dark, enabled = isConnected) }
+        row(SettingSpecs.HearingHealth) { NavRow(SettingSpecs.HearingHealth, dark, enabled = isConnected) }
+        row(SettingSpecs.ControlsAndGestures) { NavRow(SettingSpecs.ControlsAndGestures, dark, enabled = isConnected) }
+        row(SettingSpecs.Accessibility) { NavRow(SettingSpecs.Accessibility, dark, enabled = isConnected) }
     }
 
     // Group 2 — Battery & Privacy/Sensors (greyed out when disconnected)
-    Group {
-        NavRow(SettingSpecs.Battery, dark, enabled = isConnected)
-        if (isAvailable(SettingSpecs.PrivacyAndSensors)) {
-            Divider()
-            NavRow(SettingSpecs.PrivacyAndSensors, dark, enabled = isConnected)
-        }
+    SettingGroup {
+        row(SettingSpecs.Battery) { NavRow(SettingSpecs.Battery, dark, enabled = isConnected) }
+        row(SettingSpecs.PrivacyAndSensors) { NavRow(SettingSpecs.PrivacyAndSensors, dark, enabled = isConnected) }
     }
 
     // Group 3 — About (read-only cached info remains interactive; Name editing requires connection)

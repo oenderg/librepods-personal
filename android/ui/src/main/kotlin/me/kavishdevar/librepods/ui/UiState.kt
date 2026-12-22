@@ -18,7 +18,9 @@ enum class PressHoldAction(@param:StringRes val label: Int) {
 
 enum class PressGesture(@param:StringRes val label: Int) {
     PressOnce(R.string.lpui_press_once),
-    PressTwice(R.string.lpui_press_twice),
+    PressTwice(R.string.lpui_press_twice);
+
+    internal val other: PressGesture get() = if (this == PressOnce) PressTwice else PressOnce
 }
 
 enum class CameraRemoteAction(@param:StringRes val label: Int) {
@@ -561,21 +563,16 @@ class LibrePodsUiState(
     var mediaVolume by mutableFloatStateOf(0.58f)
 
     // Audio & Routing (IMG_0334)
-    var personalizedVolume by mutableStateOf(false)
-    var automaticEarDetection by mutableStateOf(true)
     var smartRoutingMode by mutableStateOf(ConnectionRule.Automatically)
     var smartRoutingHoldBootReconnect by mutableStateOf(true)
     var smartRoutingPhoneCalls by mutableStateOf(true)
     var smartRoutingMediaAudio by mutableStateOf(true)
-    var microphoneMode by mutableStateOf(MicrophoneMode.Automatic)
     var hiResMicEnabled by mutableStateOf(true)
     var hiResMicOnlyBtApps by mutableStateOf(true)
-    var pauseWhenFallingAsleep by mutableStateOf(true)
     var chargingCaseSounds by mutableStateOf(true)
 
     // Hearing Health (IMG_0335–0337, IMG_0358–0359)
     var loudSoundReduction by mutableStateOf(true)
-    var en352ProtectionEnabled by mutableStateOf(false)
     var hearingAssistanceEnabled by mutableStateOf(false)
     var transparencyAmplification by mutableFloatStateOf(0.45f)
     var transparencyBalance by mutableFloatStateOf(0.5f)
@@ -585,23 +582,9 @@ class LibrePodsUiState(
     // Controls & Gestures (IMG_0340–0344)
     var leftPressHoldAction by mutableStateOf(PressHoldAction.ListeningMode)
     var rightPressHoldAction by mutableStateOf(PressHoldAction.ListeningMode)
-    val leftCycleModes = mutableStateListOf(ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
-    val rightCycleModes = mutableStateListOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
-    var muteUnmuteGesture by mutableStateOf(PressGesture.PressOnce)
-    var endCallGesture by mutableStateOf(PressGesture.PressTwice)
-    var headGesturesEnabled by mutableStateOf(false)
     var cameraRemoteAction by mutableStateOf(CameraRemoteAction.PressOnce)
 
-    // Accessibility (IMG_0345–0346)
-    var pressSpeed by mutableStateOf(PressSpeed.Default)
-    var pressDuration by mutableStateOf(PressDuration.Default)
-    var oneAirPodAnc by mutableStateOf(true)
-    var toneVolume by mutableFloatStateOf(0.38f)
-    var volumeSwipeEnabled by mutableStateOf(true)
-    var volumeSwipeWait by mutableStateOf(SwipeWait.Longer)
-
     // Battery & Privacy (IMG_0347, IMG_0349)
-    var optimizedChargeLimit by mutableStateOf(true)
     var chargingNotifications by mutableStateOf(true)
     var heartRateSensorEnabled by mutableStateOf(true)
 

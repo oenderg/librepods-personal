@@ -8,6 +8,7 @@ import me.kavishdevar.librepods.ui.DeviceConnectionState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.SettingChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -41,6 +42,16 @@ class FakeDevicesTest {
         fake.setCustomEqualizer("app3", false)
         assertEquals(EqualizerState(custom = false, mid = 0.8f), fake.state.device("app3")?.equalizer)
         assertEquals(EqualizerState(), fake.state.device("app2")?.equalizer)
+    }
+
+    @Test
+    fun settingsBelongToOneDevice() {
+        val before = fake.state.device("app2")!!.settings
+        fake.change("app3", SettingChange.PersonalizedVolume(true))
+        fake.change("app3", SettingChange.ToneVolume(80f))
+        assertEquals(true, fake.state.device("app3")?.settings?.personalizedVolume)
+        assertEquals(80f, fake.state.device("app3")?.settings?.toneVolume)
+        assertEquals(before, fake.state.device("app2")?.settings)
     }
 
     @Test

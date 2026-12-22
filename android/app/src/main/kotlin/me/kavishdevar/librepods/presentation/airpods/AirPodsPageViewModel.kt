@@ -23,6 +23,7 @@ import me.kavishdevar.librepods.ui.DevicesUiState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.SettingChange
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -149,6 +150,9 @@ internal class AirPodsPageViewModel(
         val current = pending.value.equalizer ?: uiState.value.activeDevice?.equalizer ?: return null
         return change(current).also { next -> pending.update { it.copy(equalizer = next) } }
     }
+
+    // None of these settings are connected yet
+    override fun change(deviceId: String, change: SettingChange) = Unit
 
     // The page shows a single device and leaves out what LibrePods can't do yet
     override fun select(deviceId: String) = Unit

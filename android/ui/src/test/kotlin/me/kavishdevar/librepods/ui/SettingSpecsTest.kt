@@ -11,22 +11,23 @@ import java.io.File
 class SettingSpecsTest {
     private val demo = FakeHost(demoTools)
 
-    /** Shows the AirPods page like LibrePods does, with rows for its old pages. */
+    /** Shows the AirPods page like LibrePods does, with a row for each area that is still on an old page. */
     private val libRePods = FakeHost(
         hasSettingsTab = false,
         rows = { route ->
             when (route) {
-                SubRoute.Equalizer -> null
-                null, SubRoute.AudioAndRouting, SubRoute.HearingHealth, SubRoute.ControlsAndGestures,
-                SubRoute.Accessibility, SubRoute.Battery, SubRoute.PrivacyAndSensors,
+                null, SubRoute.AudioAndRouting, SubRoute.Microphone, SubRoute.HearingHealth,
+                SubRoute.ControlsAndGestures, SubRoute.PrivacyAndSensors,
                 -> listOf(HostRowGroup(null, listOf(HostRow(0) {})))
-                else -> emptyList()
+                else -> null
             }
         },
     )
 
     private fun offered(host: LibrePodsUiHost, device: DeviceUiState?) =
         SettingSpecs.all.filter { it.isAvailable(host, device) }.toSet()
+
+    private fun keys(settings: Set<SettingSpec>) = settings.map { it.key }.toSet()
 
     private fun entries(translate: (String) -> String = { it }) = searchEntries(
         settings = SettingSpecs.all,
@@ -87,10 +88,10 @@ class SettingSpecsTest {
     @Test
     fun revealFollowsTheOtherSetting() {
         val state = LibrePodsUiState(emptyPreferences(), demo)
-        assertFalse(SettingSpecs.PaletteStyle.isShown(state))
+        assertFalse(SettingSpecs.PaletteStyle.isShown(state, null))
         state.updateFollowMaterialColors(true)
-        assertTrue(SettingSpecs.PaletteStyle.isShown(state))
-        assertTrue(SettingSpecs.FollowMaterialColors.isShown(state))
+        assertTrue(SettingSpecs.PaletteStyle.isShown(state, null))
+        assertTrue(SettingSpecs.FollowMaterialColors.isShown(state, null))
     }
 
     // Availability
@@ -101,24 +102,42 @@ class SettingSpecsTest {
     }
 
     @Test
-    fun librepodsOffersOnlyWhatWorks() {
+    fun librepodsLeavesOutWhatIsOnItsOldPages() {
         assertEquals(
             setOf(
-                SettingSpecs.ListeningMode,
-                SettingSpecs.ConversationAwareness,
-                SettingSpecs.AudioAndRouting,
-                SettingSpecs.Equalizer,
-                SettingSpecs.OffListeningMode,
-                SettingSpecs.HearingHealth,
-                SettingSpecs.ControlsAndGestures,
-                SettingSpecs.Accessibility,
-                SettingSpecs.Battery,
-                SettingSpecs.PrivacyAndSensors,
-                SettingSpecs.DeviceName,
-                SettingSpecs.SerialNumber,
-                SettingSpecs.FirmwareVersion,
+                "media_volume",
+                "connect_to_this_phone", "phone_call_routing", "media_audio_routing", "only_connect_by_rules",
+                "hi_res_mic", "hi_res_mic_bluetooth_apps",
+                "hearing_assistance", "heart_rate",
+                "transparency_amplification", "transparency_balance", "transparency_tone",
+                "transparency_ambient_noise_reduction",
             ),
-            offered(libRePods, fullDevice),
+            keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)).filterNot { key ->
+                SettingSpecs.all.single { it.key == key }.page.tab == MainTab.Settings
+            }.toSet(),
+        )
+    }
+
+    @Test
+    fun whatIsNotReadyStaysListed() {
+        val notReady = SettingSpecs.all.filterNot { it.isReady(libRePods) }
+        assertEquals(
+            setOf(
+                "charging_case_sounds", "loud_sound_reduction", "transparency_customization", "press_hold_assistant",
+                "camera_remote", "charging_notifications",
+            ),
+            keys(notReady.toSet()),
+        )
+        assertTrue(offered(libRePods, fullDevice).containsAll(notReady))
+        assertTrue(SettingSpecs.all.all { it.isReady(demo) })
+        // AirPods that can't have them don't list them either
+        val noStem = fullDevice.copy(
+            info = fullDevice.info.copy(supportsLoudSoundReduction = false),
+            settings = fullDevice.settings.copy(holdModes = null),
+        )
+        assertEquals(
+            setOf("charging_notifications"),
+            keys(offered(libRePods, noStem).filterNot { it.isReady(libRePods) }.toSet()),
         )
     }
 
@@ -129,32 +148,41 @@ class SettingSpecsTest {
     }
 
     @Test
-    fun linkGoesAwayWhenTheHostHasNothingBehindIt() {
-        val noHearing = FakeHost(rows = { if (it == SubRoute.HearingHealth) emptyList() else null })
-        assertFalse(SettingSpecs.HearingHealth.isAvailable(noHearing, fullDevice))
-        assertTrue(SettingSpecs.HearingHealth.isAvailable(FakeHost(), fullDevice))
+    fun linkGoesAwayWhenItsPageWouldBeEmpty() {
+        val noSensors = FakeHost()
+        assertFalse(SettingSpecs.PrivacyAndSensors.isAvailable(noSensors, fullDevice))
+        assertTrue(SettingSpecs.PrivacyAndSensors.isAvailable(libRePods, fullDevice))
     }
 
     @Test
     fun missingFeaturesAreNotOffered() {
-        val basic = fullDevice.copy(
-            info = fullDevice.info.copy(supportsHeartRate = false, serialNumber = "", firmwareVersion = ""),
-            listeningMode = null,
-            conversationAwareness = null,
-            equalizer = null,
+        val basic = DeviceUiState(
+            id = "basic",
+            info = fullDevice.info.copy(
+                supportsHeartRate = false,
+                supportsLoudSoundReduction = false,
+                serialNumber = "",
+                firmwareVersion = "",
+            ),
+            connection = DeviceConnectionState.Connected,
+            lastConnectedLabel = "",
         )
+        val offered = offered(demo, basic).filter { it.page.tab == MainTab.AirPods }.toSet()
         assertEquals(
             setOf(
-                SettingSpecs.ListeningMode,
-                SettingSpecs.ConversationAwareness,
-                SettingSpecs.Equalizer,
-                SettingSpecs.OffListeningMode,
-                SettingSpecs.PrivacyAndSensors,
-                SettingSpecs.HeartRate,
-                SettingSpecs.SerialNumber,
-                SettingSpecs.FirmwareVersion,
+                SettingSpecs.MediaVolume,
+                SettingSpecs.AudioAndRouting,
+                SettingSpecs.HearingHealth,
+                SettingSpecs.Battery,
+                SettingSpecs.DeviceName,
+                SettingSpecs.ConnectToThisPhone,
+                SettingSpecs.PhoneCallRouting,
+                SettingSpecs.MediaAudioRouting,
+                SettingSpecs.OnlyConnectByRules,
+                SettingSpecs.HearingAssistance,
+                SettingSpecs.ChargingNotifications,
             ),
-            offered(demo, fullDevice) - offered(demo, basic),
+            offered,
         )
         val noOffSetting = fullDevice.copy(listeningMode = fullDevice.listeningMode?.copy(offSettingSupported = false))
         assertEquals(setOf(SettingSpecs.OffListeningMode), offered(demo, fullDevice) - offered(demo, noOffSetting))

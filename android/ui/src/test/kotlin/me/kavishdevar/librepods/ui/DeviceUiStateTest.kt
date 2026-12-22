@@ -114,4 +114,30 @@ class DeviceUiStateTest {
         }
         assertNull(decodeSubRoute(null, false))
     }
+
+    @Test
+    fun pressAndHoldNeedsTwoModes() {
+        val two = setOf(ListeningMode.Transparency, ListeningMode.Adaptive)
+        assertNull(two.toggled(ListeningMode.Adaptive))
+        assertEquals(two + ListeningMode.NoiseCancellation, two.toggled(ListeningMode.NoiseCancellation))
+        assertEquals(two, (two + ListeningMode.Off).toggled(ListeningMode.Off))
+        // Still choosing: nothing is known yet
+        assertEquals(setOf(ListeningMode.Off), emptySet<ListeningMode>().toggled(ListeningMode.Off))
+        assertEquals(emptySet<ListeningMode>(), setOf(ListeningMode.Off).toggled(ListeningMode.Off))
+    }
+
+    @Test
+    fun pressAndHoldOffersOffOnlyIfAllowed() {
+        val off = ListeningModeState(ListeningMode.Off)
+        assertFalse(ListeningMode.Off in off.holdModes)
+        assertTrue(ListeningMode.Off in off.copy(offAllowed = true).holdModes)
+        assertFalse(ListeningMode.Adaptive in off.copy(adaptiveSupported = false).holdModes)
+    }
+
+    @Test
+    fun aChangeTouchesOneSetting() {
+        val before = fullDevice.settings
+        assertEquals(before.copy(swipeWait = SwipeWait.Longest), before.with(SettingChange.Wait(SwipeWait.Longest)))
+        assertEquals(before.copy(en352 = true), before.with(SettingChange.En352(true)))
+    }
 }

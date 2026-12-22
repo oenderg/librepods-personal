@@ -83,6 +83,10 @@ data class ListeningModeState(
 
 enum class EqualizerBand { Low, Mid, High }
 
+/** The modes that press and hold can cycle through. Off only counts once it's allowed. */
+val ListeningModeState.holdModes: List<ListeningMode>
+    get() = modes.filter { it != ListeningMode.Off || offAllowed }
+
 /** Bands run from 0 to 1; 0.5 is flat. They are kept while [custom] is off. */
 @Immutable
 data class EqualizerState(
@@ -96,6 +100,89 @@ data class EqualizerState(
         EqualizerBand.Mid -> copy(mid = level)
         EqualizerBand.High -> copy(high = level)
     }
+}
+
+/** The tone volume the AirPods can be set to, in percent. */
+val ToneVolumeRange = 15f..100f
+
+/** Settings that a [SettingChange] changes. Null means that the model doesn't have it, or that its value isn't known. */
+@Immutable
+data class DeviceSettings(
+    val earDetection: Boolean? = null,
+    /** Only does something while [earDetection] is on. */
+    val disconnectWhenNotWearing: Boolean? = null,
+    /** False when the host app isn't allowed to disconnect audio. */
+    val canDisconnectAudio: Boolean = true,
+    val personalizedVolume: Boolean? = null,
+    val pauseWhenAsleep: Boolean? = null,
+    val microphone: MicrophoneMode? = null,
+    /**
+     * What press and hold cycles through, on both sides. Fewer than two while nobody knows what the AirPods use, or
+     * until the user has picked enough.
+     */
+    val holdModes: Set<ListeningMode>? = null,
+    /** The other gesture ends the call. */
+    val muteGesture: PressGesture? = null,
+    val headGestures: Boolean? = null,
+    val pressSpeed: PressSpeed? = null,
+    val pressDuration: PressDuration? = null,
+    val oneAirPodAnc: Boolean? = null,
+    /** In percent, see [ToneVolumeRange]. */
+    val toneVolume: Float? = null,
+    val volumeSwipe: Boolean? = null,
+    val swipeWait: SwipeWait? = null,
+    val optimizedChargeLimit: Boolean? = null,
+    val en352: Boolean? = null,
+) {
+    fun with(change: SettingChange): DeviceSettings = when (change) {
+        is SettingChange.EarDetection -> copy(earDetection = change.on)
+        is SettingChange.DisconnectWhenNotWearing -> copy(disconnectWhenNotWearing = change.on)
+        is SettingChange.PersonalizedVolume -> copy(personalizedVolume = change.on)
+        is SettingChange.PauseWhenAsleep -> copy(pauseWhenAsleep = change.on)
+        is SettingChange.Microphone -> copy(microphone = change.mode)
+        is SettingChange.HoldModes -> copy(holdModes = change.modes)
+        is SettingChange.MuteGesture -> copy(muteGesture = change.gesture)
+        is SettingChange.HeadGestures -> copy(headGestures = change.on)
+        is SettingChange.Speed -> copy(pressSpeed = change.speed)
+        is SettingChange.Duration -> copy(pressDuration = change.duration)
+        is SettingChange.OneAirPodAnc -> copy(oneAirPodAnc = change.on)
+        is SettingChange.ToneVolume -> copy(toneVolume = change.percent)
+        is SettingChange.VolumeSwipe -> copy(volumeSwipe = change.on)
+        is SettingChange.Wait -> copy(swipeWait = change.wait)
+        is SettingChange.OptimizedChargeLimit -> copy(optimizedChargeLimit = change.on)
+        is SettingChange.En352 -> copy(en352 = change.on)
+    }
+}
+
+/** One of the [DeviceSettings] with its new value. */
+sealed interface SettingChange {
+    data class EarDetection(val on: Boolean) : SettingChange
+    data class DisconnectWhenNotWearing(val on: Boolean) : SettingChange
+    data class PersonalizedVolume(val on: Boolean) : SettingChange
+    data class PauseWhenAsleep(val on: Boolean) : SettingChange
+    data class Microphone(val mode: MicrophoneMode) : SettingChange
+
+    /** With fewer than two modes the user is still choosing. */
+    data class HoldModes(val modes: Set<ListeningMode>) : SettingChange
+    data class MuteGesture(val gesture: PressGesture) : SettingChange
+    data class HeadGestures(val on: Boolean) : SettingChange
+    data class Speed(val speed: PressSpeed) : SettingChange
+    data class Duration(val duration: PressDuration) : SettingChange
+    data class OneAirPodAnc(val on: Boolean) : SettingChange
+
+    /** Sent for every step while the slider is dragged. */
+    data class ToneVolume(val percent: Float) : SettingChange
+    data class VolumeSwipe(val on: Boolean) : SettingChange
+    data class Wait(val wait: SwipeWait) : SettingChange
+    data class OptimizedChargeLimit(val on: Boolean) : SettingChange
+    data class En352(val on: Boolean) : SettingChange
+}
+
+/** The selection after a tap on [mode], or null if that would leave only one. */
+internal fun Set<ListeningMode>.toggled(mode: ListeningMode): Set<ListeningMode>? = when {
+    mode !in this -> this + mode
+    size == 2 -> null
+    else -> this - mode
 }
 
 @Immutable
@@ -116,6 +203,7 @@ data class DeviceInfo(
     val images: DeviceImages,
     val overEar: Boolean = false,
     val supportsHeartRate: Boolean = false,
+    val supportsLoudSoundReduction: Boolean = false,
     /** Null when the host app can't read it. */
     val caseFirmwareVersion: String? = null,
 ) {
@@ -135,6 +223,7 @@ data class DeviceUiState(
     val conversationAwareness: Boolean? = null,
     /** Null when the model or its firmware has no equalizer. */
     val equalizer: EqualizerState? = null,
+    val settings: DeviceSettings = DeviceSettings(),
 ) {
     val connected: Boolean get() = connection == DeviceConnectionState.Connected
     val nearby: Boolean get() = connection == DeviceConnectionState.Nearby
@@ -175,6 +264,7 @@ interface DeviceActions {
 
     /** Called for every step while a band is dragged. */
     fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float)
+    fun change(deviceId: String, change: SettingChange)
 }
 
 private val MissingBattery = BatteryReading(percent = 0, stale = true)

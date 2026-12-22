@@ -61,6 +61,7 @@ import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
 import me.kavishdevar.librepods.ui.LibrePodsUiState
+import me.kavishdevar.librepods.ui.decodeSubRoute
 
 
 private fun createAppleViewModelFactory(
@@ -139,7 +140,7 @@ fun RenderScreenContent(
                 LaunchedEffect(screen) { backStack.remove(screen) }
                 return
             }
-            AirPodsPage(state = airPodsUi, device = device, route = screen.route)
+            AirPodsPage(state = airPodsUi, device = device, route = decodeSubRoute(screen.route, screen.flag) ?: return)
         }
 
         is Screen.AppleScreen, is Screen.PreviousAppleScreen -> {

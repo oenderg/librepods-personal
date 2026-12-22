@@ -177,9 +177,11 @@ internal fun SearchSubPage(
     fun openResult(entry: SearchEntry, tick: Boolean = true) {
         if (tick) view.couiTick()
         keyboardController?.hide()
-        val setting = entry.setting.let { if (it.isShown(state)) it else it.reveal?.by() ?: it }
-        val page = setting.opens ?: setting.page
-        state.requestHighlight(setting.key.takeIf { setting.opens == null })
+        val setting = entry.setting.let { if (it.isShown(state, device)) it else it.reveal?.by() ?: it }
+        // The page behind a link that isn't ready can't be opened, so it leads to the row
+        val opens = setting.opens.takeIf { setting.isReady(state.host) }
+        val page = opens ?: setting.page
+        state.requestHighlight(setting.key.takeIf { opens == null })
         when (page) {
             is SubRoute -> {
                 state.pop()
@@ -380,10 +382,11 @@ internal fun SearchSubPage(
                         ) {
                             NavRow(
                                 title = entry.title,
-                                subtitle = if (blocked) {
-                                    stringResource(R.string.lpui_search_connect_first, entry.breadcrumb)
-                                } else {
-                                    entry.breadcrumb
+                                subtitle = when {
+                                    !entry.setting.isReady(state.host) ->
+                                        stringResource(R.string.lpui_search_not_available_yet, entry.breadcrumb)
+                                    blocked -> stringResource(R.string.lpui_search_connect_first, entry.breadcrumb)
+                                    else -> entry.breadcrumb
                                 },
                                 dark = dark,
                                 enabled = !blocked,

@@ -36,6 +36,7 @@
     <string name="lpui_percent">%1$d%%</string>
     <string name="lpui_milliseconds">%1$d ms</string>
     <string name="lpui_beats_per_minute">%1$d BPM</string>
+    <string name="lpui_not_available_yet">Not available yet</string>
     <string name="lpui_on">On</string>
     <string name="lpui_off">Off</string>
     <string name="lpui_default">Default</string>
@@ -75,6 +76,7 @@
     <string name="lpui_search_no_results_hint">Try searching for Equalizer, Mic, Swipe, EN 352, or Tile.</string>
     <!-- %1$s is where the setting is, such as "AirPods › Battery" -->
     <string name="lpui_search_connect_first">%1$s · Connect AirPods</string>
+    <string name="lpui_search_not_available_yet">%1$s · Not available yet</string>
 
     <!-- Devices -->
     <string name="lpui_connected">Connected</string>
@@ -155,6 +157,11 @@
     <string name="lpui_automatic_ear_detection">Automatic Ear Detection</string>
     <string name="lpui_automatic_ear_detection_description">Automatically transfer audio to your AirPods when placed in your ears</string>
     <string name="lpui_automatic_ear_detection_keywords">in ear, ear sensor, auto pause, wear detection</string>
+    <string name="lpui_disconnect_when_not_wearing">Disconnect When Not Wearing</string>
+    <string name="lpui_disconnect_when_not_wearing_description">Disconnect audio when you take out both AirPods. Their settings stay available.</string>
+    <string name="lpui_disconnect_when_not_wearing_needs_ear_detection">Needs Automatic Ear Detection</string>
+    <string name="lpui_disconnect_when_not_wearing_needs_root_module">Needs the LibrePods root module</string>
+    <string name="lpui_disconnect_when_not_wearing_keywords">take out, both out, release audio, wear detection</string>
     <string name="lpui_sound">Sound</string>
     <string name="lpui_playback_and_case">Playback &amp; Case</string>
     <string name="lpui_pause_falling_asleep">Pause Media When Falling Asleep</string>
@@ -254,8 +261,10 @@
     <string name="lpui_press_hold_left_keywords">stem, long press, left airpod, cycle modes, assistant</string>
     <string name="lpui_press_hold_right">Press and Hold Right</string>
     <string name="lpui_press_hold_right_keywords">stem, long press, right airpod, cycle modes, assistant</string>
-    <string name="lpui_press_hold_footer">Press and hold the stem to cycle between the selected listening modes.</string>
+    <string name="lpui_press_hold_footer">Press and hold the stem to cycle between the selected listening modes. The selection applies to both AirPods.</string>
+    <string name="lpui_press_hold_unknown_footer">LibrePods can\'t read which listening modes your AirPods use. Select at least two to change them. The selection applies to both AirPods.</string>
     <string name="lpui_voice_assistant">Voice Assistant</string>
+    <string name="lpui_voice_assistant_keywords">siri, gemini, google assistant, digital assistant, stem</string>
     <string name="lpui_call_controls">Call Controls</string>
     <string name="lpui_call_controls_keywords">call, answer, hang up, press once, press twice</string>
     <string name="lpui_answer_call">Answer Call</string>

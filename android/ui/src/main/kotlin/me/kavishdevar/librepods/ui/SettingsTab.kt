@@ -232,7 +232,7 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 }
             }
             AnimatedVisibility(
-                visible = SettingSpecs.DarkStyle.isShown(state),
+                visible = SettingSpecs.DarkStyle.isShown(state, null),
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
@@ -825,7 +825,7 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
             }
         }
 
-        if (SettingSpecs.ModesToCycle.isShown(state)) {
+        if (SettingSpecs.ModesToCycle.isShown(state, null)) {
             SettingSlot(SettingSpecs.ModesToCycle, dark) {
                 Group(
                     title = stringResource(SettingSpecs.ModesToCycle.title),

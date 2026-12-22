@@ -32,9 +32,8 @@ interface LibrePodsUiHost {
     val hasSettingsTab: Boolean get() = true
 
     /**
-     * Rows for the host's own pages, shown in place of the parts of [route]'s page that aren't connected yet.
-     * They come last on the AirPods page itself ([route] is null). Null means the host relies on the shared
-     * pages alone; an empty list hides the row that opens [route].
+     * Rows for the host's own pages, for what isn't on [route]'s page yet. They come last on that page, or on the
+     * AirPods page itself if [route] is null.
      */
     fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup>? = null
 }

@@ -415,20 +415,23 @@ internal fun CheckRow(
     dark: Boolean,
     subtitle: String? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
+    val contentAlpha = if (enabled) 1f else 0.38f
     Item(
         icon = leadingIcon,
         iconSize = 24.dp,
         dark = dark,
+        enabled = enabled,
         onClick = {
             view.couiTick()
             onClick()
         },
         summary = if (subtitle != null) {
-            { CouiText(text = subtitle, kind = CouiTextKind.ItemSummary, color = pageColors.summary) }
+            { CouiText(text = subtitle, kind = CouiTextKind.ItemSummary, color = pageColors.summary.copy(alpha = pageColors.summary.alpha * contentAlpha)) }
         } else {
             null
         },
@@ -444,7 +447,7 @@ internal fun CheckRow(
             }
         },
         title = {
-            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = pageColors.title)
+            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = pageColors.title.copy(alpha = pageColors.title.alpha * contentAlpha))
         },
     )
 }
@@ -721,7 +724,10 @@ internal fun SubPageScaffold(
                 .appVerticalScroll(scrollState)
                 .padding(innerPadding)
                 .padding(bottom = 36.dp),
-            content = content,
-        )
+        ) {
+            content()
+            val scope = LocalSettingScope.current
+            scope.device?.let { HostRows(scope.state.host.hostRows(page, it), dark) }
+        }
     }
 }

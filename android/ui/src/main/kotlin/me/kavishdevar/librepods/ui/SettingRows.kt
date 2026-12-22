@@ -24,6 +24,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider
+import com.itos.coui.layout.Group
 import kotlinx.coroutines.delay
 
 /*
@@ -33,7 +35,9 @@ import kotlinx.coroutines.delay
 
 @Stable
 internal class SettingScope(val state: LibrePodsUiState, private val devices: () -> DevicesUiState) {
-    fun isAvailable(setting: SettingSpec): Boolean = setting.isAvailable(state.host, devices().activeDevice)
+    val device: DeviceUiState? get() = devices().activeDevice
+
+    fun isAvailable(setting: SettingSpec): Boolean = setting.isAvailable(state.host, device)
 }
 
 internal val LocalSettingScope = staticCompositionLocalOf<SettingScope> { error("Only inside a shared page") }
@@ -46,12 +50,46 @@ internal fun isAvailable(setting: SettingSpec): Boolean {
     return available
 }
 
+/** False if the setting is only listed as not available yet. */
+@Composable
+internal fun isReady(setting: SettingSpec): Boolean = setting.isReady(LocalSettingScope.current.state.host)
+
+@Composable
+internal fun SettingSpec.subtitle(): String? =
+    if (isReady(this)) description?.let { stringResource(it) } else stringResource(R.string.lpui_not_available_yet)
+
+internal class SettingGroupScope {
+    internal val rows = mutableListOf<Pair<SettingSpec?, @Composable () -> Unit>>()
+
+    fun row(setting: SettingSpec, content: @Composable () -> Unit) {
+        rows += setting to content
+    }
+
+    /** For a row that isn't a setting. */
+    fun row(content: @Composable () -> Unit) {
+        rows += null to content
+    }
+}
+
+/** A group with dividers between the rows that are available. Without any, it's left out with its title and footer. */
+@Composable
+internal fun SettingGroup(title: String? = null, footer: String? = null, build: SettingGroupScope.() -> Unit) {
+    val rows = SettingGroupScope().apply(build).rows.filter { (setting, _) -> setting == null || isAvailable(setting) }
+    if (rows.isEmpty()) return
+    Group(title = title, footer = footer) {
+        rows.forEachIndexed { index, (_, content) ->
+            if (index > 0) Divider()
+            content()
+        }
+    }
+}
+
 /** Makes [content] the row of [setting], for rows with a layout of their own. */
 @Composable
 fun SettingSlot(setting: SettingSpec, dark: Boolean, content: @Composable () -> Unit) {
     if (!isAvailable(setting)) return
     // Search opens the page behind a link instead of pointing at the link
-    if (setting.opens != null) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
+    if (setting.opens != null && isReady(setting)) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
 }
 
 @Composable
@@ -60,17 +98,18 @@ internal fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     dark: Boolean,
-    subtitle: String? = setting.description?.let { stringResource(it) },
+    subtitle: String? = setting.subtitle(),
     enabled: Boolean = true,
 ) {
+    val ready = isReady(setting)
     SettingSlot(setting, dark) {
         SwitchRow(
             title = stringResource(setting.title),
-            checked = checked,
+            checked = checked && ready,
             onCheckedChange = onCheckedChange,
             dark = dark,
             subtitle = subtitle,
-            enabled = enabled,
+            enabled = enabled && ready,
         )
     }
 }
@@ -84,6 +123,12 @@ internal fun <T : Any> DropdownRow(
     dark: Boolean,
     onSelect: (T) -> Unit,
 ) {
+    if (!isReady(setting)) {
+        SettingSlot(setting, dark) {
+            NavRow(title = stringResource(setting.title), dark = dark, subtitle = setting.subtitle(), enabled = false)
+        }
+        return
+    }
     SettingSlot(setting, dark) {
         DropdownRow(
             title = stringResource(setting.title),
@@ -110,16 +155,17 @@ internal fun NavRow(
     onClick: (() -> Unit)? = null,
 ) {
     val state = LocalSettingScope.current.state
+    val ready = isReady(setting)
     SettingSlot(setting, dark) {
         NavRow(
             title = title,
             dark = dark,
-            value = value,
-            subtitle = setting.description?.let { stringResource(it) },
+            value = value.takeIf { ready },
+            subtitle = setting.subtitle(),
             leadingBadge = setting.badge?.let { badge -> { SquircleIconBadge(badge.icon(), badge.color) } },
             showChevron = showChevron,
             copyValue = copyValue,
-            enabled = enabled,
+            enabled = enabled && ready,
             onClick = setting.opens?.let { page -> { state.push(page) } } ?: onClick,
         )
     }

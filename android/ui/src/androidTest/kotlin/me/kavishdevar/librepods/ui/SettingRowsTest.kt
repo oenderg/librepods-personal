@@ -40,7 +40,7 @@ class SettingRowsTest {
         override val demoTools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
     }
 
-    private val devices = DevicesUiState(
+    private var devices by mutableStateOf(DevicesUiState(
         listOf(
             DeviceUiState(
                 id = "test",
@@ -52,15 +52,34 @@ class SettingRowsTest {
                     serialNumber = "DEMO00000001",
                     images = DeviceImages(R.drawable.lpui_ic_adaptive),
                     supportsHeartRate = true,
+                    supportsLoudSoundReduction = true,
                 ),
                 connection = DeviceConnectionState.Connected,
                 lastConnectedLabel = "",
                 listeningMode = ListeningModeState(ListeningMode.Adaptive),
                 conversationAwareness = true,
                 equalizer = EqualizerState(),
+                settings = DeviceSettings(
+                    earDetection = true,
+                    disconnectWhenNotWearing = true,
+                    personalizedVolume = true,
+                    pauseWhenAsleep = true,
+                    microphone = MicrophoneMode.Automatic,
+                    holdModes = setOf(ListeningMode.Transparency, ListeningMode.NoiseCancellation),
+                    muteGesture = PressGesture.PressOnce,
+                    headGestures = true,
+                    pressSpeed = PressSpeed.Default,
+                    pressDuration = PressDuration.Default,
+                    oneAirPodAnc = true,
+                    toneVolume = 50f,
+                    volumeSwipe = true,
+                    swipeWait = SwipeWait.Default,
+                    optimizedChargeLimit = true,
+                    en352 = false,
+                ),
             ),
         ),
-    )
+    ))
 
     private val actions = object : DeviceActions {
         override fun select(deviceId: String) = Unit
@@ -74,6 +93,12 @@ class SettingRowsTest {
         override fun setConversationAwareness(deviceId: String, enabled: Boolean) = Unit
         override fun setCustomEqualizer(deviceId: String, custom: Boolean) = Unit
         override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) = Unit
+        override fun change(deviceId: String, change: SettingChange) = this@SettingRowsTest.change(change)
+    }
+
+    private fun change(change: SettingChange) {
+        val device = devices.devices.single()
+        devices = DevicesUiState(listOf(device.copy(settings = device.settings.with(change))))
     }
 
     private lateinit var context: Context
@@ -126,11 +151,10 @@ class SettingRowsTest {
             state.selectThemeColorMode(ThemeColorMode.Dark)
             state.updateFollowMaterialColors(true)
             state.updateShowVolumeSlider(true)
-            state.volumeSwipeEnabled = true
             state.qsTileBehavior = QsTileBehavior.CycleSelected
             state.toggleAlwaysCustomAirPodsTabIcon(true)
         }
-        assertEquals(emptyList<String>(), SettingSpecs.all.filterNot { it.isShown(state) }.map { it.key })
+        assertEquals(emptyList<String>(), SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key })
 
         val missing = SettingSpecs.all.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
@@ -142,7 +166,7 @@ class SettingRowsTest {
     @Test
     fun hearingProtectionRowsStayWhenEn352IsOn() {
         showPages()
-        compose.runOnUiThread { state.en352ProtectionEnabled = true }
+        compose.runOnUiThread { change(SettingChange.En352(true)) }
         open(SubRoute.HearingProtection)
         assertTrue(lightsUp(SettingSpecs.LoudSoundReduction))
         assertTrue(lightsUp(SettingSpecs.En352Protection))
