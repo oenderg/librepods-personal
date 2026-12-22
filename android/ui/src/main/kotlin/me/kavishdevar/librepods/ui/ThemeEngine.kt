@@ -341,6 +341,9 @@ internal val LocalColorfulBadges = staticCompositionLocalOf { true }
 internal val LocalBadgeStyle = staticCompositionLocalOf { BadgeStyle.Round }
 internal val LocalSpringOverscroll = staticCompositionLocalOf { false }
 
+private val DefaultShapes = Shapes()
+private val DefaultTypography = Typography()
+
 /**
  * Unified root theme wrapper shared by [LibrePodsMainScreen] and [LibrePodsSubPage].
  * - Resolves System / Light / Dark / Dark AMOLED
@@ -348,9 +351,6 @@ internal val LocalSpringOverscroll = staticCompositionLocalOf { false }
  * - Applies Page Scale (`0.8f..1.1f`) via [LocalDensity] while leaving system `fontScale` intact
  * - Syncs status/navigation bar icon appearance cleanly
  */
-private val DefaultShapes = Shapes()
-private val DefaultTypography = Typography()
-
 @Composable
 internal fun LibrePodsAppTheme(
     state: LibrePodsUiState,
