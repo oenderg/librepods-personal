@@ -19,6 +19,10 @@ android {
         versionName = "1.0-ui"
     }
     buildTypes {
+        debug {
+            // en-XA shows every text that is still hardcoded, see docs/fork/BUILDING.md
+            isPseudoLocalesEnabled = true
+        }
         release {
             // Never published; the debug key lets it install over earlier builds
             signingConfig = signingConfigs.getByName("debug")
