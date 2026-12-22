@@ -24,12 +24,19 @@ Install over USB:
 adb install -r app/build/outputs/apk/foss/debug/app-foss-debug.apk
 ```
 
+## Demo App
+`:demo` shows the new UI (`:ui`) with fake AirPods, without Bluetooth or root. Use the release build on a phone, the debug build lags. Same flags as above:
+```bash
+./gradlew :demo:assembleRelease
+adb install -r demo/build/outputs/apk/release/demo-release.apk
+```
+
 ## Unit Tests
 ```bash
 cd android
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home \
 ANDROID_HOME=~/Library/Android/sdk \
-./gradlew :core:testDebugUnitTest
+./gradlew :core:testDebugUnitTest :ui:testDebugUnitTest :demo:testDebugUnitTest
 ```
 
 ## ADB & LSPosed Debugging Tips

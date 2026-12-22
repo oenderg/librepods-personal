@@ -6,6 +6,8 @@ This repository (`oenderg/librepods-personal`, default branch `fork`) is a perso
 - `android/app/` — Android application UI (Jetpack Compose, custom Apple-style primitives on Material3 + `backdrop`/`haze`), foreground service (`LibrePodsService`), Quick Settings tile (`AirPodsQSService`), home-screen widgets, app-icon shortcuts, Dynamic Island overlay, and LSPosed hooks (`KotlinModule.kt`, `src/main/cpp/`).
 - `android/core/` — Protocol & Bluetooth core (`BLEManager`, `AACPManager`, `AppleDevice`, `MediaController`, packet encoders/decoders, Room `AppleCache`, unit tests).
 - `android/privileged/` — Privileged Bluetooth/system API helpers (reflection/hidden APIs requiring `BLUETOOTH_PRIVILEGED` / system-app permissions).
+- `android/ui/` — New shared Compose UI (COUI-Kit): screens, components, theme, icons, search. Knows AirPods only through `DevicesUiState` and `DeviceActions` (`DeviceUiState.kt`), and its host app through `LibrePodsUiHost`. Not used by `:app` yet. Resources are prefixed `lpui_`; `couikit/` holds MPL-2.0 files, keep their headers.
+- `android/demo/` — Demo app for `:ui` with fake AirPods (`FakeDevices.kt`) and developer-only controls. Keep its application ID, activity and service class names and preference keys: existing installs depend on them.
 - `linux/` — Upstream Rust Linux client (not actively modified on this fork).
 - `docs/` — Upstream Apple AAP protocol documentation (`AAP Definitions.md`, `opcodes.md`, `control_commands.md`, `device-info.md`).
 - `docs/fork/` — Fork-specific documentation:
