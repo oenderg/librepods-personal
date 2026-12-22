@@ -209,6 +209,7 @@ private fun AppleMetadata.toDeviceInfo(): DeviceInfo {
         images = model.images(),
         overEar = spec.components.any { it.type == DeviceComponent.HEADSET },
         supportsHeartRate = BaseCapability.HRM in spec.baseCapabilities,
+        supportsLoudSoundReduction = BaseCapability.LOUD_SOUND_REDUCTION in spec.baseCapabilities,
     )
 }
 

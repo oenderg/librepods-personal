@@ -176,6 +176,19 @@ class AirPodsSettingsTest {
         assertNull(settings().toneVolume)
     }
 
+    // Hearing Protection
+
+    @Test
+    fun en352() {
+        assertSwitch(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, SettingChange::En352) { en352 }
+        assertNull(
+            settings(
+                controls(ControlCommandIdentifier.PPE_TOGGLE_CONFIG to byteArrayOf(2)),
+                model = AirPodsModel.AIRPODS_PRO_2_USBC,
+            ).en352,
+        )
+    }
+
     // Values the AirPods never report
 
     private fun packet(mode: Int, destination: PacketDestination = PacketDestination.DEVICE) =
@@ -231,6 +244,7 @@ class AirPodsSettingsTest {
         val free = settings(everything, isPremium = false)
         assertNull(free.personalizedVolume)
         assertNull(free.pauseWhenAsleep)
+        assertNull(free.en352)
         assertNull(free.oneAirPodAnc)
         assertNull(free.toneVolume)
         assertNull(free.volumeSwipe)

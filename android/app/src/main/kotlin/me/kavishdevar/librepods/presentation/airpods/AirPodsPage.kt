@@ -148,7 +148,6 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
     Connections(R.string.prox_connect_settings),
     AutomaticConnection(R.string.automatically_connect, R.string.on_the_previous_airpods_page),
     HiResMicrophone(R.string.hi_res_microphone_options),
-    HearingProtection(R.string.hearing_protection),
     HearingAid(R.string.hearing_aid),
     HeadGestures(R.string.head_gestures),
     HeartRate(R.string.heart_rate),
@@ -157,7 +156,6 @@ internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes va
     fun screen(macAddress: MacAddress): Screen = when (this) {
         Connections -> Screen.ProxConnectSettings(macAddress)
         HiResMicrophone -> Screen.MicrophoneSettings(macAddress)
-        HearingProtection -> Screen.HearingProtection(macAddress)
         HearingAid -> Screen.HearingAid(macAddress)
         HeadGestures -> Screen.HeadTracking(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
@@ -180,9 +178,10 @@ internal fun oldPagesFor(
     SubRoute.HearingHealth -> listOf(
         OldPageGroup(
             title = null,
-            pages = buildList {
-                if (BaseCapability.PPE in capabilities) add(OldPage.HearingProtection)
-                if (BaseCapability.HEARING_AID in capabilities && hearingAidAvailable) add(OldPage.HearingAid)
+            pages = if (BaseCapability.HEARING_AID in capabilities && hearingAidAvailable) {
+                listOf(OldPage.HearingAid)
+            } else {
+                emptyList()
             },
         ),
     )
@@ -196,11 +195,13 @@ internal fun oldPagesFor(
     else -> emptyList()
 }.filter { it.pages.isNotEmpty() }
 
-/** The shared pages that work with real AirPods. The rest only leads to old pages. */
-private val ConnectedPages = setOf(
+/** The shared pages that work with real AirPods. Where there's only one old page, that one opens instead. */
+internal val ConnectedPages = setOf(
     SubRoute.AudioAndRouting,
     SubRoute.Equalizer,
     SubRoute.Microphone,
+    SubRoute.HearingHealth,
+    SubRoute.HearingProtection,
     SubRoute.ControlsAndGestures,
     SubRoute.PressAndHold(isLeft = true),
     SubRoute.PressAndHold(isLeft = false),
@@ -221,15 +222,14 @@ private class AirPodsPageHost(
 
     override fun openSubPage(route: SubRoute) {
         val macAddress = (backStack.lastOrNull() as? DeviceScreen)?.macAddress ?: return
-        val onlyPage = oldPagesFor(route, capabilities(macAddress), hearingAidAvailable)
-            .flatMap { it.pages }
-            .singleOrNull()
-        when {
-            route !in ConnectedPages && onlyPage != null -> open(onlyPage.screen(macAddress))
-            route in ConnectedPages || route == SubRoute.HearingHealth -> {
-                val (key, flag) = route.encode()
-                open(Screen.AirPodsSubPage(macAddress, key, flag))
-            }
+        if (route in ConnectedPages) {
+            val (key, flag) = route.encode()
+            open(Screen.AirPodsSubPage(macAddress, key, flag))
+        } else {
+            oldPagesFor(route, capabilities(macAddress), hearingAidAvailable)
+                .flatMap { it.pages }
+                .singleOrNull()
+                ?.let { open(it.screen(macAddress)) }
         }
     }
 

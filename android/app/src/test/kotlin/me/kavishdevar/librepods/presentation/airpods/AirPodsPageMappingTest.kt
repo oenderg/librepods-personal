@@ -23,6 +23,9 @@ import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceConnectionState
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.MainTab
+import me.kavishdevar.librepods.ui.Page
+import me.kavishdevar.librepods.ui.SettingSpecs
 import me.kavishdevar.librepods.ui.SubRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -323,12 +326,26 @@ class AirPodsPageMappingTest {
     fun rowsFitTheModel() {
         val pro3 = AirPodsModel.AIRPODS_PRO_3
         val max = AirPodsModel.AIRPODS_MAX_USBC
-        assertEquals(listOf(OldPage.HearingProtection, OldPage.HearingAid), oldPages(SubRoute.HearingHealth, pro3))
-        assertEquals(listOf(OldPage.HearingProtection), oldPages(SubRoute.HearingHealth, pro3, hearingAid = false))
+        assertEquals(listOf(OldPage.HearingAid), oldPages(SubRoute.HearingHealth, pro3))
+        assertEquals(emptyList<OldPage>(), oldPages(SubRoute.HearingHealth, pro3, hearingAid = false))
         assertEquals(emptyList<OldPage>(), oldPages(SubRoute.HearingHealth, max))
         assertEquals(listOf(OldPage.HiResMicrophone), oldPages(SubRoute.Microphone, max))
         assertEquals(listOf(OldPage.HeadGestures), oldPages(SubRoute.ControlsAndGestures, pro3))
         assertEquals(emptyList<OldPage>(), oldPages(SubRoute.ControlsAndGestures, max))
+    }
+
+    @Test
+    fun aPageThatIsNotConnectedHasOneOldPage() {
+        val pages = SettingSpecs.all.filter { !it.demoOnly && !it.notReady }.mapNotNull { it.opens }
+            .filter { route -> generateSequence<Page>(route) { it.parent }.last() == MainTab.AirPods }
+        assertEquals(listOf(SubRoute.PrivacyAndSensors), pages.filter { it !in ConnectedPages })
+        assertEquals(listOf(OldPage.HeartRate), oldPages(SubRoute.PrivacyAndSensors, AirPodsModel.AIRPODS_PRO_3))
+    }
+
+    @Test
+    fun loudSoundReductionNeedsTheModel() {
+        assertTrue(page(model = AirPodsModel.AIRPODS_PRO_2_USBC).info.supportsLoudSoundReduction)
+        assertFalse(page(model = AirPodsModel.AIRPODS_4_ANC).info.supportsLoudSoundReduction)
     }
 
     @Test

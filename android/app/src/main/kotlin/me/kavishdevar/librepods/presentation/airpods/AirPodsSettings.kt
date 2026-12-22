@@ -74,6 +74,7 @@ internal fun deviceSettings(
             null
         },
         optimizedChargeLimit = controls.isOn(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE),
+        en352 = premium(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, BaseCapability.PPE),
     )
 }
 
@@ -160,6 +161,7 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
         },
     )
     is SettingChange.OptimizedChargeLimit -> ControlChange(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, on)
+    is SettingChange.En352 -> ControlChange(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, on)
     else -> null
 }
 
