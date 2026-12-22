@@ -1,0 +1,214 @@
+package dev.oenderg.librepods.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.ui.BatteryPart
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.DeviceActions
+import me.kavishdevar.librepods.ui.DeviceBattery
+import me.kavishdevar.librepods.ui.DeviceConnectionState
+import me.kavishdevar.librepods.ui.DeviceImages
+import me.kavishdevar.librepods.ui.DeviceInfo
+import me.kavishdevar.librepods.ui.DeviceUiState
+import me.kavishdevar.librepods.ui.DevicesUiState
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.ListeningModeState
+
+/** Simulated AirPods. Nothing is saved: every start begins with the same three devices. */
+internal class FakeDevices(
+    private val scope: CoroutineScope,
+    private val connectTime: Duration = 420.milliseconds,
+) : DeviceActions {
+    var state by mutableStateOf(DevicesUiState(devices = InitialDevices, selectedDeviceId = InitialDevices.first().id))
+        private set
+
+    override fun select(deviceId: String) {
+        state = state.copy(selectedDeviceId = deviceId)
+    }
+
+    override fun connect(deviceId: String) {
+        if (state.connectingDeviceId != null) return
+        state = state.copy(connectingDeviceId = deviceId)
+        scope.launch {
+            delay(connectTime)
+            finishConnecting(deviceId)
+        }
+    }
+
+    // Only one device is connected at a time, like a phone switching between AirPods
+    private fun finishConnecting(deviceId: String) {
+        val target = state.device(deviceId)
+        state = if (target == null) {
+            state.copy(connectingDeviceId = null)
+        } else {
+            DevicesUiState(
+                devices = listOf(target.withConnection(DeviceConnectionState.Connected)) +
+                    state.devices.filter { it.id != deviceId }
+                        .map { if (it.connected) it.withConnection(DeviceConnectionState.Nearby) else it },
+                selectedDeviceId = deviceId,
+            )
+        }
+    }
+
+    override fun disconnect(deviceId: String) = update(deviceId) { it.withConnection(DeviceConnectionState.Nearby) }
+
+    override fun forget(deviceId: String) {
+        if (state.devices.size == 1) {
+            // Keep one device to play with
+            update(deviceId) {
+                it.copy(connection = DeviceConnectionState.Offline, lastConnectedLabel = "Last connected just now")
+            }
+            return
+        }
+        val left = state.copy(devices = state.devices.filter { it.id != deviceId })
+        state = if (state.selectedDeviceId == deviceId) left.copy(selectedDeviceId = left.activeDevice?.id) else left
+    }
+
+    override fun rename(deviceId: String, name: String) = update(deviceId) {
+        it.copy(info = it.info.copy(name = name))
+    }
+
+    override fun setListeningMode(deviceId: String, mode: ListeningMode) = updateListening(deviceId) { it.copy(mode = mode) }
+
+    override fun setAdaptiveLevel(deviceId: String, level: Float) = updateListening(deviceId) { it.copy(adaptiveLevel = level) }
+
+    override fun setOffModeAllowed(deviceId: String, allowed: Boolean) = updateListening(deviceId) {
+        val leaveOff = !allowed && it.mode == ListeningMode.Off
+        it.copy(offAllowed = allowed, mode = if (leaveOff) ListeningMode.Adaptive else it.mode)
+    }
+
+    private val previewSteps = mutableMapOf<BatteryPart, Int>()
+
+    /** Steps one battery through its possible looks. */
+    fun cycleBatteryPreview(deviceId: String, part: BatteryPart) {
+        val looks = when (part) {
+            BatteryPart.Left, BatteryPart.Headset -> LeftLooks
+            BatteryPart.Right -> RightLooks
+            BatteryPart.Case -> CaseLooks
+        }
+        val step = ((previewSteps[part] ?: 0) + 1) % looks.size
+        previewSteps[part] = step
+        val look = looks[step]
+        update(deviceId) {
+            it.copy(
+                battery = when (part) {
+                    BatteryPart.Left -> it.battery.copy(left = look)
+                    BatteryPart.Right -> it.battery.copy(right = look)
+                    BatteryPart.Case -> it.battery.copy(case = look)
+                    BatteryPart.Headset -> it.battery.copy(headset = look)
+                },
+            )
+        }
+    }
+
+    private fun update(deviceId: String, change: (DeviceUiState) -> DeviceUiState) {
+        state = state.copy(devices = state.devices.map { if (it.id == deviceId) change(it) else it })
+    }
+
+    private fun updateListening(deviceId: String, change: (ListeningModeState) -> ListeningModeState) =
+        update(deviceId) { it.copy(listeningMode = it.listeningMode?.let(change)) }
+}
+
+private fun DeviceUiState.withConnection(connection: DeviceConnectionState) = copy(
+    connection = connection,
+    lastConnectedLabel = if (connection == DeviceConnectionState.Connected) "Connected now" else connection.label,
+)
+
+private val LeftLooks = listOf(
+    BatteryReading(94), // shares one ring with the right pod at 96%
+    BatteryReading(76, charging = true), // divided charging ring with inward radial line
+    BatteryReading(96, charging = true), // near 100%: no radial line
+    BatteryReading(16), // low battery red
+    BatteryReading(82, stale = true),
+)
+
+private val RightLooks = listOf(
+    BatteryReading(96),
+    BatteryReading(78, charging = true), // shares one ring with the left pod at 76% charging
+    BatteryReading(97, charging = true), // shares one ring with the left pod at 96% charging
+    BatteryReading(84, stale = true), // shares one ring with the left pod at 82% stale
+)
+
+private val CaseLooks = listOf(
+    BatteryReading(80, charging = true),
+    BatteryReading(96, charging = true),
+    BatteryReading(62),
+    BatteryReading(15),
+    BatteryReading(74, stale = true), // lid closed
+)
+
+private val InitialListening = ListeningModeState(mode = ListeningMode.Adaptive, adaptiveLevel = 0.55f)
+
+private val InitialDevices = listOf(
+    DeviceUiState(
+        id = "app3",
+        info = DeviceInfo(
+            name = "AirPods Pro 3",
+            modelName = "AirPods Pro (3rd gen)",
+            modelNumber = "A3063",
+            firmwareVersion = "9B47",
+            serialNumber = "DEMO00000001",
+            images = DeviceImages(
+                main = R.drawable.img_airpods_pro_3_buds,
+                left = R.drawable.img_airpods_pro_3_left,
+                right = R.drawable.img_airpods_pro_3_right,
+                case = R.drawable.img_airpods_pro_3_case,
+            ),
+            supportsHeartRate = true,
+        ),
+        connection = DeviceConnectionState.Connected,
+        lastConnectedLabel = "Connected now",
+        battery = DeviceBattery(
+            left = BatteryReading(94),
+            right = BatteryReading(96),
+            case = BatteryReading(80, charging = true),
+        ),
+        listeningMode = InitialListening,
+    ),
+    DeviceUiState(
+        id = "app2",
+        info = DeviceInfo(
+            name = "AirPods Pro 2",
+            modelName = "AirPods Pro (2nd gen)",
+            modelNumber = "A2931",
+            firmwareVersion = "7E93",
+            serialNumber = "DEMO00000002",
+            images = DeviceImages(
+                main = R.drawable.img_airpods_pro_2_buds,
+                left = R.drawable.img_airpods_pro_2_left,
+                right = R.drawable.img_airpods_pro_2_right,
+                case = R.drawable.img_airpods_pro_3_case,
+            ),
+        ),
+        connection = DeviceConnectionState.Nearby,
+        lastConnectedLabel = "Nearby",
+        battery = DeviceBattery(
+            left = BatteryReading(88),
+            right = BatteryReading(79),
+            case = BatteryReading(64),
+        ),
+        listeningMode = InitialListening,
+    ),
+    DeviceUiState(
+        id = "apmax",
+        info = DeviceInfo(
+            name = "AirPods Max",
+            modelName = "AirPods Max (USB-C)",
+            modelNumber = "A3184",
+            firmwareVersion = "7E99",
+            serialNumber = "DEMO00000003",
+            images = DeviceImages(main = R.drawable.img_airpods_max_2_blue),
+            overEar = true,
+        ),
+        connection = DeviceConnectionState.Offline,
+        lastConnectedLabel = "4 days ago",
+        battery = DeviceBattery(headset = BatteryReading(52)),
+        listeningMode = InitialListening,
+    ),
+)
