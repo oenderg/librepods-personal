@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import me.kavishdevar.librepods.ui.BatteryPart
 import me.kavishdevar.librepods.ui.DeviceConnectionState
+import me.kavishdevar.librepods.ui.EqualizerBand
+import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -30,6 +32,15 @@ class FakeDevicesTest {
         assertEquals(ListeningMode.Transparency, fake.state.device("app3")?.listeningMode?.mode)
         assertEquals(0.2f, fake.state.device("app3")?.listeningMode?.adaptiveLevel)
         assertEquals(ListeningMode.Adaptive, fake.state.device("app2")?.listeningMode?.mode)
+    }
+
+    @Test
+    fun equalizerBandsSurviveTurningItOff() {
+        fake.setCustomEqualizer("app3", true)
+        fake.setEqualizerBand("app3", EqualizerBand.Mid, 0.8f)
+        fake.setCustomEqualizer("app3", false)
+        assertEquals(EqualizerState(custom = false, mid = 0.8f), fake.state.device("app3")?.equalizer)
+        assertEquals(EqualizerState(), fake.state.device("app2")?.equalizer)
     }
 
     @Test

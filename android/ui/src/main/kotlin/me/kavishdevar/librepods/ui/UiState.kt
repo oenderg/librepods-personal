@@ -540,7 +540,6 @@ class LibrePodsUiState(
 
     // Audio & Routing (IMG_0334)
     var personalizedVolume by mutableStateOf(false)
-    var conversationAwareness by mutableStateOf(true)
     var automaticEarDetection by mutableStateOf(true)
     var smartRoutingMode by mutableStateOf("Automatically")
     var smartRoutingHoldBootReconnect by mutableStateOf(true)
@@ -551,12 +550,6 @@ class LibrePodsUiState(
     var hiResMicOnlyBtApps by mutableStateOf(true)
     var pauseWhenFallingAsleep by mutableStateOf(true)
     var chargingCaseSounds by mutableStateOf(true)
-
-    // Equalizer (IMG_0338)
-    var eqCustomEnabled by mutableStateOf(false)
-    var eqLow by mutableFloatStateOf(0.5f)
-    var eqMid by mutableFloatStateOf(0.5f)
-    var eqHigh by mutableFloatStateOf(0.5f)
 
     // Hearing Health (IMG_0335–0337, IMG_0358–0359)
     var loudSoundReduction by mutableStateOf(true)

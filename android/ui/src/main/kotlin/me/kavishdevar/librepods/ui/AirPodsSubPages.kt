@@ -121,9 +121,17 @@ internal fun SubRouteHost(
     actions: DeviceActions,
     dark: Boolean,
 ) {
+    val device = devices().activeDevice
+    val hostRows = device?.let { state.host.hostRows(route, it) }
+    if (hostRows != null && route != SubRoute.AudioAndRouting && route != SubRoute.Equalizer) {
+        SubPageScaffold(title = route.hostRowsTitle, dark = dark, onBack = { state.pop() }) {
+            HostRows(hostRows, dark)
+        }
+        return
+    }
     when (route) {
-        SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, devices().activeDevice, actions, dark)
-        SubRoute.Equalizer -> EqualizerSubPage(state, dark)
+        SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, device, hostRows, actions, dark)
+        SubRoute.Equalizer -> EqualizerSubPage(state, device, actions, dark)
         SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, dark)
         SubRoute.Microphone -> MicrophoneSubPage(state, dark)
         SubRoute.HearingHealth -> HearingHealthSubPage(state, dark)
@@ -148,15 +156,60 @@ internal fun SubRouteHost(
     }
 }
 
-/** Matches IMG_0334 — Audio & Routing (ColorOS-native grouped layout) */
+private val SubRoute.hostRowsTitle: String
+    get() = when (this) {
+        SubRoute.HearingHealth -> "Hearing Health"
+        SubRoute.ControlsAndGestures -> "Controls & Gestures"
+        else -> ""
+    }
+
+@Composable
+private fun EqualizerRow(state: LibrePodsUiState, equalizer: EqualizerState, dark: Boolean) {
+    NavRow(
+        title = "Equalizer",
+        value = if (equalizer.custom) "Custom" else "Recommended",
+        dark = dark,
+        onClick = { state.push(SubRoute.Equalizer) },
+    )
+}
+
+@Composable
+private fun OffModeGroup(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
+    val listening = device?.listeningMode?.takeIf { it.offSettingSupported } ?: return
+    Group(
+        footer = "When on, AirPods listening modes include an Off option. Your hearing is not protected when the listening mode is set to Off.",
+    ) {
+        HighlightSlot("off_listening_mode", state, dark) {
+            SwitchRow(
+                title = "Off Listening Mode",
+                checked = listening.offAllowed,
+                onCheckedChange = { actions.setOffModeAllowed(device.id, it) },
+                dark = dark,
+            )
+        }
+    }
+}
+
+/**
+ * Matches IMG_0334 — Audio & Routing (ColorOS-native grouped layout). With [hostRows], only the connected parts
+ * and those rows are shown.
+ */
 @Composable
 private fun AudioAndRoutingSubPage(
     state: LibrePodsUiState,
     device: DeviceUiState?,
+    hostRows: List<HostRowGroup>?,
     actions: DeviceActions,
     dark: Boolean,
 ) {
     SubPageScaffold(title = "Audio & Routing", dark = dark, onBack = { state.pop() }) {
+        if (hostRows != null) {
+            device?.equalizer?.let { Group { EqualizerRow(state, it, dark) } }
+            OffModeGroup(state, device, actions, dark)
+            HostRows(hostRows, dark)
+            return@SubPageScaffold
+        }
+
         Group(title = "Adaptive Audio") {
             HighlightSlot("personalized_volume", state, dark) {
                 SwitchRow(
@@ -189,13 +242,10 @@ private fun AudioAndRoutingSubPage(
         }
 
         Group(title = "Sound") {
-            NavRow(
-                title = "Equalizer",
-                value = if (state.eqCustomEnabled) "Custom" else "Recommended",
-                dark = dark,
-                onClick = { state.push(SubRoute.Equalizer) },
-            )
-            Divider()
+            device?.equalizer?.let {
+                EqualizerRow(state, it, dark)
+                Divider()
+            }
             NavRow(
                 title = "Microphone",
                 value = state.microphoneMode.shortLabel,
@@ -224,20 +274,7 @@ private fun AudioAndRoutingSubPage(
             }
         }
 
-        device?.listeningMode?.let { listening ->
-            Group(
-                footer = "When on, AirPods listening modes include an Off option. Your hearing is not protected when the listening mode is set to Off.",
-            ) {
-                HighlightSlot("off_listening_mode", state, dark) {
-                    SwitchRow(
-                        title = "Off Listening Mode",
-                        checked = listening.offAllowed,
-                        onCheckedChange = { actions.setOffModeAllowed(device.id, it) },
-                        dark = dark,
-                    )
-                }
-            }
-        }
+        OffModeGroup(state, device, actions, dark)
     }
 }
 
@@ -321,55 +358,50 @@ private fun eqRainbowColor(yOffset: Float, maxOffset: Float): Color {
 
 /** Matches iPadOS 27 AirPods Equalizer: media preview bar, MID band shading, baseline dots / live spectrum, draggable curve & Liquid Glass loupe. */
 @Composable
-private fun EqualizerSubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun EqualizerSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
 
     SubPageScaffold(title = "Equalizer", dark = dark, onBack = { state.pop() }) {
+        val equalizer = device?.equalizer ?: return@SubPageScaffold
         Group(
             footer = "AirPods are designed and engineered to faithfully represent music, TV shows, movies, and calls. If you prefer a different sound profile, you can customize how AirPods represent any audio played.",
         ) {
             CheckRow(
                 title = "Recommended",
-                selected = !state.eqCustomEnabled,
+                selected = !equalizer.custom,
                 dark = dark,
-                onClick = { state.eqCustomEnabled = false },
+                onClick = { if (equalizer.custom) actions.setCustomEqualizer(device.id, false) },
             )
             Divider()
             CheckRow(
                 title = "Custom",
-                selected = state.eqCustomEnabled,
+                selected = equalizer.custom,
                 dark = dark,
-                onClick = { state.eqCustomEnabled = true },
+                onClick = { if (!equalizer.custom) actions.setCustomEqualizer(device.id, true) },
             )
         }
 
         AnimatedVisibility(
-            visible = state.eqCustomEnabled,
+            visible = equalizer.custom,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Group {
                     AppleStyleEqualizerCard(
-                        low = state.eqLow,
-                        mid = state.eqMid,
-                        high = state.eqHigh,
+                        low = equalizer.low,
+                        mid = equalizer.mid,
+                        high = equalizer.high,
                         onBandChange = { band, next ->
-                            when (band) {
-                                0 -> state.eqLow = next
-                                1 -> state.eqMid = next
-                                else -> state.eqHigh = next
-                            }
+                            actions.setEqualizerBand(device.id, EqualizerBand.entries[band], next)
                         },
                         mediaListener = state.host.mediaListener,
                         dark = dark,
                     )
                 }
 
-                val isDefault = abs(state.eqLow - 0.5f) < 0.005f &&
-                    abs(state.eqMid - 0.5f) < 0.005f &&
-                    abs(state.eqHigh - 0.5f) < 0.005f
+                val isDefault = listOf(equalizer.low, equalizer.mid, equalizer.high).all { abs(it - 0.5f) < 0.005f }
 
                 Group {
                     Box(
@@ -377,9 +409,7 @@ private fun EqualizerSubPage(state: LibrePodsUiState, dark: Boolean) {
                             .fillMaxWidth()
                             .clickable(enabled = !isDefault) {
                                 view.couiTick()
-                                state.eqLow = 0.5f
-                                state.eqMid = 0.5f
-                                state.eqHigh = 0.5f
+                                EqualizerBand.entries.forEach { actions.setEqualizerBand(device.id, it, 0.5f) }
                             }
                             .padding(vertical = 15.dp),
                         contentAlignment = Alignment.Center,
@@ -1352,11 +1382,7 @@ private fun ControlsAndGesturesSubPage(state: LibrePodsUiState, dark: Boolean) {
 private fun PressAndHoldSubPage(isLeft: Boolean, state: LibrePodsUiState, device: DeviceUiState?, dark: Boolean) {
     val action = if (isLeft) state.leftPressHoldAction else state.rightPressHoldAction
     val cycleList = if (isLeft) state.leftCycleModes else state.rightCycleModes
-    val modes = if (device?.listeningMode?.offAllowed == true) {
-        listOf(ListeningMode.Off, ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
-    } else {
-        listOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
-    }
+    val modes = device?.listeningMode?.modes.orEmpty()
 
     SubPageScaffold(title = if (isLeft) "Left" else "Right", dark = dark, onBack = { state.pop() }) {
         Group {
@@ -1852,14 +1878,16 @@ internal fun VersionInfoSheet(
                     showChevron = false,
                     copyValue = info.firmwareVersion,
                 )
-                Divider()
-                NavRow(
-                    title = "Case Firmware",
-                    value = "75.10.2",
-                    dark = dark,
-                    showChevron = false,
-                    copyValue = "75.10.2",
-                )
+                info.caseFirmwareVersion?.let { version ->
+                    Divider()
+                    NavRow(
+                        title = "Case Firmware",
+                        value = version,
+                        dark = dark,
+                        showChevron = false,
+                        copyValue = version,
+                    )
+                }
                 Divider()
                 NavRow(
                     title = "Model Number",

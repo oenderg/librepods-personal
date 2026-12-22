@@ -8,6 +8,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryPart
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.DeviceActions
@@ -17,6 +18,8 @@ import me.kavishdevar.librepods.ui.DeviceImages
 import me.kavishdevar.librepods.ui.DeviceInfo
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.DevicesUiState
+import me.kavishdevar.librepods.ui.EqualizerBand
+import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
 
@@ -83,6 +86,18 @@ internal class FakeDevices(
         it.copy(offAllowed = allowed, mode = if (leaveOff) ListeningMode.Adaptive else it.mode)
     }
 
+    override fun setConversationAwareness(deviceId: String, enabled: Boolean) = update(deviceId) {
+        it.copy(conversationAwareness = enabled)
+    }
+
+    override fun setCustomEqualizer(deviceId: String, custom: Boolean) = update(deviceId) {
+        it.copy(equalizer = it.equalizer?.copy(custom = custom))
+    }
+
+    override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) = update(deviceId) {
+        it.copy(equalizer = it.equalizer?.with(band, level))
+    }
+
     private val previewSteps = mutableMapOf<BatteryPart, Int>()
 
     /** Steps one battery through its possible looks. */
@@ -120,24 +135,32 @@ private fun DeviceUiState.withConnection(connection: DeviceConnectionState) = co
     lastConnectedLabel = if (connection == DeviceConnectionState.Connected) "Connected now" else connection.label,
 )
 
+private fun charging(percent: Int) = BatteryReading(percent, BatteryCharge.Charging)
+private fun optimized(percent: Int) = BatteryReading(percent, BatteryCharge.Optimized)
+
 private val LeftLooks = listOf(
     BatteryReading(94), // shares one ring with the right pod at 96%
-    BatteryReading(76, charging = true), // divided charging ring with inward radial line
-    BatteryReading(96, charging = true), // near 100%: no radial line
+    charging(76),
+    optimized(76), // below the limit: the tick is still gray
+    optimized(84), // limit reached: filled up to the tick
+    optimized(11),
+    charging(96),
     BatteryReading(16), // low battery red
     BatteryReading(82, stale = true),
 )
 
 private val RightLooks = listOf(
     BatteryReading(96),
-    BatteryReading(78, charging = true), // shares one ring with the left pod at 76% charging
-    BatteryReading(97, charging = true), // shares one ring with the left pod at 96% charging
+    charging(78), // shares one ring with the left pod at 76% charging
+    optimized(78), // shares one ring with the left pod at 76% on optimized charging
+    charging(97), // shares one ring with the left pod at 96% charging
     BatteryReading(84, stale = true), // shares one ring with the left pod at 82% stale
 )
 
 private val CaseLooks = listOf(
-    BatteryReading(80, charging = true),
-    BatteryReading(96, charging = true),
+    charging(80),
+    optimized(80),
+    charging(5),
     BatteryReading(62),
     BatteryReading(15),
     BatteryReading(74, stale = true), // lid closed
@@ -161,15 +184,18 @@ private val InitialDevices = listOf(
                 case = R.drawable.img_airpods_pro_3_case,
             ),
             supportsHeartRate = true,
+            caseFirmwareVersion = "75.10.2",
         ),
         connection = DeviceConnectionState.Connected,
         lastConnectedLabel = "Connected now",
         battery = DeviceBattery(
             left = BatteryReading(94),
             right = BatteryReading(96),
-            case = BatteryReading(80, charging = true),
+            case = charging(80),
         ),
         listeningMode = InitialListening,
+        conversationAwareness = true,
+        equalizer = EqualizerState(),
     ),
     DeviceUiState(
         id = "app2",
@@ -179,6 +205,7 @@ private val InitialDevices = listOf(
             modelNumber = "A2931",
             firmwareVersion = "7E93",
             serialNumber = "DEMO00000002",
+            caseFirmwareVersion = "75.10.2",
             images = DeviceImages(
                 main = R.drawable.img_airpods_pro_2_buds,
                 left = R.drawable.img_airpods_pro_2_left,
@@ -194,6 +221,8 @@ private val InitialDevices = listOf(
             case = BatteryReading(64),
         ),
         listeningMode = InitialListening,
+        conversationAwareness = true,
+        equalizer = EqualizerState(),
     ),
     DeviceUiState(
         id = "apmax",
@@ -210,5 +239,7 @@ private val InitialDevices = listOf(
         lastConnectedLabel = "4 days ago",
         battery = DeviceBattery(headset = BatteryReading(52)),
         listeningMode = InitialListening,
+        conversationAwareness = true,
+        equalizer = EqualizerState(),
     ),
 )

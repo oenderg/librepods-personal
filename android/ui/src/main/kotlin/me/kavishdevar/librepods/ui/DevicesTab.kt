@@ -364,27 +364,27 @@ private fun DeviceStatusCard(
                             kind = CouiTextKind.ItemSummary,
                             color = pageColors.summary,
                         )
-                        ListeningModeBarExpanding(
-                            selectedMode = listening.mode,
-                            includeOff = listening.offAllowed,
-                            adaptiveLevel = listening.adaptiveLevel,
+                        ListeningModeSelector(
+                            listening = listening,
+                            onSelect = { actions.setListeningMode(device.id, it) },
                             onAdaptiveLevelChange = { actions.setAdaptiveLevel(device.id, it) },
                             dark = dark,
                             darkPillStyle = state.darkPillStyle,
-                            onSelect = { actions.setListeningMode(device.id, it) },
                         )
                     }
 
-                    Divider()
+                    if (device.conversationAwareness != null) Divider()
                 }
 
                 // Quick Conversation Awareness toggle
-                SwitchRow(
-                    title = "Conversation Awareness",
-                    checked = state.conversationAwareness,
-                    onCheckedChange = { state.conversationAwareness = it },
-                    dark = dark,
-                )
+                device.conversationAwareness?.let { enabled ->
+                    SwitchRow(
+                        title = "Conversation Awareness",
+                        checked = enabled,
+                        onCheckedChange = { actions.setConversationAwareness(device.id, it) },
+                        dark = dark,
+                    )
+                }
             }
         }
 
@@ -529,7 +529,7 @@ internal fun CompactBatteryChip(
     dark: Boolean,
     iconHeight: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
-    val (_, charging, stale) = reading
+    val stale = reading.stale
     val subColor = when {
         stale -> if (dark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.28f)
         else -> if (dark) Color(0xFFAEAEB2) else Color(0xFF63636A)
@@ -543,7 +543,7 @@ internal fun CompactBatteryChip(
             modifier = Modifier.size(width = iconHeight * aspect, height = iconHeight),
         )
         Text(text = reading.label, fontSize = 12.sp, color = subColor, fontWeight = FontWeight.Medium)
-        if (charging && !stale) {
+        if (reading.charging && !stale) {
             Icon(
                 imageVector = AppIcons.bolt(),
                 contentDescription = "Charging",

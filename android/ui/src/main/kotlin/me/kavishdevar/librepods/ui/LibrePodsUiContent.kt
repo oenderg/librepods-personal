@@ -59,6 +59,18 @@ fun LibrePodsMainScreen(
     }
 }
 
+/** The AirPods page on its own, for a host with its own navigation. Back calls [LibrePodsUiHost.closeSubPage]. */
+@Composable
+fun LibrePodsDevicePage(
+    state: LibrePodsUiState,
+    devices: () -> DevicesUiState,
+    actions: DeviceActions,
+) {
+    LibrePodsWindow(state) { dark ->
+        DevicePage(state = state, devices = devices, actions = actions, dark = dark)
+    }
+}
+
 /** Whole content of the activity that the host opens for [LibrePodsUiHost.openSubPage]. */
 @Composable
 fun LibrePodsSubPage(

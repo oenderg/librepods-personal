@@ -38,7 +38,44 @@ class DeviceUiStateTest {
         assertTrue(DeviceBattery(BatteryReading(94), BatteryReading(96)).podsCombined)
         assertEquals("94%", DeviceBattery(BatteryReading(96), BatteryReading(94)).combinedPods.label)
         assertFalse(DeviceBattery(BatteryReading(90), BatteryReading(96)).podsCombined)
-        assertFalse(DeviceBattery(BatteryReading(94, charging = true), BatteryReading(96)).podsCombined)
+        assertFalse(DeviceBattery(BatteryReading(94, BatteryCharge.Charging), BatteryReading(96)).podsCombined)
+    }
+
+    @Test
+    fun optimizedChargingHasItsOwnRing() {
+        val optimized = BatteryReading(76, BatteryCharge.Optimized)
+        val charging = BatteryReading(76, BatteryCharge.Charging)
+        assertTrue(optimized.charging)
+        assertFalse(DeviceBattery(optimized, charging).podsCombined)
+        assertTrue(DeviceBattery(optimized, optimized).podsCombined)
+    }
+
+    @Test
+    fun theTickBelongsToOptimizedChargingAndStaysPut() {
+        for (percent in listOf(1, 11, 50, 84, 100)) {
+            assertTrue(BatteryReading(percent, BatteryCharge.Optimized).showsLimit)
+            assertFalse(BatteryReading(percent, BatteryCharge.Charging).showsLimit)
+            assertFalse(BatteryReading(percent).showsLimit)
+        }
+        assertFalse(BatteryReading(50, BatteryCharge.Optimized, stale = true).showsLimit)
+    }
+
+    @Test
+    fun optimizedChargingFillsTheRingOnlyUpToTheTick() {
+        assertEquals(0.76f, BatteryReading(76, BatteryCharge.Optimized).ringFraction())
+        assertEquals(OptimizedLimitPosition, BatteryReading(84, BatteryCharge.Optimized).ringFraction())
+        assertEquals(OptimizedLimitPosition, BatteryReading(100, BatteryCharge.Optimized).ringFraction())
+        assertEquals(1f, BatteryReading(100, BatteryCharge.Charging).ringFraction())
+    }
+
+    @Test
+    fun modesFitTheModel() {
+        val pro1 = ListeningModeState(ListeningMode.Transparency, adaptiveSupported = false)
+        assertEquals(listOf(ListeningMode.Transparency, ListeningMode.NoiseCancellation), pro1.modes)
+        assertFalse(ListeningMode.Off in ListeningModeState(ListeningMode.Adaptive).modes)
+        assertTrue(ListeningMode.Off in ListeningModeState(ListeningMode.Adaptive, offAllowed = true).modes)
+        // The AirPods can be in Off although it's hidden; the selector must not show another mode instead
+        assertTrue(ListeningMode.Off in ListeningModeState(ListeningMode.Off).modes)
     }
 
     @Test

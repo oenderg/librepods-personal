@@ -8,6 +8,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -346,6 +348,9 @@ internal val LocalSpringOverscroll = staticCompositionLocalOf { false }
  * - Applies Page Scale (`0.8f..1.1f`) via [LocalDensity] while leaving system `fontScale` intact
  * - Syncs status/navigation bar icon appearance cleanly
  */
+private val DefaultShapes = Shapes()
+private val DefaultTypography = Typography()
+
 @Composable
 internal fun LibrePodsAppTheme(
     state: LibrePodsUiState,
@@ -410,7 +415,8 @@ internal fun LibrePodsAppTheme(
         LocalSpringOverscroll provides state.springOverscroll,
         LocalCouiContourGlowEnabled provides state.contourGlow,
     ) {
-        MaterialTheme(colorScheme = materialScheme) {
+        // Explicit, or fonts and shapes would come from the theme of the app around this one
+        MaterialTheme(colorScheme = materialScheme, shapes = DefaultShapes, typography = DefaultTypography) {
             CouiTheme(
                 darkTheme = dark,
                 colorScheme = couiColors,

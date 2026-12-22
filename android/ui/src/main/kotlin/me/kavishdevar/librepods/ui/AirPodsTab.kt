@@ -108,6 +108,10 @@ internal fun AirPodsTab(
     val view = LocalView.current
     var showForgetDialog by remember { mutableStateOf(false) }
     val showVersionSheet = remember { mutableStateOf(false) }
+    val host = state.host
+    val simulated = host.demoTools != null
+    val hasHearingPage = host.hostRows(SubRoute.HearingHealth, device)?.isEmpty() != true
+    val hasControlsPage = host.hostRows(SubRoute.ControlsAndGestures, device)?.isEmpty() != true
     var serialRevealed by remember(device.id) { mutableStateOf(false) }
 
     // 3-way Hero Concept Switcher (hidden by default; toggleable in Settings -> Appearance)
@@ -224,14 +228,12 @@ internal fun AirPodsTab(
                     color = pageColors.summary,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
-                ListeningModeBarExpanding(
-                    selectedMode = listening.mode,
-                    includeOff = listening.offAllowed,
-                    adaptiveLevel = listening.adaptiveLevel,
+                ListeningModeSelector(
+                    listening = listening,
+                    onSelect = { actions.setListeningMode(device.id, it) },
                     onAdaptiveLevelChange = { actions.setAdaptiveLevel(device.id, it) },
                     dark = dark,
                     darkPillStyle = state.darkPillStyle,
-                    onSelect = { actions.setListeningMode(device.id, it) },
                     enabled = isConnected,
                 )
             }
@@ -239,21 +241,23 @@ internal fun AirPodsTab(
     }
 
     // Quick Conversation Awareness toggle directly beneath Listening Mode
-    Group {
-        HighlightSlot("conversation_awareness", state, dark) {
-            SwitchRow(
-                title = "Conversation Awareness",
-                checked = state.conversationAwareness,
-                onCheckedChange = { state.conversationAwareness = it },
-                dark = dark,
-                enabled = isConnected,
-            )
+    device.conversationAwareness?.let { enabled ->
+        Group {
+            HighlightSlot("conversation_awareness", state, dark) {
+                SwitchRow(
+                    title = "Conversation Awareness",
+                    checked = enabled,
+                    onCheckedChange = { actions.setConversationAwareness(device.id, it) },
+                    dark = dark,
+                    enabled = isConnected,
+                )
+            }
         }
     }
 
     // Volume slider (toggleable from Settings -> Appearance; disabled while disconnected)
     AnimatedVisibility(
-        visible = state.showVolumeSlider,
+        visible = simulated && state.showVolumeSlider,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
@@ -276,22 +280,26 @@ internal fun AirPodsTab(
             enabled = isConnected,
             onClick = { state.push(SubRoute.AudioAndRouting) },
         )
-        Divider()
-        NavRow(
-            title = "Hearing Health",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.hearingHealth(badge = true), IosBlue) },
-            enabled = isConnected,
-            onClick = { state.push(SubRoute.HearingHealth) },
-        )
-        Divider()
-        NavRow(
-            title = "Controls & Gestures",
-            dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.controls(), IosGrayBadge) },
-            enabled = isConnected,
-            onClick = { state.push(SubRoute.ControlsAndGestures) },
-        )
+        if (hasHearingPage) {
+            Divider()
+            NavRow(
+                title = "Hearing Health",
+                dark = dark,
+                leadingBadge = { SquircleIconBadge(AppIcons.hearingHealth(badge = true), IosBlue) },
+                enabled = isConnected,
+                onClick = { state.push(SubRoute.HearingHealth) },
+            )
+        }
+        if (hasControlsPage) {
+            Divider()
+            NavRow(
+                title = "Controls & Gestures",
+                dark = dark,
+                leadingBadge = { SquircleIconBadge(AppIcons.controls(), IosGrayBadge) },
+                enabled = isConnected,
+                onClick = { state.push(SubRoute.ControlsAndGestures) },
+            )
+        }
         Divider()
         NavRow(
             title = "Accessibility",
@@ -333,42 +341,51 @@ internal fun AirPodsTab(
                 onCommit = { actions.rename(device.id, it) },
             )
         }
-        Divider()
-        NavRow(
-            title = "Model Name",
-            value = info.modelName,
-            dark = dark,
-            showChevron = false,
-            copyValue = info.modelName,
-        )
-        Divider()
-        NavRow(
-            title = "Model Number",
-            value = info.modelNumber,
-            dark = dark,
-            showChevron = false,
-            copyValue = info.modelNumber,
-        )
-        Divider()
-        HighlightSlot("serial_number", state, dark) {
+        // Empty until the AirPods have connected to the host app once
+        if (info.modelName.isNotEmpty()) {
+            Divider()
             NavRow(
-                title = "Serial Number",
-                value = if (serialRevealed) info.serialNumber else info.serialMasked,
+                title = "Model Name",
+                value = info.modelName,
                 dark = dark,
                 showChevron = false,
-                copyValue = info.serialNumber,
-                onClick = { serialRevealed = !serialRevealed },
+                copyValue = info.modelName,
             )
         }
-        Divider()
-        HighlightSlot("firmware_version", state, dark) {
+        if (info.modelNumber.isNotEmpty()) {
+            Divider()
             NavRow(
-                title = "Version",
-                value = info.firmwareVersion,
+                title = "Model Number",
+                value = info.modelNumber,
                 dark = dark,
-                copyValue = info.firmwareVersion,
-                onClick = { showVersionSheet.value = true },
+                showChevron = false,
+                copyValue = info.modelNumber,
             )
+        }
+        if (info.serialNumber.isNotEmpty()) {
+            Divider()
+            HighlightSlot("serial_number", state, dark) {
+                NavRow(
+                    title = "Serial Number",
+                    value = if (serialRevealed) info.serialNumber else info.serialMasked,
+                    dark = dark,
+                    showChevron = false,
+                    copyValue = info.serialNumber,
+                    onClick = { serialRevealed = !serialRevealed },
+                )
+            }
+        }
+        if (info.firmwareVersion.isNotEmpty()) {
+            Divider()
+            HighlightSlot("firmware_version", state, dark) {
+                NavRow(
+                    title = "Version",
+                    value = info.firmwareVersion,
+                    dark = dark,
+                    copyValue = info.firmwareVersion,
+                    onClick = { showVersionSheet.value = true },
+                )
+            }
         }
     }
 
@@ -390,14 +407,18 @@ internal fun AirPodsTab(
                 }
             },
         )
-        Divider()
-        ActionRow(
-            title = "Forget This Device",
-            dark = dark,
-            color = IosRed,
-            onClick = { showForgetDialog = true },
-        )
+        if (simulated) {
+            Divider()
+            ActionRow(
+                title = "Forget This Device",
+                dark = dark,
+                color = IosRed,
+                onClick = { showForgetDialog = true },
+            )
+        }
     }
+
+    HostRows(host.hostRows(null, device), dark)
 
     VersionInfoSheet(
         info = info,
@@ -701,6 +722,19 @@ private fun InlineEditableNameRow(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The host's own pages, see [LibrePodsUiHost.hostRows]. */
+@Composable
+internal fun HostRows(groups: List<HostRowGroup>?, dark: Boolean) {
+    groups?.forEach { group ->
+        Group(title = group.title) {
+            group.rows.forEachIndexed { index, row ->
+                if (index > 0) Divider()
+                NavRow(title = row.title, subtitle = row.subtitle, dark = dark, onClick = row.onClick)
             }
         }
     }

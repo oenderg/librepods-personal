@@ -37,15 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -62,8 +58,6 @@ import com.itos.coui.segmentbutton.SegmentedControl
 import com.itos.coui.theme.CouiTheme
 import me.kavishdevar.librepods.ui.couikit.AdaptiveExpandingSegmentedControl
 import me.kavishdevar.librepods.ui.couikit.AdaptiveFillPillSegmentedControl
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 internal fun HeroConceptSwitcher(
@@ -121,10 +115,41 @@ private fun DarkPillStyle.palette(): DarkModePillPalette = when (this) {
     )
 }
 
+/** The listening mode selector for a device: with the Adaptive slider, or a plain one for models without Adaptive. */
 @Composable
-internal fun ListeningModeBarExpanding(
+internal fun ListeningModeSelector(
+    listening: ListeningModeState,
+    onSelect: (ListeningMode) -> Unit,
+    onAdaptiveLevelChange: (Float) -> Unit,
+    dark: Boolean,
+    darkPillStyle: DarkPillStyle,
+    enabled: Boolean = true,
+) {
+    if (listening.adaptiveSupported) {
+        ListeningModeBarExpanding(
+            selectedMode = listening.mode,
+            modes = listening.modes,
+            adaptiveLevel = listening.adaptiveLevel,
+            onAdaptiveLevelChange = onAdaptiveLevelChange,
+            dark = dark,
+            darkPillStyle = darkPillStyle,
+            onSelect = onSelect,
+            enabled = enabled,
+        )
+    } else {
+        ListeningModeBar(
+            selectedMode = listening.mode,
+            modes = listening.modes,
+            dark = dark,
+            onSelect = { if (enabled) onSelect(it) },
+        )
+    }
+}
+
+@Composable
+private fun ListeningModeBarExpanding(
     selectedMode: ListeningMode,
-    includeOff: Boolean,
+    modes: List<ListeningMode>,
     adaptiveLevel: Float,
     onAdaptiveLevelChange: (Float) -> Unit,
     dark: Boolean,
@@ -133,22 +158,6 @@ internal fun ListeningModeBarExpanding(
     showLabels: Boolean = true,
     enabled: Boolean = true,
 ) {
-    val modes = remember(includeOff) {
-        if (includeOff) {
-            listOf(
-                ListeningMode.Off,
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        } else {
-            listOf(
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        }
-    }
     val adaptiveIndex = modes.indexOf(ListeningMode.Adaptive)
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val pageColors = CouiPageDefaults.themeColors(dark)
@@ -167,7 +176,7 @@ internal fun ListeningModeBarExpanding(
     }
     val view = LocalView.current
 
-    key(modes.size) {
+    key(modes) {
         AdaptiveExpandingSegmentedControl(
             count = modes.size,
             adaptiveIndex = adaptiveIndex,
@@ -215,7 +224,7 @@ internal fun ListeningModeBarExpanding(
 @Composable
 internal fun ListeningModeBarFillPill(
     selectedMode: ListeningMode,
-    includeOff: Boolean,
+    modes: List<ListeningMode>,
     adaptiveLevel: Float,
     onAdaptiveLevelChange: (Float) -> Unit,
     dark: Boolean,
@@ -223,22 +232,6 @@ internal fun ListeningModeBarFillPill(
     onSelect: (ListeningMode) -> Unit,
     showLabels: Boolean = true,
 ) {
-    val modes = remember(includeOff) {
-        if (includeOff) {
-            listOf(
-                ListeningMode.Off,
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        } else {
-            listOf(
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        }
-    }
     val adaptiveIndex = modes.indexOf(ListeningMode.Adaptive)
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val pageColors = CouiPageDefaults.themeColors(dark)
@@ -246,7 +239,7 @@ internal fun ListeningModeBarFillPill(
     val accent = if (dark) darkPalette.activeIcon else Color(0xFF007AFF)
     val view = LocalView.current
 
-    key(modes.size) {
+    key(modes) {
         AdaptiveFillPillSegmentedControl(
             count = modes.size,
             adaptiveIndex = adaptiveIndex,
@@ -294,29 +287,13 @@ internal fun ListeningModeBarFillPill(
 }
 
 @Composable
-internal fun ListeningModeBar(
+private fun ListeningModeBar(
     selectedMode: ListeningMode,
-    includeOff: Boolean,
+    modes: List<ListeningMode>,
     dark: Boolean,
     onSelect: (ListeningMode) -> Unit,
     showLabels: Boolean = true,
 ) {
-    val modes = remember(includeOff) {
-        if (includeOff) {
-            listOf(
-                ListeningMode.Off,
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        } else {
-            listOf(
-                ListeningMode.Transparency,
-                ListeningMode.Adaptive,
-                ListeningMode.NoiseCancellation,
-            )
-        }
-    }
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val pageColors = CouiPageDefaults.themeColors(dark)
     val accent = CouiTheme.colorSchemeFor(dark).controlAccent
@@ -325,7 +302,7 @@ internal fun ListeningModeBar(
     val iconSize = selectorHeight * 0.50f
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        key(modes.size) {
+        key(modes) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -725,112 +702,6 @@ internal fun Ios26HeroHeader(
     }
 }
 
-@Composable
-private fun BatteryRing(
-    reading: BatteryReading,
-    dark: Boolean,
-) {
-    val (percent, charging, stale) = reading
-    val trackColor = if (dark) Color(0xFF2C2C2E) else Color(0xFFDCDCE2)
-    val staleArcColor = if (dark) Color(0xFF636366) else Color(0xFFB5B5BC)
-    val targetArcColor = when {
-        stale -> staleArcColor
-        percent <= 20 -> IosRed
-        else -> if (dark) Color(0xFF30D158) else IosGreen
-    }
-    val arcColor by animateColorAsState(targetValue = targetArcColor, label = "ringColor")
-    val animPercent by animateFloatAsState(
-        targetValue = percent.coerceIn(0, 100) / 100f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
-        label = "ringPercent",
-    )
-    val showBolt = charging && !stale
-    val boltScale by animateFloatAsState(
-        targetValue = if (showBolt) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
-        label = "boltScale",
-    )
-    // Show Apple's divided charging ring with inward radial tick when charging, EXCEPT when close to
-    // 100% (>= 89%) or very low (< 12%) where the hook would collide with 12 o'clock and look cramped.
-    val showRadialHook = showBolt && percent in 12..88
-    val hookFactor by animateFloatAsState(
-        targetValue = if (showRadialHook) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
-        label = "radialHook",
-    )
-
-    Box(
-        modifier = Modifier.size(36.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.size(36.dp)) {
-            val strokePx = 3.4.dp.toPx()
-            val inset = strokePx / 2f
-            val arcRect = Rect(inset, inset, size.width - inset, size.height - inset)
-            val arcRadius = (size.minDimension - strokePx) / 2f
-            val sweep = animPercent * 360f
-
-            // Background track (subtle full circle; gently fades out in the open gap for divided charging ring)
-            drawArc(
-                color = trackColor.copy(alpha = trackColor.alpha * (1f - 0.55f * hookFactor)),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = Size(arcRect.width, arcRect.height),
-                style = Stroke(width = strokePx, cap = StrokeCap.Round),
-            )
-
-            if (hookFactor > 0.01f && sweep > 5f && sweep < 355f) {
-                val endAngleDeg = -90f + sweep
-                val endRad = Math.toRadians(endAngleDeg.toDouble())
-                val hookLen = arcRadius * 0.34f * hookFactor
-                val innerX = center.x + (arcRadius - hookLen) * cos(endRad).toFloat()
-                val innerY = center.y + (arcRadius - hookLen) * sin(endRad).toFloat()
-
-                val path = Path().apply {
-                    arcTo(
-                        rect = arcRect,
-                        startAngleDegrees = -90f,
-                        sweepAngleDegrees = sweep,
-                        forceMoveTo = true,
-                    )
-                    lineTo(innerX, innerY)
-                }
-                drawPath(
-                    path = path,
-                    color = arcColor,
-                    style = Stroke(
-                        width = strokePx,
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
-            } else {
-                drawArc(
-                    color = arcColor,
-                    startAngle = -90f,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = Size(arcRect.width, arcRect.height),
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-            }
-        }
-        if (boltScale > 0.01f) {
-            Icon(
-                imageVector = AppIcons.MaterialBolt,
-                contentDescription = "Charging",
-                tint = arcColor,
-                modifier = Modifier
-                    .size(16.dp)
-                    .scale(boltScale),
-            )
-        }
-    }
-}
-
 /**
  * Concept 2 · Kase Rings (ported 1:1 from proto-coui-kit):
  * Centered AirPods + Case composition + 3 large 76dp Kase circular battery rings.
@@ -942,7 +813,8 @@ private fun KaseBatteryRing(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val (percent, charging, stale) = reading
+    val (percent, _, stale) = reading
+    val charging = reading.charging
     val pageColors = CouiPageDefaults.themeColors(dark)
     val staleArc = if (dark) Color(0xFF636366) else Color(0xFFB5B5BC)
     val arcColor = when {
@@ -1166,7 +1038,8 @@ private fun BudInRingStat(
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val (percent, charging, stale) = reading
+    val (percent, _, stale) = reading
+    val charging = reading.charging
     val pageColors = CouiPageDefaults.themeColors(dark)
     val staleGray = if (dark) Color(0xFF636366) else Color(0xFFB5B5BC)
     val green = when {

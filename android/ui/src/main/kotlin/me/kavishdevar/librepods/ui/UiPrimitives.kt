@@ -665,6 +665,24 @@ internal fun TopBarButton(
 }
 
 @Composable
+internal fun BackButton(onBack: () -> Unit, dark: Boolean) {
+    val view = LocalView.current
+    TopBarButton(
+        onClick = {
+            view.couiTick()
+            onBack()
+        },
+        dark = dark,
+    ) {
+        Icon(
+            imageVector = AppIcons.back(),
+            contentDescription = "Back",
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
 internal fun SubPageScaffold(
     title: String,
     dark: Boolean,
@@ -673,7 +691,6 @@ internal fun SubPageScaffold(
 ) {
     val scrollState = rememberScrollState()
     val pageColors = CouiPageDefaults.themeColors(dark)
-    val view = LocalView.current
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -693,21 +710,7 @@ internal fun SubPageScaffold(
                     titleColor = pageColors.title,
                     dark = dark,
                 ),
-                navigationIcon = {
-                    TopBarButton(
-                        onClick = {
-                            view.couiTick()
-                            onBack()
-                        },
-                        dark = dark,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.back(),
-                            contentDescription = "Back",
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
+                navigationIcon = { BackButton(onBack, dark) },
             )
         },
     ) { innerPadding ->
