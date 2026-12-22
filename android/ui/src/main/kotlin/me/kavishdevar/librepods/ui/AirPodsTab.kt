@@ -272,7 +272,7 @@ internal fun AirPodsTab(
         NavRow(
             title = "Audio & Routing",
             dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.volume(), IosRed) },
+            leadingBadge = { SquircleIconBadge(AppIcons.volume(badge = true), IosRed) },
             enabled = isConnected,
             onClick = { state.push(SubRoute.AudioAndRouting) },
         )
@@ -280,7 +280,7 @@ internal fun AirPodsTab(
         NavRow(
             title = "Hearing Health",
             dark = dark,
-            leadingBadge = { SquircleIconBadge(AppIcons.hearingHealth(), IosBlue) },
+            leadingBadge = { SquircleIconBadge(AppIcons.hearingHealth(badge = true), IosBlue) },
             enabled = isConnected,
             onClick = { state.push(SubRoute.HearingHealth) },
         )

@@ -525,8 +525,8 @@ private fun BadgePreviewStrip() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SquircleIconBadge(AppIcons.volume(), IosRed)
-        SquircleIconBadge(AppIcons.hearingHealth(), IosBlue)
+        SquircleIconBadge(AppIcons.volume(badge = true), IosRed)
+        SquircleIconBadge(AppIcons.hearingHealth(badge = true), IosBlue)
         SquircleIconBadge(AppIcons.battery(), IosGreen)
         SquircleIconBadge(AppIcons.appearance(), IosPurple)
         SquircleIconBadge(AppIcons.overlays(), IosTeal)

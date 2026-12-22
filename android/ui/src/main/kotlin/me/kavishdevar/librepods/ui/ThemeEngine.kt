@@ -336,7 +336,7 @@ internal fun couiToMaterialColorScheme(colors: CouiColorScheme, dark: Boolean): 
 
 internal val LocalFollowMaterialColors = staticCompositionLocalOf { false }
 internal val LocalColorfulBadges = staticCompositionLocalOf { true }
-internal val LocalBadgeStyle = staticCompositionLocalOf { BadgeStyle.CouiKit }
+internal val LocalBadgeStyle = staticCompositionLocalOf { BadgeStyle.Round }
 internal val LocalSpringOverscroll = staticCompositionLocalOf { false }
 
 /**

@@ -29,12 +29,14 @@ private fun chrome(
     else -> ExtraIconPacks.get(pack, slot, filled = msFillOverride ?: false)
 }
 
+/** [badge] icons are always filled in Material Symbols, which has no fill setting; bare ones are outlined. */
 @Composable
 private fun content(
     slot: String,
     msCodepoint: Int,
+    badge: Boolean = false,
 ): ImageVector = when (val pack = LocalIconPack.current) {
-    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint)
+    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint, filled = badge)
     else -> ExtraIconPacks.get(pack, slot, filled = LocalIconPackFilled.current)
 }
 
@@ -125,39 +127,45 @@ internal object AppIcons {
 
     // AirPods Tab & Subpages
     @Composable
-    fun volume(): ImageVector = content(
+    fun volume(badge: Boolean = false): ImageVector = content(
         slot = "volume",
         msCodepoint = MaterialSymbols.VolumeUp,
+        badge = badge,
     )
 
     @Composable
-    fun hearingHealth(): ImageVector = content(
+    fun hearingHealth(badge: Boolean = false): ImageVector = content(
         slot = "hearing",
         msCodepoint = MaterialSymbols.Hearing,
+        badge = badge,
     )
 
     @Composable
     fun controls(): ImageVector = content(
         slot = "controls",
         msCodepoint = MaterialSymbols.TouchApp,
+        badge = true,
     )
 
     @Composable
     fun accessibility(): ImageVector = content(
         slot = "accessibility",
         msCodepoint = MaterialSymbols.AccessibilityNew,
+        badge = true,
     )
 
     @Composable
     fun battery(): ImageVector = content(
         slot = "battery",
         msCodepoint = MaterialSymbols.BatteryChargingFull,
+        badge = true,
     )
 
     @Composable
     fun privacy(): ImageVector = content(
         slot = "privacy",
         msCodepoint = MaterialSymbols.FrontHand,
+        badge = true,
     )
 
     @Composable
@@ -182,6 +190,7 @@ internal object AppIcons {
     fun bluetoothSearch(): ImageVector = content(
         slot = "bluetoothSearch",
         msCodepoint = MaterialSymbols.BluetoothSearching,
+        badge = true,
     )
 
     @Composable
@@ -195,18 +204,21 @@ internal object AppIcons {
     fun appearance(): ImageVector = content(
         slot = "appearance",
         msCodepoint = MaterialSymbols.Palette,
+        badge = true,
     )
 
     @Composable
     fun overlays(): ImageVector = content(
         slot = "overlays",
         msCodepoint = MaterialSymbols.Layers,
+        badge = true,
     )
 
     @Composable
     fun info(): ImageVector = content(
         slot = "info",
         msCodepoint = MaterialSymbols.Info,
+        badge = true,
     )
 
     @Composable

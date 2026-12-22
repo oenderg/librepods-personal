@@ -158,7 +158,7 @@ enum class BadgeStyle(val key: String, val label: String) {
 
     companion object {
         fun fromKey(key: String?): BadgeStyle =
-            entries.firstOrNull { it.key == key } ?: CouiKit
+            entries.firstOrNull { it.key == key } ?: Round
     }
 }
 
@@ -371,7 +371,7 @@ class LibrePodsUiState(
         selectPaletteStyle(PaletteStyle.TonalSpot)
         updatePageScale(1.0f)
         updateColorfulBadges(true)
-        selectBadgeStyle(BadgeStyle.CouiKit)
+        selectBadgeStyle(BadgeStyle.Round)
     }
 
     var selectedHeroConcept by mutableIntStateOf(prefs.getInt("hero_concept", 0))
