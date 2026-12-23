@@ -13,7 +13,13 @@ import java.util.WeakHashMap
  * the app loads first, makes the call possible.
  */
 internal object PredictiveBack {
-    fun set(context: Context, on: Boolean) {
+    /** Has to run before the first activity opens. The old design always has it. */
+    fun applySaved(context: Context) {
+        val on = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean("predictive_back", true)
+        if (!on && context.lpPreferences.newDesign) set(context, false)
+    }
+
+    private fun set(context: Context, on: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         try {
             ApplicationInfo::class.java

@@ -66,7 +66,7 @@ import me.kavishdevar.librepods.utils.bypassDeviceCheck
 import me.kavishdevar.librepods.utils.isSupported
 
 /** The shared UI's own settings, separate from LibrePods's and from the demo app's. */
-private const val UI_PREFS = "shared_ui"
+internal const val UI_PREFS = "shared_ui"
 
 /** What [RememberedControls] keeps for each pair of AirPods. */
 private const val CONTROL_PREFS = "airpods_controls"
@@ -148,7 +148,6 @@ internal class SharedUi(private val app: LibrePodsApplication) {
             Context.RECEIVER_EXPORTED,
         )
         scope.launch { LibrePodsAccessibilityService.instance.collect { permissions.refresh() } }
-        if (app.lpPreferences.newDesign && !state.predictiveBack) PredictiveBack.set(app, false)
     }
 
     /** Once LSPosed answers. It decides about "Act as an Apple Device" and about supported phones. */

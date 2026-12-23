@@ -18,6 +18,7 @@ import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.billing.BillingProviderFactory
 import me.kavishdevar.librepods.core.utils.GestureFeedback
 import me.kavishdevar.librepods.database.LibrePodsDatabase
+import me.kavishdevar.librepods.presentation.main.PredictiveBack
 import me.kavishdevar.librepods.presentation.main.SharedUi
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
 import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
@@ -63,6 +64,7 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
 
     override fun onCreate() {
         System.loadLibrary("hiddenapi")
+        PredictiveBack.applySaved(this)
 
         database = Room.databaseBuilder(
             applicationContext,
