@@ -282,7 +282,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         HostRowGroup(
             title = R.string.island_and_card_look,
             rows = listOf(
-                row(R.string.island_settings, Screen.IslandSettings),
+                row(R.string.island_look, Screen.IslandSettings),
                 row(R.string.proximity_card_size_and_position, Screen.ProxCardSizeAndPosition),
                 row(R.string.proximity_card_look, Screen.ProxCardCustomize),
             ),
