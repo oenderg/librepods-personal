@@ -67,15 +67,20 @@ class MainActivity: ComponentActivity() {
             }
         }
 
-        private const val ACTION_OPEN_AIRPODS = "me.kavishdevar.librepods.action.OPEN_AIRPODS"
+        private const val EXTRA_OPEN_AIRPODS = "me.kavishdevar.librepods.extra.OPEN_AIRPODS"
 
         /**
          * Opens the AirPods tab with [macAddress], or with the connected AirPods. Goes back to the main screen that is
          * already open instead of putting a second one on top.
+         *
+         * Otherwise the same as the app icon's intent. If another one had opened the app, Android would answer a tap on
+         * the icon with a second main screen.
          */
         fun airPodsIntent(context: Context, macAddress: MacAddress? = null): Intent =
             Intent(context, MainActivity::class.java).apply {
-                action = ACTION_OPEN_AIRPODS
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                putExtra(EXTRA_OPEN_AIRPODS, true)
                 macAddress?.let { putExtra(LibrePodsIntents.Extras.MAC_ADDRESS, it.value) }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
@@ -112,7 +117,7 @@ class MainActivity: ComponentActivity() {
     }
 
     private fun open(intent: Intent) {
-        if (intent.action != ACTION_OPEN_AIRPODS) return
+        if (!intent.getBooleanExtra(EXTRA_OPEN_AIRPODS, false)) return
         sharedUi.openAirPods(intent.getStringExtra(LibrePodsIntents.Extras.MAC_ADDRESS)?.let(::MacAddress))
     }
 
