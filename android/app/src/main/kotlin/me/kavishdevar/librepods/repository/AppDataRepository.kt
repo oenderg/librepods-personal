@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.repository
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +17,7 @@ import me.kavishdevar.librepods.database.app.AppStateEntity
 class AppDataRepository(
     private val settingsDao: AppSettingsDao,
     private val stateDao: AppStateDao,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val initialized = CompletableDeferred<Unit>()
 
@@ -23,7 +25,8 @@ class AppDataRepository(
         initialized.await()
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // One at a time: two quick changes could otherwise be saved in the wrong order
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher.limitedParallelism(1))
 
     private val _settings = MutableStateFlow(AppSettingsEntity())
     val settings: StateFlow<AppSettingsEntity> = _settings.asStateFlow()
@@ -42,24 +45,42 @@ class AppDataRepository(
     fun updateSettings(
         transform: (AppSettingsEntity) -> AppSettingsEntity
     ) {
-        val newSettings = transform(_settings.value)
+        onceLoaded {
+            val newSettings = transform(_settings.value)
 
-        _settings.value = newSettings
+            _settings.value = newSettings
 
-        scope.launch {
-            settingsDao.upsert(newSettings)
+            scope.launch {
+                settingsDao.upsert(newSettings)
+            }
         }
     }
 
     fun updateState(
         transform: (AppStateEntity) -> AppStateEntity
     ) {
-        val newState = transform(_state.value)
+        onceLoaded {
+            val newState = transform(_state.value)
 
-        _state.value = newState
+            _state.value = newState
 
-        scope.launch {
-            stateDao.upsert(newState)
+            scope.launch {
+                stateDao.upsert(newState)
+            }
+        }
+    }
+
+    /**
+     * A change saves the whole set. Until the saved one is loaded that would be the defaults, so the change waits.
+     */
+    private fun onceLoaded(change: () -> Unit) {
+        if (initialized.isCompleted) {
+            change()
+        } else {
+            scope.launch {
+                initialized.await()
+                change()
+            }
         }
     }
 
