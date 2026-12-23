@@ -353,7 +353,7 @@ class AirPodsPageMappingTest {
 
     // Rows that lead to the old pages
 
-    private fun oldPages(route: SubRoute?, model: AirPodsModel, hearingAid: Boolean = true) =
+    private fun oldPages(route: Page, model: AirPodsModel, hearingAid: Boolean = true) =
         oldPagesFor(route, AirPodsSpecs.getSpec(model).baseCapabilities, hearingAid).flatMap { it.pages }
 
     @Test

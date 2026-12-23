@@ -11,12 +11,11 @@ import java.io.File
 class SettingSpecsTest {
     private val demo = FakeHost(demoTools)
 
-    /** Shows the AirPods page like LibrePods does, with a row for each area that is still on an old page. */
+    /** Like LibrePods, with a row for each area that is still on an old page. */
     private val libRePods = FakeHost(
-        hasSettingsTab = false,
-        rows = { route ->
-            when (route) {
-                null, SubRoute.AudioAndRouting, SubRoute.Microphone, SubRoute.HearingHealth,
+        rows = { page ->
+            when (page) {
+                MainTab.AirPods, SubRoute.AudioAndRouting, SubRoute.Microphone, SubRoute.HearingHealth,
                 SubRoute.ControlsAndGestures, SubRoute.PrivacyAndSensors,
                 -> listOf(HostRowGroup(null, listOf(HostRow(0) {})))
                 else -> null

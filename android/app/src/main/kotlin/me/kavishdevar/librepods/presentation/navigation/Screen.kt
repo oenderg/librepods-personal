@@ -22,20 +22,6 @@ sealed interface Screen: NavKey {
         override val macAddress: MacAddress
     ): DeviceScreen
 
-    /** The old AirPods page, while [AppleScreen] shows the new one. */
-    @Serializable
-    data class PreviousAppleScreen(
-        override val macAddress: MacAddress
-    ): DeviceScreen
-
-    /** A page behind the new AirPods page. [route] and [flag] come from `SubRoute.encode()`. */
-    @Serializable
-    data class AirPodsSubPage(
-        override val macAddress: MacAddress,
-        val route: String,
-        val flag: Boolean = false
-    ): DeviceScreen
-
     @Serializable
     data class Rename(
         override val macAddress: MacAddress

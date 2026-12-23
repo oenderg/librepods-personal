@@ -255,6 +255,7 @@ class LibrePodsUiState(
     // Subpage navigation: System uses the host's subpage activity; AOSP / Horizontal use COUI-Kit PredictiveBackNavDisplay
     fun push(route: SubRoute, deviceId: String?) {
         val page = OpenPage(route, deviceId.takeIf { route.tab == MainTab.AirPods })
+        if (host.openInstead(page)) return
         if (pageTransitionStyle == PageTransitionStyle.System || host.isSubPageInFront) {
             host.openSubPage(page)
         } else if (inAppBackStack.lastOrNull() != page) {

@@ -1,0 +1,239 @@
+package me.kavishdevar.librepods.presentation.airpods
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import me.kavishdevar.librepods.FakePreferences
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.devices.AirPodsModel
+import me.kavishdevar.librepods.core.devices.AppleMetadata
+import me.kavishdevar.librepods.core.devices.AppleSettings
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.Battery
+import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.ui.EqualizerBand
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.PressSpeed
+import me.kavishdevar.librepods.ui.SettingChange
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+class AllAirPodsTest {
+    private class FakeLink(address: String, connection: ConnectionState = ConnectionState.CONNECTED) : AirPodsLink {
+        override val macAddress = MacAddress(address)
+        override val state = MutableStateFlow(
+            AppleState(controlStates = mapOf(ControlCommandIdentifier.LISTENING_MODE to byteArrayOf(2))),
+        )
+        override val settings = MutableStateFlow(AppleSettings())
+        override val metadata = MutableStateFlow(AppleMetadata(name = address, model = AirPodsModel.AIRPODS_PRO_3))
+        override val connectionState = MutableStateFlow(connection)
+        val calls = mutableListOf<String>()
+
+        override fun connect() {
+            calls += "connect"
+            connectionState.value = ConnectionState.CONNECTING
+        }
+        override fun disconnect() {
+            calls += "disconnect"
+        }
+        override fun rename(name: String) {
+            calls += "rename $name"
+        }
+        override fun send(change: ControlChange): Boolean {
+            calls += "${change.identifier} ${change.value.joinToString()}"
+            state.update { it.copy(controlStates = it.controlStates + (change.identifier to change.value)) }
+            return true
+        }
+        override fun sendEqualizer(low: Int, mid: Int, high: Int) {
+            calls += "equalizer $low $mid $high"
+        }
+        override fun turnOnEqualizer(on: Boolean) {
+            calls += "equalizer $on"
+        }
+        override fun updateSettings(change: (AppleSettings) -> AppleSettings) {
+            val before = settings.value
+            settings.update(change)
+            if (settings.value != before) calls += "settings"
+        }
+    }
+
+    private val one = FakeLink("00:00:00:00:00:01")
+    private val two = FakeLink("00:00:00:00:00:02")
+    private val links = MutableStateFlow<List<AirPodsLink>>(listOf(one, two))
+    private val idOne = one.macAddress.value
+    private val idTwo = two.macAddress.value
+    private val saved = mutableListOf<String>()
+    private var openedSettings = 0
+
+    private fun TestScope.airPods(last: String? = idOne) = AllAirPods(
+        links = links,
+        scope = backgroundScope,
+        io = StandardTestDispatcher(testScheduler),
+        now = { testScheduler.currentTime.milliseconds },
+        isPremium = MutableStateFlow(true),
+        remembered = { RememberedControls(FakePreferences(), it) },
+        canDisconnectAudio = { true },
+        shown = ShownAirPods(last),
+        saveLast = { saved += it },
+        openBluetoothSettings = { openedSettings++ },
+    )
+
+    private fun TestScope.show(airPods: AllAirPods) = backgroundScope.launch { airPods.state.collect {} }.also { runCurrent() }
+
+    @Test
+    fun allPairsAreListedWithTheirOwnState() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        two.connectionState.value = ConnectionState.AVAILABLE
+        two.state.update { it.copy(controlStates = mapOf(ControlCommandIdentifier.LISTENING_MODE to byteArrayOf(3))) }
+        runCurrent()
+        val (first, second) = airPods.state.value.devices
+        assertEquals(idOne, first.id)
+        assertTrue(first.connected)
+        assertEquals(ListeningMode.NoiseCancellation, first.listeningMode?.mode)
+        assertTrue(second.nearby)
+        assertEquals(emptyList<String>(), one.calls + two.calls)
+    }
+
+    @Test
+    fun aChangeReachesOnlyItsOwnPair() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        val before = airPods.state.value.device(idOne)
+        with(airPods) {
+            rename(idTwo, "New")
+            setListeningMode(idTwo, ListeningMode.Transparency)
+            setAdaptiveLevel(idTwo, 0.3f)
+            setOffModeAllowed(idTwo, true)
+            setConversationAwareness(idTwo, true)
+            change(idTwo, SettingChange.Speed(PressSpeed.Slowest))
+            change(idTwo, SettingChange.ToneVolume(40f))
+            change(idTwo, SettingChange.HoldModes(setOf(ListeningMode.Adaptive, ListeningMode.Transparency)))
+            change(idTwo, SettingChange.HeadGestures(false))
+            disconnect(idTwo)
+        }
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(emptyList<String>(), one.calls)
+        assertEquals(before, airPods.state.value.device(idOne))
+        assertEquals(
+            setOf(
+                "rename New", "LISTENING_MODE 3", "AUTO_ANC_STRENGTH 30", "ALLOW_OFF_OPTION 1", "CONVERSATION_DETECT_CONFIG 1",
+                "DOUBLE_CLICK_INTERVAL 2", "CHIME_VOLUME 40, 80", "LISTENING_MODE_CONFIGS 12", "settings", "disconnect",
+            ),
+            two.calls.toSet(),
+        )
+    }
+
+    @Test
+    fun draggingOnePairDoesNotCancelTheOther() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        airPods.setAdaptiveLevel(idOne, 0.2f)
+        airPods.setAdaptiveLevel(idTwo, 0.6f)
+        airPods.setAdaptiveLevel(idTwo, 0.8f)
+        advanceTimeBy(1.seconds)
+        assertEquals(listOf("AUTO_ANC_STRENGTH 20"), one.calls)
+        assertEquals(listOf("AUTO_ANC_STRENGTH 80"), two.calls)
+    }
+
+    @Test
+    fun aPairThatIsGoneIsIgnored() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        links.value = listOf(one)
+        runCurrent()
+        airPods.setListeningMode(idTwo, ListeningMode.Transparency)
+        airPods.setEqualizerBand(idTwo, EqualizerBand.Low, 1f)
+        airPods.connect(idTwo)
+        advanceTimeBy(1.seconds)
+        assertEquals(emptyList<String>(), one.calls + two.calls)
+        assertEquals(listOf(idOne), airPods.state.value.devices.map { it.id })
+    }
+
+    @Test
+    fun aDropSwitchesAfterFiveSeconds() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        assertEquals(idOne, airPods.state.value.activeDevice?.id)
+        one.connectionState.value = ConnectionState.DISCONNECTED
+        advanceTimeBy(4.seconds)
+        runCurrent()
+        assertEquals(idOne, airPods.state.value.activeDevice?.id)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertEquals(idTwo, airPods.state.value.activeDevice?.id)
+        assertEquals(listOf(idTwo), saved)
+    }
+
+    @Test
+    fun pickingSwitchesAtOnceAndIsRemembered() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        airPods.select(idTwo)
+        runCurrent()
+        assertEquals(idTwo, airPods.state.value.activeDevice?.id)
+        assertEquals(listOf(idTwo), saved)
+    }
+
+    @Test
+    fun connectingShowsWhichPair() = runTest {
+        two.connectionState.value = ConnectionState.AVAILABLE
+        val airPods = airPods()
+        show(airPods)
+        airPods.connect(idTwo)
+        runCurrent()
+        assertEquals(listOf("connect"), two.calls)
+        assertEquals(idTwo, airPods.state.value.connectingDeviceId)
+        assertEquals(idTwo, airPods.state.value.activeDevice?.id)
+        assertEquals(emptyList<String>(), one.calls)
+    }
+
+    @Test
+    fun theFirstLookLeavesTheListeningModeToAnAnswer() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        airPods.setListeningMode(idOne, ListeningMode.Transparency)
+        runCurrent()
+        assertEquals(ListeningMode.Transparency, airPods.state.value.device(idOne)?.listeningMode?.mode)
+        // They never answer
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertEquals(ListeningMode.NoiseCancellation, airPods.state.value.device(idOne)?.listeningMode?.mode)
+    }
+
+    @Test
+    fun nothingIsReadWhileNoPageIsVisible() = runTest {
+        val airPods = airPods()
+        val page = show(airPods)
+        page.cancel()
+        advanceTimeBy(3.seconds)
+        assertEquals(0, one.state.subscriptionCount.value)
+        one.state.update { it.copy(battery = setOf<Battery>()) }
+        // The last state is still there for the next page
+        assertNotNull(airPods.state.value.device(idOne))
+        show(airPods)
+        assertEquals(1, one.state.subscriptionCount.value)
+    }
+
+    @Test
+    fun forgettingOnlyOpensBluetoothSettings() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        airPods.forget(idOne)
+        advanceTimeBy(1.seconds)
+        assertEquals(1, openedSettings)
+        assertEquals(emptyList<String>(), one.calls + two.calls)
+        assertEquals(2, airPods.state.value.devices.size)
+    }
+}

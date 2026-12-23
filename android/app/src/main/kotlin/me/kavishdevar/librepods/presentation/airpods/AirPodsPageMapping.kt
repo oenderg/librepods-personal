@@ -73,6 +73,11 @@ internal class KeptControls {
     private var earlier: ControlValues = emptyMap()
     private var wasConnected = false
 
+    /** After a while without updates, which may have hidden a reconnect. */
+    fun catchUp() {
+        wasConnected = false
+    }
+
     fun update(isConnected: Boolean, controls: ControlValues) {
         if (isConnected && !wasConnected) {
             // The AirPods report their values one by one. LibrePodsService starts over with ear detection.

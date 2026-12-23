@@ -371,7 +371,7 @@ internal fun AirPodsTab(
         }
     }
 
-    HostRows(host.hostRows(null, device), dark)
+    HostRows(host.hostRows(MainTab.AirPods, device), dark)
 
     VersionInfoSheet(
         info = info,

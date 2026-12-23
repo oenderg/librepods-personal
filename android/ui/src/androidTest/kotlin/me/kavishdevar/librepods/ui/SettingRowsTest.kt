@@ -120,7 +120,6 @@ class SettingRowsTest {
                 state = LibrePodsUiState(context.getSharedPreferences("SettingRowsTest", Context.MODE_PRIVATE), host)
             }
             when (val current = page) {
-                MainTab.AirPods -> LibrePodsDevicePage(state, { devices }, actions)
                 is MainTab -> LibrePodsMainScreen(state, { devices }, actions)
                 is SubRoute -> LibrePodsSubPage(OpenPage(current, "test"), state, { devices }, actions)
             }

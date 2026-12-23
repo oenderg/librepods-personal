@@ -50,7 +50,6 @@ class SettingBadge(val color: Color, val icon: @Composable () -> ImageVector)
  * needs connected AirPods counts as available, and so do one that another setting has to reveal and one that isn't ready.
  */
 internal fun SettingSpec.isAvailable(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
-    if (page == MainTab.Settings && !host.hasSettingsTab) return false
     if (page is SubRoute) {
         val link = SettingSpecs.opening(page) ?: return false
         if (!link.isReady(host) || !link.isAvailable(host, device)) return false
@@ -67,7 +66,7 @@ private fun SettingSpec.isOffered(host: LibrePodsUiHost, device: DeviceUiState?)
 }
 
 /** False if the page would be empty with this device. */
-private fun LibrePodsUiHost.hasContent(page: SubRoute, device: DeviceUiState): Boolean {
+private fun LibrePodsUiHost.hasContent(page: SubRoute, device: DeviceUiState?): Boolean {
     val settings = SettingSpecs.all.filter { it.page == page }
     return settings.isEmpty() || settings.any { it.isOffered(this, device) } || !hostRows(page, device).isNullOrEmpty()
 }

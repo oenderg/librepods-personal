@@ -18,6 +18,7 @@ import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.billing.BillingProviderFactory
 import me.kavishdevar.librepods.core.utils.GestureFeedback
 import me.kavishdevar.librepods.database.LibrePodsDatabase
+import me.kavishdevar.librepods.presentation.main.SharedUi
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
 import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.repository.AppDataRepository
@@ -48,6 +49,8 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
             null
         }
     }
+
+    internal val sharedUi by lazy { SharedUi(this) }
 
     lateinit var islandWindow: IslandWindow
         private set

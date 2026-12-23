@@ -23,8 +23,7 @@ internal val demoTools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _
 
 internal class FakeHost(
     override val demoTools: DemoTools? = null,
-    override val hasSettingsTab: Boolean = true,
-    private val rows: (SubRoute?) -> List<HostRowGroup>? = { null },
+    private val rows: (Page) -> List<HostRowGroup>? = { null },
 ) : LibrePodsUiHost {
     val opened = mutableListOf<OpenPage>()
     override val isSubPageInFront = false
@@ -34,7 +33,7 @@ internal class FakeHost(
     override fun closeSubPage() = false
     override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
     override val mediaListener: ComponentName get() = error("Not used")
-    override fun hostRows(route: SubRoute?, device: DeviceUiState) = rows(route)
+    override fun hostRows(page: Page, device: DeviceUiState?) = rows(page)
 }
 
 /** Preferences that hold nothing, so the state starts with its defaults. */

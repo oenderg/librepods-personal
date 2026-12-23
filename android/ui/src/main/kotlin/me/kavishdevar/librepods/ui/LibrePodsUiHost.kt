@@ -14,6 +14,9 @@ interface LibrePodsUiHost {
     /** Opens [page] in its own activity, which shows [LibrePodsSubPage]. */
     fun openSubPage(page: OpenPage)
 
+    /** Opens something of the host's own in place of [page], or returns false to show the shared page. */
+    fun openInstead(page: OpenPage): Boolean = false
+
     /** Closes the subpage activity in front, or returns false if there is none. */
     fun closeSubPage(): Boolean
 
@@ -28,14 +31,11 @@ interface LibrePodsUiHost {
      */
     val demoTools: DemoTools? get() = null
 
-    /** False in a host that shows only the AirPods page. Search then leaves out the app's settings. */
-    val hasSettingsTab: Boolean get() = true
-
     /**
-     * Rows for the host's own pages, for what isn't on [route]'s page yet. They come last on that page, or on the
-     * AirPods page itself if [route] is null.
+     * Rows for the host's own pages, for what isn't on [page] yet. They come last there. [device] is null on the
+     * pages of the app itself, or without any AirPods.
      */
-    fun hostRows(route: SubRoute?, device: DeviceUiState): List<HostRowGroup>? = null
+    fun hostRows(page: Page, device: DeviceUiState?): List<HostRowGroup>? = null
 }
 
 @Immutable

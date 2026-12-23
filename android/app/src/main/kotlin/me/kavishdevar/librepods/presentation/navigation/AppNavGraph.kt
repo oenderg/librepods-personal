@@ -21,8 +21,6 @@ import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.Device
-import me.kavishdevar.librepods.presentation.airpods.rememberAirPodsUiState
-import me.kavishdevar.librepods.presentation.airpods.rememberNewAirPodsPage
 
 @Composable
 fun AppNavGraph(
@@ -31,6 +29,8 @@ fun AppNavGraph(
     showReleaseNotes: Boolean = false,
     updatesShown: () -> Unit = {},
     onboardingComplete: () -> Unit = {},
+    /** Leaves the first page, if there is something behind it. */
+    exit: (() -> Unit)? = null,
 ) {
     val backRequests = remember { Channel<CompletableDeferred<Unit>>(Channel.BUFFERED) }
 
@@ -43,23 +43,19 @@ fun AppNavGraph(
 
     val currentDevice: Device<*, *, *>? = devices[backStack.lastOrNull()?.let { (it as? DeviceScreen)?.macAddress }]
 
-    val newAirPodsPage by rememberNewAirPodsPage()
-    val airPodsUi = if (newAirPodsPage) rememberAirPodsUiState(backStack, backRequests, devicesState) else null
-
     LaunchedEffect(currentDevice) {
         val device = currentDevice as? AppleDevice ?: return@LaunchedEffect
 
         device.connectionState.collectConnectionLost {
             while (
                 backStack.size > 1 &&
-                backStack.lastOrNull() is DeviceScreen &&
-                // The new page stays open: it has its own Connect button
-                !(newAirPodsPage && backStack.lastOrNull() is Screen.AppleScreen)
+                backStack.lastOrNull() is DeviceScreen
             ) {
                 val completed = CompletableDeferred<Unit>()
                 backRequests.send(completed)
                 completed.await()
             }
+            if (backStack.lastOrNull() is DeviceScreen) exit?.invoke()
         }
     }
 
@@ -103,7 +99,7 @@ fun AppNavGraph(
                             showReleaseNotes = showReleaseNotes,
                             updatesShown = updatesShown,
                             onboardingComplete = onboardingComplete,
-                            airPodsUi = airPodsUi
+                            exit = exit
                         )
                     }
                 },

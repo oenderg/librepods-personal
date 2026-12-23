@@ -510,34 +510,6 @@ internal fun LibrePodsUiApp(
     }
 }
 
-@Composable
-internal fun DevicePage(
-    state: LibrePodsUiState,
-    devices: () -> DevicesUiState,
-    actions: DeviceActions,
-    dark: Boolean,
-) {
-    val current = devices()
-    val device = current.activeDevice ?: return
-    val density = LocalDensity.current
-    TabPageScaffold(
-        title = device.info.name,
-        dark = dark,
-        bottomInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() },
-        imeBottom = with(density) { rememberCouiImeInsets().getBottom(density).toDp() },
-        onBack = { state.pop() },
-    ) {
-        AirPodsTab(
-            state = state,
-            device = device,
-            isConnecting = current.connectingDeviceId == device.id,
-            actions = actions,
-            dark = dark,
-            windowBackdrop = rememberCouiWindowBackdrop(),
-        )
-    }
-}
-
 /** Tab bar for Android 13, which can't draw COUI's glass one. */
 @Composable
 private fun PlainNavigationBar(

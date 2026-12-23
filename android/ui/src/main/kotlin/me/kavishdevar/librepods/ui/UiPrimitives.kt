@@ -754,7 +754,7 @@ internal fun SubPageScaffold(
             val enabled = page.tab != MainTab.AirPods || scope.device?.connected == true
             CompositionLocalProvider(LocalPageEnabled provides enabled) {
                 content()
-                scope.device?.let { HostRows(scope.state.host.hostRows(page, it), dark) }
+                HostRows(scope.state.host.hostRows(page, scope.device.takeIf { page.tab == MainTab.AirPods }), dark)
             }
         }
     }
