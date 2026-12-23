@@ -111,6 +111,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
 - No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.
 - One switch each for the Island and the Proximity Card, for all AirPods. The ones saved for each pair never worked and aren't read anymore.
+- The Proximity Card no longer stays away when the lid opens together with a new connection state.
 - Paired AirPods are loaded when Bluetooth turns on later, and leave the list when they are unpaired.
 - The FOSS build has everything unlocked.
 

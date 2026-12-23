@@ -80,7 +80,6 @@ import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
-import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.format
 import me.kavishdevar.librepods.core.devices.hasSameState
@@ -1863,6 +1862,30 @@ class LibrePodsService: Service() {
                     Log.i(TAG, "Case lid closed for ${device.macAddress.toRedactedString()}; resuming auto-connect")
                 }
 
+                // On its own, since the lid often opens together with a new connection state.
+                when (
+                    proximityCardAfter(
+                        previousState,
+                        state,
+                        turnedOn = isTurnedOn(PREF_PROXIMITY_CARD),
+                        requireBothBudsInCase =
+                            appDataRepository.settings.value.proximityCardSettings.requireBothBudsInCase
+                    )
+                ) {
+                    true -> proximityCardWindow.show(
+                        name = device.metadata.value.name,
+                        batteries = state.battery,
+                        spec = AirPodsSpecs.getSpec(device.metadata.value.model),
+                        onConnect = {
+                            device.connect()
+                        },
+                        airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
+                    )
+
+                    false -> proximityCardWindow.close()
+                    null -> Unit
+                }
+
                 when {
                     state.state != previousState.state -> {
                         if (state.state == AccessoryState.Disconnected) {
@@ -1876,41 +1899,9 @@ class LibrePodsService: Service() {
                         }
                     }
 
-                    state.caseLidOpen != previousState.caseLidOpen -> {
-                        if (state.caseLidOpen && isTurnedOn(PREF_PROXIMITY_CARD)) {
-                            if (appDataRepository.settings.value.proximityCardSettings.requireBothBudsInCase) {
-                                val leftInCase = state.componentState.find { it.component == DeviceComponent.LEFT }?.status == ComponentStatus.IN_CASE ||
-                                    state.battery.find { it.component == BatteryComponent.LEFT }?.status == BatteryStatus.CHARGING ||
-                                    state.battery.find { it.component == BatteryComponent.LEFT }?.status == BatteryStatus.OPTIMIZED_CHARGING
+                    // The card is handled above. The order stays as it was, since ear detection below moves audio.
+                    state.caseLidOpen != previousState.caseLidOpen -> Unit
 
-                                val rightInCase = state.componentState.find { it.component == DeviceComponent.RIGHT }?.status == ComponentStatus.IN_CASE ||
-                                    state.battery.find { it.component == BatteryComponent.RIGHT }?.status == BatteryStatus.CHARGING ||
-                                    state.battery.find { it.component == BatteryComponent.RIGHT }?.status == BatteryStatus.OPTIMIZED_CHARGING
-
-                                if (state.componentState.all { it.status == ComponentStatus.IN_CASE } || (leftInCase && rightInCase)) {
-                                    proximityCardWindow.show(
-                                        name = device.metadata.value.name,
-                                        batteries = state.battery,
-                                        spec = AirPodsSpecs.getSpec(device.metadata.value.model),
-                                        onConnect = {
-                                            device.connect()
-                                        },
-                                        airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
-                                    )
-                                } else proximityCardWindow.close()
-                            } else {
-                                proximityCardWindow.show(
-                                    name = device.metadata.value.name,
-                                    batteries = state.battery,
-                                    spec = AirPodsSpecs.getSpec(device.metadata.value.model),
-                                    onConnect = {
-                                        device.connect()
-                                    },
-                                    airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
-                                )
-                            }
-                        } else proximityCardWindow.close()
-                    }
                     state.capabilities != previousState.capabilities -> {
                         Log.i(
                             TAG,
