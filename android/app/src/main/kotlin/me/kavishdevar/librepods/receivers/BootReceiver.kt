@@ -29,18 +29,8 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 class BootReceiver: BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
         when (intent?.action) {
-            Intent.ACTION_MY_PACKAGE_REPLACED -> try { context?.startForegroundService(
-                Intent(
-                    context,
-                    LibrePodsService::class.java
-                )
-            ) } catch (e: Exception) { e.printStackTrace() }
-            Intent.ACTION_BOOT_COMPLETED -> try { context?.startForegroundService(
-                Intent(
-                    context,
-                    LibrePodsService::class.java
-                )
-            ) } catch (e: Exception) { e.printStackTrace() }
+            Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED ->
+                try { context?.let { LibrePodsService.start(it) } } catch (e: Exception) { e.printStackTrace() }
         }
     }
 }

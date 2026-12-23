@@ -21,6 +21,7 @@ package me.kavishdevar.librepods.presentation.widgets
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.view.View
@@ -30,7 +31,9 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifi
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
+import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.services.LibrePodsService
+import me.kavishdevar.librepods.utils.canUseBluetooth
 
 class NoiseControlWidget : AppWidgetProvider() {
     override fun onUpdate(
@@ -42,6 +45,11 @@ class NoiseControlWidget : AppWidgetProvider() {
     }
 
     companion object {
+        fun updateAll(context: Context) {
+            val manager = AppWidgetManager.getInstance(context) ?: return
+            updateAppWidgets(context, manager, manager.getAppWidgetIds(ComponentName(context, NoiseControlWidget::class.java)))
+        }
+
         fun updateAppWidgets(
             context: Context,
             appWidgetManager: AppWidgetManager,
@@ -96,6 +104,13 @@ class NoiseControlWidget : AppWidgetProvider() {
                 )
 
                 fun modePendingIntent(mode: Int, slot: Int): PendingIntent {
+                    // The service may not run without it, and the app asks for it
+                    if (!context.canUseBluetooth()) return PendingIntent.getActivity(
+                        context,
+                        0,
+                        MainActivity.airPodsIntent(context),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
                     val intent = Intent(context, LibrePodsService::class.java).apply {
                         action = LibrePodsIntents.ACTION_SET_ANC_MODE
                         putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

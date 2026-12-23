@@ -99,6 +99,8 @@ import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_ARRAY
 import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_MAC
 import me.kavishdevar.librepods.utils.MediaController
 import me.kavishdevar.librepods.utils.calculateLevel
+import me.kavishdevar.librepods.utils.canUseBluetooth
+import me.kavishdevar.librepods.utils.notIn
 import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -133,9 +135,22 @@ class LibrePodsService: Service() {
         private const val SLEEP_PAUSE_COOLDOWN_MS = 5 * 60_000L
         private const val ACL_DROP_WINDOW_MS = 5_000L
 
-        @Volatile
-        var instance: LibrePodsService? = null
-            private set
+        private val _running = MutableStateFlow<LibrePodsService?>(null)
+
+        /** The running service, or null while it isn't started or isn't allowed to use Bluetooth. */
+        val running = _running.asStateFlow()
+
+        val instance: LibrePodsService? get() = running.value
+
+        /** Does nothing without the Bluetooth permission: Android would then stop the app for not going foreground. */
+        fun start(context: Context, intent: Intent = Intent(context, LibrePodsService::class.java)): Boolean {
+            if (!context.canUseBluetooth()) {
+                Log.i(TAG, "Not starting: no Bluetooth permission")
+                return false
+            }
+            context.startForegroundService(intent)
+            return true
+        }
     }
 
     inner class LocalBinder : Binder() {
@@ -411,9 +426,25 @@ class LibrePodsService: Service() {
         }
     }
 
+    /** False until the Bluetooth permission is there. The widget's setup page can bind this service before that. */
+    private var hasBegun = false
+    private var isListeningForCalls = false
+
     override fun onCreate() {
         super.onCreate()
-        instance = this
+        begin()
+    }
+
+    private fun begin() {
+        if (hasBegun) return
+        if (!canUseBluetooth()) {
+            Log.i(TAG, "No Bluetooth permission, leaving everything off")
+            // Tapping a mode there opens the app from now on
+            NoiseControlWidget.updateAll(this)
+            return
+        }
+        hasBegun = true
+        _running.value = this
 
         observeAppSettings()
 
@@ -448,19 +479,21 @@ class LibrePodsService: Service() {
             }
         )
 
-        if (
-            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
-        ) {
-            val telephonyManager = getSystemService(TelephonyManager::class.java)
-
-            telephonyManager.registerTelephonyCallback(
-                mainExecutor,
-                telephonyCallback
-            )
-        }
+        listenForCalls()
 
         startForegroundNotification()
+    }
+
+    /** Also called once the phone permission is granted later. */
+    fun listenForCalls() {
+        if (!hasBegun || isListeningForCalls) return
+        if (
+            checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        getSystemService(TelephonyManager::class.java).registerTelephonyCallback(mainExecutor, telephonyCallback)
+        isListeningForCalls = true
+        Log.i(TAG, "Listening for calls")
     }
 
     private fun observeDynamicShortcuts() {
@@ -489,6 +522,11 @@ class LibrePodsService: Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        begin()
+        if (!hasBegun) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent != null) {
             when (intent.action) {
                 LibrePodsIntents.ACTION_CONNECT -> {
@@ -530,8 +568,13 @@ class LibrePodsService: Service() {
     }
 
     override fun onDestroy() {
-        if (instance === this) {
-            instance = null
+        if (!hasBegun) {
+            super.onDestroy()
+            return
+        }
+        _running.compareAndSet(this, null)
+        if (isListeningForCalls) {
+            getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(telephonyCallback)
         }
         runCatching { unregisterReceiver(hiResDebugReceiver) }
         hiResMic.release()
@@ -1234,11 +1277,13 @@ class LibrePodsService: Service() {
         updateDeviceNotification(device = device)
     }
 
+    /** Only adds what is missing: replacing AirPods that are already loaded would open a second connection to them. */
     private fun loadDevices() {
-        val bluetoothAdapter = getSystemService(BluetoothManager::class.java).adapter
-        val bondedDevices = bluetoothAdapter.bondedDevices
+        val bluetoothAdapter = getSystemService(BluetoothManager::class.java).adapter ?: return
+        // Empty while Bluetooth is off
+        val bondedDevices = bluetoothAdapter.bondedDevices.orEmpty()
 
-        bondedDevices.forEach { bluetoothDevice ->
+        bondedDevices.notIn(devices.value.keys) { MacAddress(it.address) }.forEach { bluetoothDevice ->
             val device = createDevice(bluetoothDevice)
             if (device != null) {
                 val notificationManager = getSystemService(NotificationManager::class.java)
@@ -1254,6 +1299,17 @@ class LibrePodsService: Service() {
         }
     }
 
+    /** Unpaired in Android's settings. */
+    private fun forgetDevice(mac: MacAddress) {
+        val device = devices.value[mac] ?: return
+        Log.i(TAG, "${mac.toRedactedString()} was unpaired")
+        _devices.update { it - mac }
+        manuallyDisconnected.remove(mac)
+        (device as? AppleDevice)?.closeAacp()
+        updateDeviceNotification(device)
+        updateWidgets()
+    }
+
     private val bluetoothReceiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         override fun onReceive(context: Context?, intent: Intent) {
@@ -1262,6 +1318,7 @@ class LibrePodsService: Service() {
                 when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
                     BluetoothAdapter.STATE_ON -> {
                         Log.i(TAG, "Bluetooth turned ON; re-registering audio proxies and restarting BLE scan")
+                        loadDevices()
                         registerAudioProfileProxies()
                         bleManager.start()
                     }
@@ -1312,6 +1369,10 @@ class LibrePodsService: Service() {
                     )
 
                     BluetoothDevice.ACTION_UUID -> onDeviceConnected(bluetoothDevice)
+
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> if (
+                        intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR) == BluetoothDevice.BOND_NONE
+                    ) forgetDevice(MacAddress(bluetoothDevice.address))
 
                     BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
                     BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> onAudioProfileStateChanged(
@@ -1504,6 +1565,7 @@ class LibrePodsService: Service() {
             addAction("android.bluetooth.device.action.ACL_CONNECTED")
             addAction("android.bluetooth.device.action.ACL_DISCONNECTED")
             addAction("android.bluetooth.device.action.UUID")
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
             addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
             addAction("android.bluetooth.a2dp.profile.action.ACTIVE_DEVICE_CHANGED")
@@ -2172,13 +2234,7 @@ class LibrePodsService: Service() {
                         onReverseAction = onReverseAction,
 
                         openApp = {
-                            val intent = Intent(
-                                this,
-                                MainActivity::class.java,
-                            ).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            startActivity(intent)
+                            startActivity(MainActivity.airPodsIntent(this, device.macAddress))
                         },
 
                         showOffListeningMode = state.controlStates[ControlCommandIdentifier.ALLOW_OFF_OPTION]?.getOrNull(0)?.toInt() == 1,
@@ -2217,15 +2273,14 @@ class LibrePodsService: Service() {
     ) {
         val notificationManager = getSystemService(NotificationManager::class.java)
 
-        val notificationIntent = Intent(this, MainActivity::class.java)
+        val notificationId = device.macAddress.toNotificationId()
+
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
-            notificationIntent,
+            notificationId, // each pair its own, or they would share the last one's address
+            MainActivity.airPodsIntent(this, device.macAddress),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val notificationId = device.macAddress.toNotificationId()
 
         if (device.connectionState.value == ConnectionState.CONNECTED || device.connectionState.value == ConnectionState.AVAILABLE) {
             when (device) {
@@ -2392,7 +2447,7 @@ class LibrePodsService: Service() {
             val openActivityIntent = PendingIntent.getActivity(
                 this,
                 0,
-                Intent(this, MainActivity::class.java),
+                MainActivity.airPodsIntent(this),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             it.setOnClickPendingIntent(R.id.battery_widget, openActivityIntent)

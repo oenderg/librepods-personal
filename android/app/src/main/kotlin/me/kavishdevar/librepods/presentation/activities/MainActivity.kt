@@ -49,7 +49,9 @@ import com.google.android.play.core.review.ReviewManagerFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.LibrePodsApplication
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.data.app.Design
+import me.kavishdevar.librepods.data.app.LibrePodsIntents
 import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
 import me.kavishdevar.librepods.data.app.NightTheme
 import me.kavishdevar.librepods.presentation.navigation.NavigationRoot
@@ -70,6 +72,19 @@ class MainActivity: ComponentActivity() {
                 System.loadLibrary("fluoride_hooks")
             }
         }
+
+        private const val ACTION_OPEN_AIRPODS = "me.kavishdevar.librepods.action.OPEN_AIRPODS"
+
+        /**
+         * Opens the AirPods tab with [macAddress], or with the connected AirPods. Goes back to the main screen that is
+         * already open instead of putting a second one on top.
+         */
+        fun airPodsIntent(context: Context, macAddress: MacAddress? = null): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                action = ACTION_OPEN_AIRPODS
+                macAddress?.let { putExtra(LibrePodsIntents.Extras.MAC_ADDRESS, it.value) }
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
     }
 
     val appDataRepository by lazy { (application as LibrePodsApplication).appDataRepository }
@@ -218,7 +233,7 @@ fun Main() {
                 }
             }
 
-            context.startForegroundService(Intent(context, LibrePodsService::class.java))
+            LibrePodsService.start(context)
 
             context.bindService(
                 Intent(context, LibrePodsService::class.java),
@@ -237,7 +252,7 @@ fun Main() {
     }
 
     fun bindService() {
-        context.startForegroundService(Intent(context, LibrePodsService::class.java))
+        LibrePodsService.start(context)
         serviceConnection = object: ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                 val binder = service as LibrePodsService.LocalBinder

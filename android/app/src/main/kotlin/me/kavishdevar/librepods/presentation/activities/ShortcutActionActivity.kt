@@ -55,8 +55,9 @@ class ShortcutActionActivity : Activity() {
                         this.action = LibrePodsIntents.ACTION_CONNECT
                         putExtra(LibrePodsIntents.Extras.MAC_ADDRESS, mac.value)
                     }
-                    startForegroundService(svcIntent)
-                    Toast.makeText(this, R.string.connecting, Toast.LENGTH_SHORT).show()
+                    val started = LibrePodsService.start(this, svcIntent)
+                    if (!started) startActivity(MainActivity.airPodsIntent(this))
+                    Toast.makeText(this, if (started) R.string.connecting else R.string.airpods_not_connected, Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, R.string.airpods_not_connected, Toast.LENGTH_SHORT).show()
                 }
