@@ -654,7 +654,7 @@ private fun OfflineDeviceRow(
         Column(Modifier.weight(1f)) {
             CouiText(text = device.info.name, kind = CouiTextKind.ItemTitle, color = pageColors.title)
             Spacer(Modifier.height(2.dp))
-            CouiText(text = device.lastConnectedLabel, kind = CouiTextKind.ItemSummary, color = pageColors.summary)
+            CouiText(text = device.lastConnectedLabel ?: stringResource(R.string.lpui_not_connected), kind = CouiTextKind.ItemSummary, color = pageColors.summary)
         }
         Spacer(Modifier.width(10.dp))
         // Secondary/tonal Connect pill: calmer than Nearby's primary blue button, still tappable for Classic BT fallback

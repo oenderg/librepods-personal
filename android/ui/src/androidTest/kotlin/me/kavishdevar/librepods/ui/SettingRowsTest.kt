@@ -36,8 +36,8 @@ class SettingRowsTest {
 
     private val host = object : LibrePodsUiHost {
         override val isSubPageInFront = true
-        override fun openSubPage(route: SubRoute) {
-            opened += route
+        override fun openSubPage(page: OpenPage) {
+            opened += page.route
         }
         override fun closeSubPage() = true
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
@@ -61,7 +61,6 @@ class SettingRowsTest {
                     supportsLoudSoundReduction = true,
                 ),
                 connection = DeviceConnectionState.Connected,
-                lastConnectedLabel = "",
                 listeningMode = ListeningModeState(ListeningMode.Adaptive),
                 conversationAwareness = true,
                 equalizer = EqualizerState(),
@@ -123,7 +122,7 @@ class SettingRowsTest {
             when (val current = page) {
                 MainTab.AirPods -> LibrePodsDevicePage(state, { devices }, actions)
                 is MainTab -> LibrePodsMainScreen(state, { devices }, actions)
-                is SubRoute -> LibrePodsSubPage(current, state, { devices }, actions)
+                is SubRoute -> LibrePodsSubPage(OpenPage(current, "test"), state, { devices }, actions)
             }
         }
         compose.waitForIdle()

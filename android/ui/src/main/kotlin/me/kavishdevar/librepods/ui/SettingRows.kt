@@ -37,6 +37,8 @@ import kotlinx.coroutines.delay
 internal class SettingScope(val state: LibrePodsUiState, private val devices: () -> DevicesUiState) {
     val device: DeviceUiState? get() = devices().activeDevice
 
+    fun open(route: SubRoute) = state.push(route, device?.id)
+
     fun isAvailable(setting: SettingSpec): Boolean = setting.isAvailable(state.host, device)
 }
 
@@ -154,7 +156,7 @@ internal fun NavRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
-    val state = LocalSettingScope.current.state
+    val scope = LocalSettingScope.current
     val ready = isReady(setting)
     SettingSlot(setting, dark) {
         NavRow(
@@ -166,7 +168,7 @@ internal fun NavRow(
             showChevron = showChevron,
             copyValue = copyValue,
             enabled = enabled && ready,
-            onClick = setting.opens?.let { page -> { state.push(page) } } ?: onClick,
+            onClick = setting.opens?.let { page -> { scope.open(page) } } ?: onClick,
         )
     }
 }

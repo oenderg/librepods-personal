@@ -7,7 +7,7 @@ import kotlinx.coroutines.MainScope
 import me.kavishdevar.librepods.ui.DemoTools
 import me.kavishdevar.librepods.ui.LibrePodsUiHost
 import me.kavishdevar.librepods.ui.LibrePodsUiState
-import me.kavishdevar.librepods.ui.SubRoute
+import me.kavishdevar.librepods.ui.OpenPage
 
 internal const val PREFS_NAME = "librepods_ui_rewrite_prefs"
 
@@ -27,8 +27,8 @@ class LibrePodsUiApplication : Application() {
         override val isSubPageInFront: Boolean
             get() = ActiveActivityTracker.get() is SubPageActivity
 
-        override fun openSubPage(route: SubRoute) =
-            SubPageActivity.open(ActiveActivityTracker.get() ?: this@LibrePodsUiApplication, route)
+        override fun openSubPage(page: OpenPage) =
+            SubPageActivity.open(ActiveActivityTracker.get() ?: this@LibrePodsUiApplication, page)
 
         override fun closeSubPage(): Boolean {
             val page = ActiveActivityTracker.get() as? SubPageActivity ?: return false

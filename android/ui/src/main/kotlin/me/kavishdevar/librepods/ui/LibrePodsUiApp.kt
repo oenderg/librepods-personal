@@ -336,7 +336,7 @@ internal fun LibrePodsUiApp(
                         TopBarButton(
                             onClick = {
                                 view.couiTick()
-                                state.push(SubRoute.Search)
+                                state.push(SubRoute.Search, null)
                             },
                             dark = dark,
                         ) {
@@ -415,7 +415,7 @@ internal fun LibrePodsUiApp(
                             icon = searchIcon,
                             contentDescription = stringResource(R.string.lpui_search_settings),
                             visible = showBottomSearchOrb,
-                            onClick = { state.push(SubRoute.Search) },
+                            onClick = { state.push(SubRoute.Search, null) },
                         ),
                         dark = dark,
                         showSelectionIndicator = true,

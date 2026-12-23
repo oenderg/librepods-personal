@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Arrangement
@@ -372,6 +373,7 @@ private fun EqualizerSubPage(state: LibrePodsUiState, device: DeviceUiState?, ac
             Column(modifier = Modifier.fillMaxWidth()) {
                 Group {
                     AppleStyleEqualizerCard(
+                        modifier = Modifier.inactive(!LocalPageEnabled.current),
                         low = equalizer.low,
                         mid = equalizer.mid,
                         high = equalizer.high,
@@ -384,12 +386,13 @@ private fun EqualizerSubPage(state: LibrePodsUiState, device: DeviceUiState?, ac
                 }
 
                 val isDefault = listOf(equalizer.low, equalizer.mid, equalizer.high).all { abs(it - 0.5f) < 0.005f }
+                val canReset = !isDefault && LocalPageEnabled.current
 
                 Group {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !isDefault) {
+                            .clickable(enabled = canReset) {
                                 view.couiTick()
                                 EqualizerBand.entries.forEach { actions.setEqualizerBand(device.id, it, 0.5f) }
                             }
@@ -399,7 +402,7 @@ private fun EqualizerSubPage(state: LibrePodsUiState, device: DeviceUiState?, ac
                         CouiText(
                             text = stringResource(R.string.lpui_reset),
                             kind = CouiTextKind.ItemTitle,
-                            color = if (isDefault) pageColors.summary.copy(alpha = 0.45f) else pageColors.accent,
+                            color = if (!canReset) pageColors.summary.copy(alpha = 0.45f) else pageColors.accent,
                         )
                     }
                 }
@@ -410,6 +413,7 @@ private fun EqualizerSubPage(state: LibrePodsUiState, device: DeviceUiState?, ac
 
 @Composable
 private fun AppleStyleEqualizerCard(
+    modifier: Modifier,
     low: Float,
     mid: Float,
     high: Float,
@@ -464,7 +468,7 @@ private fun AppleStyleEqualizerCard(
     }
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { cardRootY = it.positionInRoot().y },
     ) {
@@ -1082,7 +1086,7 @@ private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?
                     ActionRow(
                         title = stringResource(R.string.lpui_take_hearing_test),
                         dark = dark,
-                        onClick = { state.push(SubRoute.HearingAssistance) },
+                        onClick = { state.push(SubRoute.HearingAssistance, device?.id) },
                     )
                 }
             }
@@ -1566,9 +1570,11 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, device: DeviceUiState?
         ) {
             row(SettingSpecs.ToneVolume) {
                 SettingSlot(SettingSpecs.ToneVolume, dark) {
+                    val enabled = LocalPageEnabled.current
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .alpha(if (enabled) 1f else 0.38f)
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -1592,6 +1598,7 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, device: DeviceUiState?
                             modifier = Modifier.fillMaxWidth(),
                             value = tone.coerceIn(ToneVolumeRange),
                             valueRange = ToneVolumeRange,
+                            enabled = enabled,
                             hapticEnabled = false,
                             onValueChange = { next ->
                                 change(SettingChange.ToneVolume(next))
@@ -2028,7 +2035,8 @@ internal fun DeviceInfoSheet(
                     )
                 } else {
                     CouiText(
-                        text = stringResource(R.string.lpui_not_connected_since, current.lastConnectedLabel),
+                        text = current.lastConnectedLabel?.let { stringResource(R.string.lpui_not_connected_since, it) }
+                            ?: stringResource(R.string.lpui_not_connected),
                         kind = CouiTextKind.ItemSummary,
                         color = pageColors.summary,
                     )

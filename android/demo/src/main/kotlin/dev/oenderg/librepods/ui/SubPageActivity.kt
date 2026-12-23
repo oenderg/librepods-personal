@@ -9,7 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import java.lang.ref.WeakReference
 import me.kavishdevar.librepods.ui.LibrePodsSubPage
-import me.kavishdevar.librepods.ui.SubRoute
+import me.kavishdevar.librepods.ui.OpenPage
 import me.kavishdevar.librepods.ui.decodeSubRoute
 import me.kavishdevar.librepods.ui.encode
 
@@ -46,7 +46,7 @@ class SubPageActivity : ComponentActivity() {
         val app = application as LibrePodsUiApplication
         setContent {
             LibrePodsSubPage(
-                route = route,
+                page = OpenPage(route, intent.getStringExtra(EXTRA_DEVICE)),
                 state = app.uiState,
                 devices = app.fakeDevices::state,
                 actions = app.fakeDevices,
@@ -62,12 +62,14 @@ class SubPageActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_ROUTE_KEY = "route_key"
         private const val EXTRA_ROUTE_FLAG = "route_flag"
+        private const val EXTRA_DEVICE = "device"
 
-        fun open(context: Context, route: SubRoute) {
-            val (key, flag) = route.encode()
+        fun open(context: Context, page: OpenPage) {
+            val (key, flag) = page.route.encode()
             val intent = Intent(context, SubPageActivity::class.java).apply {
                 putExtra(EXTRA_ROUTE_KEY, key)
                 putExtra(EXTRA_ROUTE_FLAG, flag)
+                putExtra(EXTRA_DEVICE, page.deviceId)
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

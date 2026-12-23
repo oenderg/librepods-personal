@@ -11,8 +11,8 @@ interface LibrePodsUiHost {
     /** True while an activity opened by [openSubPage] is in front. */
     val isSubPageInFront: Boolean
 
-    /** Opens [route] in its own activity, which shows [LibrePodsSubPage]. */
-    fun openSubPage(route: SubRoute)
+    /** Opens [page] in its own activity, which shows [LibrePodsSubPage]. */
+    fun openSubPage(page: OpenPage)
 
     /** Closes the subpage activity in front, or returns false if there is none. */
     fun closeSubPage(): Boolean

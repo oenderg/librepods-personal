@@ -40,14 +40,17 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -176,6 +179,16 @@ internal fun Context.copyTextToClipboard(label: String, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
+/** False on a page whose AirPods are away: everything on it is greyed out then. */
+internal val LocalPageEnabled = staticCompositionLocalOf { true }
+
+/** Greys out something that can't do that itself, and keeps touches from it. */
+internal fun Modifier.inactive(inactive: Boolean): Modifier = if (!inactive) this else alpha(0.38f).pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NavRow(
@@ -189,6 +202,8 @@ fun NavRow(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val enabled = enabled && LocalPageEnabled.current
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     val context = LocalContext.current
@@ -358,6 +373,8 @@ fun SwitchRow(
     subtitle: String? = null,
     enabled: Boolean = true,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val enabled = enabled && LocalPageEnabled.current
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -418,6 +435,8 @@ internal fun CheckRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val enabled = enabled && LocalPageEnabled.current
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
     val contentAlpha = if (enabled) 1f else 0.38f
@@ -463,6 +482,8 @@ fun <T : Any> DropdownRow(
     leadingBadge: (@Composable () -> Unit)? = null,
     onSelect: (T) -> Unit,
 ) {
+    val enabled = LocalPageEnabled.current
+    val contentAlpha = if (enabled) 1f else 0.38f
     val pageColors = CouiPageDefaults.themeColors(dark)
     val density = LocalDensity.current
     val view = LocalView.current
@@ -470,7 +491,7 @@ fun <T : Any> DropdownRow(
     var tapX by remember { mutableFloatStateOf(0f) }
 
     Box(
-        modifier = Modifier.pointerInput(Unit) {
+        modifier = Modifier.alpha(contentAlpha).pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -486,6 +507,7 @@ fun <T : Any> DropdownRow(
                 icon = leadingBadge,
                 iconSize = 30.dp,
                 dark = dark,
+                enabled = enabled,
                 onClick = {
                     view.couiTick()
                     expanded = true
@@ -527,10 +549,11 @@ fun <T : Any> DropdownRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = CouiPageDefaults.rowMinHeight)
-                    .couiButtonFeedback(dark = dark, interactionSource = interactionSource, enabled = true, list = true)
+                    .couiButtonFeedback(dark = dark, interactionSource = interactionSource, enabled = enabled, list = true)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
+                        enabled = enabled,
                         role = Role.Button,
                         onClick = {
                             view.couiTick()
@@ -620,6 +643,8 @@ fun ActionRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    @Suppress("NAME_SHADOWING")
+    val enabled = enabled && LocalPageEnabled.current
     val view = LocalView.current
     Item(
         dark = dark,
@@ -725,9 +750,12 @@ internal fun SubPageScaffold(
                 .padding(innerPadding)
                 .padding(bottom = 36.dp),
         ) {
-            content()
             val scope = LocalSettingScope.current
-            scope.device?.let { HostRows(scope.state.host.hostRows(page, it), dark) }
+            val enabled = page.tab != MainTab.AirPods || scope.device?.connected == true
+            CompositionLocalProvider(LocalPageEnabled provides enabled) {
+                content()
+                scope.device?.let { HostRows(scope.state.host.hostRows(page, it), dark) }
+            }
         }
     }
 }

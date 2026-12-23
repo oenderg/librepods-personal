@@ -185,7 +185,7 @@ internal fun SearchSubPage(
         when (page) {
             is SubRoute -> {
                 state.pop()
-                state.push(page)
+                state.push(page, device?.id)
             }
             is MainTab -> {
                 state.selectTab(page)

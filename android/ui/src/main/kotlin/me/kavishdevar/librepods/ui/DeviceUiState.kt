@@ -215,7 +215,8 @@ data class DeviceUiState(
     val id: String,
     val info: DeviceInfo,
     val connection: DeviceConnectionState,
-    val lastConnectedLabel: String,
+    /** Null when the host app doesn't know it. */
+    val lastConnectedLabel: String? = null,
     val battery: DeviceBattery = DeviceBattery(),
     /** Null when the model has no listening modes. */
     val listeningMode: ListeningModeState? = null,
@@ -229,22 +230,24 @@ data class DeviceUiState(
     val nearby: Boolean get() = connection == DeviceConnectionState.Nearby
 }
 
-/** [devices] are ordered by last connection, most recent first. */
+/** [selectedDeviceId] is the pair on the AirPods tab. The host app decides when that changes. */
 @Immutable
 data class DevicesUiState(
     val devices: List<DeviceUiState> = emptyList(),
     val selectedDeviceId: String? = null,
     val connectingDeviceId: String? = null,
 ) {
-    /** The device on the AirPods tab: a connected one if there is any, else the last one used. */
+    /** The device on the AirPods tab. */
     val activeDevice: DeviceUiState?
-        get() = devices.firstOrNull { it.connected && it.id == selectedDeviceId }
+        get() = device(selectedDeviceId)
             ?: devices.firstOrNull { it.connected }
-            ?: device(selectedDeviceId)
             ?: devices.firstOrNull { it.nearby }
             ?: devices.firstOrNull()
 
     fun device(id: String?): DeviceUiState? = devices.firstOrNull { it.id == id }
+
+    /** For a page that belongs to one pair and must never show another one. */
+    internal fun only(id: String): DevicesUiState = copy(devices = devices.filter { it.id == id }, selectedDeviceId = id)
 }
 
 /** What the shared screens can ask of the host app. Results arrive as a new [DevicesUiState]. */

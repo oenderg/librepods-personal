@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
 
 /** A tab, or a page behind one. */
 sealed interface Page {
@@ -47,6 +48,10 @@ sealed class SubRoute(@param:StringRes override val title: Int, override val par
     data object AppLicenses : SubRoute(R.string.lpui_licenses, MainTab.Settings)
     data object Search : SubRoute(R.string.lpui_search_settings, MainTab.Settings)
 }
+
+/** An open page. Those behind the AirPods tab belong to the pair they were opened for, [deviceId]. */
+@Immutable
+data class OpenPage(val route: SubRoute, val deviceId: String? = null)
 
 /** The tab first, this page last. */
 internal val Page.path: List<Page> get() = generateSequence(this) { it.parent }.toList().asReversed()

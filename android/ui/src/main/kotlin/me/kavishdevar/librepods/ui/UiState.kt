@@ -207,7 +207,7 @@ class LibrePodsUiState(
     }
 
     // In-app Nav3 back stack used when pageTransitionStyle is AOSP or Horizontal (PredictiveBackNavDisplay)
-    val inAppBackStack = mutableStateListOf<SubRoute>()
+    val inAppBackStack = mutableStateListOf<OpenPage>()
 
     var pageTransitionStyle by mutableStateOf(
         PageTransitionStyle.fromKey(prefs.getString("page_transition_style", null)),
@@ -253,12 +253,23 @@ class LibrePodsUiState(
     }
 
     // Subpage navigation: System uses the host's subpage activity; AOSP / Horizontal use COUI-Kit PredictiveBackNavDisplay
-    fun push(route: SubRoute) {
+    fun push(route: SubRoute, deviceId: String?) {
+        val page = OpenPage(route, deviceId.takeIf { route.tab == MainTab.AirPods })
         if (pageTransitionStyle == PageTransitionStyle.System || host.isSubPageInFront) {
-            host.openSubPage(route)
-        } else if (inAppBackStack.lastOrNull() != route) {
-            inAppBackStack.add(route)
+            host.openSubPage(page)
+        } else if (inAppBackStack.lastOrNull() != page) {
+            inAppBackStack.add(page)
         }
+    }
+
+    /** For a new start of the main screen: the last main tab without any pages on top. */
+    fun start(tab: MainTab = lastMainTab) {
+        inAppBackStack.clear()
+        selectTab(tab)
+    }
+
+    internal fun closePagesOf(deviceId: String) {
+        if (!inAppBackStack.removeAll { it.deviceId == deviceId }) host.closeSubPage()
     }
 
     fun pop(): Boolean {

@@ -167,7 +167,6 @@ internal fun airPodsPageState(
             ConnectionState.AVAILABLE, ConnectionState.CONNECTING -> DeviceConnectionState.Nearby
             ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED -> DeviceConnectionState.Offline
         },
-        lastConnectedLabel = "",
         battery = battery.toDeviceBattery(),
         listeningMode = if (BaseCapability.LISTENING_MODE in capabilities && mode != null) {
             ListeningModeState(

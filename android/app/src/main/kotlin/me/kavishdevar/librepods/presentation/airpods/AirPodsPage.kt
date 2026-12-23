@@ -42,6 +42,7 @@ import me.kavishdevar.librepods.ui.LibrePodsDevicePage
 import me.kavishdevar.librepods.ui.LibrePodsSubPage
 import me.kavishdevar.librepods.ui.LibrePodsUiHost
 import me.kavishdevar.librepods.ui.LibrePodsUiState
+import me.kavishdevar.librepods.ui.OpenPage
 import me.kavishdevar.librepods.ui.SubRoute
 import me.kavishdevar.librepods.ui.ThemeColorMode
 import me.kavishdevar.librepods.ui.encode
@@ -135,7 +136,7 @@ internal fun AirPodsPage(state: LibrePodsUiState, device: AppleDevice, route: Su
         LibrePodsDevicePage(state = state, devices = devices::value, actions = viewModel)
     } else {
         LibrePodsSubPage(
-            route = route,
+            page = OpenPage(route, device.macAddress.value),
             state = state,
             devices = devices::value,
             actions = viewModel
@@ -220,7 +221,8 @@ private class AirPodsPageHost(
     // Every page is an entry in LibrePods's own back stack
     override val isSubPageInFront = true
 
-    override fun openSubPage(route: SubRoute) {
+    override fun openSubPage(page: OpenPage) {
+        val route = page.route
         val macAddress = (backStack.lastOrNull() as? DeviceScreen)?.macAddress ?: return
         if (route in ConnectedPages) {
             val (key, flag) = route.encode()

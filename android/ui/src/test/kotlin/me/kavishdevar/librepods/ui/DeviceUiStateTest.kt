@@ -11,7 +11,6 @@ class DeviceUiStateTest {
         id = id,
         info = DeviceInfo(id, "", "", "", "DEMO00000001", DeviceImages(0)),
         connection = connection,
-        lastConnectedLabel = "",
     )
 
     private val offline = device("offline", DeviceConnectionState.Offline)
@@ -20,14 +19,21 @@ class DeviceUiStateTest {
     private val connectedToo = device("connectedToo", DeviceConnectionState.Connected)
 
     @Test
-    fun activeDevicePrefersConnectedOverSelected() {
-        assertEquals(connected, DevicesUiState(listOf(offline, nearby, connected), "nearby").activeDevice)
+    fun activeDeviceIsTheSelectedOne() {
+        assertEquals(nearby, DevicesUiState(listOf(offline, nearby, connected), "nearby").activeDevice)
         assertEquals(connectedToo, DevicesUiState(listOf(connected, connectedToo), "connectedToo").activeDevice)
     }
 
     @Test
-    fun activeDeviceFallsBackToSelectedThenNearbyThenMostRecent() {
-        assertEquals(offline, DevicesUiState(listOf(nearby, offline), "offline").activeDevice)
+    fun aPageOfOnePairNeverShowsAnother() {
+        val both = DevicesUiState(listOf(connected, connectedToo), "connected")
+        assertEquals(connectedToo, both.only("connectedToo").activeDevice)
+        assertNull(both.only("gone").activeDevice)
+    }
+
+    @Test
+    fun activeDeviceFallsBackToConnectedThenNearby() {
+        assertEquals(connected, DevicesUiState(listOf(offline, nearby, connected), "gone").activeDevice)
         assertEquals(nearby, DevicesUiState(listOf(offline, nearby)).activeDevice)
         assertEquals(offline, DevicesUiState(listOf(offline)).activeDevice)
         assertNull(DevicesUiState().activeDevice)

@@ -26,8 +26,11 @@ internal class FakeHost(
     override val hasSettingsTab: Boolean = true,
     private val rows: (SubRoute?) -> List<HostRowGroup>? = { null },
 ) : LibrePodsUiHost {
+    val opened = mutableListOf<OpenPage>()
     override val isSubPageInFront = false
-    override fun openSubPage(route: SubRoute) = Unit
+    override fun openSubPage(page: OpenPage) {
+        opened += page
+    }
     override fun closeSubPage() = false
     override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
     override val mediaListener: ComponentName get() = error("Not used")
