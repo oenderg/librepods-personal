@@ -8,9 +8,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Assert.assertEquals
@@ -42,6 +48,10 @@ class SettingRowsTest {
         override fun closeSubPage() = true
         override val appVersion = "1.0"
         override val hasOldDesign = true
+        override fun isGranted(permission: AppPermission) = granted
+        override fun request(permission: AppPermission) {
+            asked += permission
+        }
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
         override val mediaListener = ComponentName("none", "none")
         private val tools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
@@ -101,9 +111,15 @@ class SettingRowsTest {
         override fun setCustomEqualizer(deviceId: String, custom: Boolean) = Unit
         override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) = Unit
         override fun change(deviceId: String, change: SettingChange) = this@SettingRowsTest.change(change)
+        override fun resolve(notice: DeviceNotice) {
+            resolved += notice
+        }
     }
 
     private var changes = 0
+    private var granted by mutableStateOf(true)
+    private val asked = mutableListOf<AppPermission>()
+    private val resolved = mutableListOf<DeviceNotice>()
 
     private fun change(change: SettingChange) {
         changes++
@@ -251,5 +267,72 @@ class SettingRowsTest {
         SettingSpecs.all.map { it.page }.distinct().forEach { open(it) }
         assertEquals(before, devices)
         assertEquals(0, changes)
+    }
+
+    private fun switch(setting: SettingSpec) =
+        compose.onNode(hasText(context.getString(setting.title)) and isToggleable())
+
+    @Test
+    fun aPageStaysWithItsPairAndIsGreyedOutWhileThatIsAway() {
+        showPages()
+        open(SubRoute.Battery)
+        val limit = switch(SettingSpecs.OptimizedChargeLimit)
+        limit.assertIsEnabled().assertIsOn()
+        val own = devices.devices.single()
+        val other = own.copy(id = "other", settings = own.settings.copy(optimizedChargeLimit = false))
+        compose.runOnUiThread {
+            devices = DevicesUiState(listOf(other, own.copy(connection = DeviceConnectionState.Offline)), selectedDeviceId = "other")
+        }
+        compose.waitForIdle()
+        limit.assertIsNotEnabled().assertIsOn()
+        compose.runOnUiThread { devices = DevicesUiState(listOf(other, own), selectedDeviceId = "other") }
+        compose.waitForIdle()
+        limit.assertIsEnabled().assertIsOn()
+        // The other pair's page is its own
+        open(SubRoute.AudioAndRouting)
+        compose.runOnUiThread { devices = DevicesUiState(listOf(own.copy(connection = DeviceConnectionState.Offline))) }
+        compose.waitForIdle()
+        for (page in listOf(SubRoute.ControlsAndGestures, SubRoute.Accessibility, SubRoute.HearingProtection, SubRoute.PressAndHold(true))) {
+            open(page)
+            val usable = compose.onAllNodes(hasClickAction() and isEnabled()).fetchSemanticsNodes()
+            assertEquals("$page only has its back button", 1, usable.size)
+        }
+    }
+
+    @Test
+    fun aSwitchWaitsForItsPermission() {
+        showPages()
+        open(SubRoute.ControlsAndGestures)
+        val gestures = switch(SettingSpecs.HeadGestures)
+        gestures.assertIsOn()
+        compose.runOnUiThread { granted = false }
+        compose.waitForIdle()
+        gestures.assertIsOff()
+        assertTrue(hasRow(R.string.lpui_head_gestures, R.string.lpui_needs_phone) || rowsWith(R.string.lpui_needs_phone) == 1)
+        gestures.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(AppPermission.Phone), asked)
+        assertEquals("The setting itself stays on", 0, changes)
+        compose.runOnUiThread { granted = true }
+        compose.waitForIdle()
+        gestures.assertIsOn()
+    }
+
+    private fun rowsWith(text: Int) = compose.onAllNodes(hasText(context.getString(text))).fetchSemanticsNodes().size
+
+    @Test
+    fun noticesAreOnBothTabsAndHaveTheirButton() {
+        showPages()
+        for (notice in DeviceNotice.entries) {
+            compose.runOnUiThread { devices = DevicesUiState(notice = notice) }
+            open(MainTab.Settings)
+            compose.waitForIdle()
+            // All three tabs are laid out, and both others show it
+            assertEquals(notice.name, 2, rowsWith(notice.text))
+            assertEquals("Nothing else asks for AirPods", 0, rowsWith(R.string.lpui_no_airpods_connected))
+            resolved.clear()
+            compose.onAllNodes(hasText(context.getString(notice.action)) and hasClickAction())[0]
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(listOf(notice), resolved)
+        }
     }
 }

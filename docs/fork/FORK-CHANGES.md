@@ -106,8 +106,15 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Wires `IslandType.MOVED_TO_OTHER_DEVICE` (with circular iOS-blue undo button calling `sendHijackReversed` to reclaim audio) and `IslandType.TAKING_OVER`.
   - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` and `ProximityCardWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
 
-## New AirPods Page (off by default)
-- *Settings → New AirPods page* shows the shared COUI page (`:ui`) for the connected AirPods: battery, listening mode, Adaptive slider, Off setting, Conversation Awareness, name, equalizer, connect and disconnect. Behind it: audio and microphone settings, press and hold, call controls, head gestures, accessibility, charge limit and EN 352.
+## New Design (on by default)
+- *Settings → New design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
+- Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
+- No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.
+- One switch each for the Island and the Proximity Card, for all AirPods. The ones saved for each pair never worked and aren't read anymore.
+- Paired AirPods are loaded when Bluetooth turns on later, and leave the list when they are unpaired.
+- The FOSS build has everything unlocked.
+
+- The AirPods tab has battery, listening mode, Adaptive slider, Off setting, Conversation Awareness, name, equalizer, connect and disconnect. Behind it: audio and microphone settings, press and hold, call controls, head gestures, accessibility, charge limit and EN 352.
 - A picked listening mode counts once the AirPods report it; without an answer the page goes back to the real one.
 - Everything it doesn't have yet opens the existing pages.
 - Settings that don't work in LibrePods yet are listed there, greyed out with "Not available yet".

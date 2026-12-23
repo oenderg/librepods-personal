@@ -53,6 +53,7 @@ These decide both about the row and about search:
 - `demoOnly`: it doesn't do anything real yet. Only the demo has it. Remove this once it's connected in LibrePods.
 - `notReady`: like `demoOnly`, but LibrePods lists it too, greyed out with "Not available yet". Remove this once it works there.
 - `reveal`: another setting has to be changed first. Use `SettingSpecs.WindReduction.isShown(state)` for the row. Search still lists it, and leads to the other setting while it's hidden.
+- `offeredBy`: whether this app has it at all.
 - An empty page: a row that opens a page with nothing on it is left out. The host's own links to old pages (`hostRows`, at the end of a page) count as something.
 
 A row that isn't available leaves itself out, and `SettingGroup` takes care of its divider.
@@ -61,7 +62,15 @@ Settings that need connected AirPods are listed either way, greyed out while the
 
 ## Connect a setting to real AirPods
 
-`presentation/airpods/AirPodsSettings.kt` in `:app` holds both directions: `deviceSettings()` reads the values, `toControlChange()` says what to send, `savedIn()` what LibrePods keeps itself. Leave a value null if the model doesn't have it. Settings the AirPods never report go into `NeverReported`, so that LibrePods remembers what it sent. Then remove the old page from `oldPagesFor` and add the new one to `ConnectedPages`, both in `AirPodsPage.kt`.
+`presentation/airpods/AirPodsSettings.kt` in `:app` holds both directions: `deviceSettings()` reads the values, `toControlChange()` says what to send, `savedIn()` what LibrePods keeps itself. Leave a value null if the model doesn't have it. Settings the AirPods never report go into `NeverReported`, so that LibrePods remembers what it sent. Then remove the old page from `oldPagesFor` and add the new one to `ConnectedPages`, both in `OldPages.kt`.
+
+## Connect a setting of the app
+
+What LibrePods itself reads belongs to `AppSettings` in `:ui`. `presentation/main/LibrePodsAppSettings.kt` in `:app` reads and writes it where the service and the old design keep it, and only writes what was changed. Add it to `reset()` there too. How the new design looks belongs to `LibrePodsUiState` and its `reset()`; `ResetTest` fails if one is missing.
+
+## Settings that need a permission
+
+Set `permission` in `SettingSpecs.kt`. Its switch then only shows on if the setting is on and the permission is granted. Otherwise it has a red hint, and a tap asks for the permission. New ones go into `AppPermission` in `:ui` and `Permissions.kt` in `:app`.
 
 ## Languages
 
