@@ -25,6 +25,21 @@ interface LibrePodsUiHost {
     /** Notification listener whose access lets the Equalizer show the playing track. */
     val mediaListener: ComponentName
 
+    /** Backed by Compose state, so that a switch turns on once its permission is granted. */
+    fun isGranted(permission: AppPermission): Boolean = true
+
+    /** Asks for [permission], or opens Android's settings for it if Android doesn't ask anymore. */
+    fun request(permission: AppPermission) = Unit
+
+    /** For the About page. */
+    val appVersion: String
+
+    /** True if [DeviceActions.forget] opens Android's Bluetooth settings instead of forgetting right away. */
+    val forgetsInBluetoothSettings: Boolean get() = false
+
+    /** True if this app still has an old design to go back to. */
+    val hasOldDesign: Boolean get() = false
+
     /**
      * Developer-only controls for simulated devices. Null in an app with real ones, which also leaves out
      * everything that isn't connected to a device yet.
@@ -42,7 +57,33 @@ interface LibrePodsUiHost {
 data class HostRowGroup(@param:StringRes val title: Int?, val rows: List<HostRow>)
 
 @Immutable
-data class HostRow(@param:StringRes val title: Int, @param:StringRes val subtitle: Int? = null, val onClick: () -> Unit)
+data class HostRow(
+    @param:StringRes val title: Int,
+    @param:StringRes val subtitle: Int? = null,
+    @param:StringRes val value: Int? = null,
+    val onClick: () -> Unit,
+)
+
+/** Links about the app itself, for [LibrePodsUiHost.hostRows] on the About page. */
+fun aboutLinks(open: (url: String) -> Unit): List<HostRowGroup> {
+    fun link(@StringRes title: Int, @StringRes value: Int, url: String) = HostRow(title, value = value) { open(url) }
+    return listOf(
+        HostRowGroup(
+            title = R.string.lpui_community,
+            rows = listOf(
+                link(R.string.lpui_github_repository, R.string.lpui_repository_name, "https://github.com/oenderg/librepods-personal"),
+                link(R.string.lpui_report_issue, R.string.lpui_github, "https://github.com/oenderg/librepods-personal/issues/new/choose"),
+            ),
+        ),
+        HostRowGroup(
+            title = R.string.lpui_original_librepods,
+            rows = listOf(
+                link(R.string.lpui_original_project, R.string.lpui_original_repository_name, "https://github.com/librepods-org/librepods"),
+                link(R.string.lpui_support_librepods, R.string.lpui_github_sponsors, "https://github.com/sponsors/kavishdevar"),
+            ),
+        ),
+    )
+}
 
 class DemoTools(
     /** Tapping a battery on the AirPods tab; used to preview other battery states. */

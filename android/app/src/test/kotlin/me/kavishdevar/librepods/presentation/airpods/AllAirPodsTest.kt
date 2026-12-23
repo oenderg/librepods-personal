@@ -83,6 +83,8 @@ class AllAirPodsTest {
         isPremium = MutableStateFlow(true),
         remembered = { RememberedControls(FakePreferences(), it) },
         canDisconnectAudio = { true },
+        notice = MutableStateFlow(null),
+        resolveNotice = {},
         shown = ShownAirPods(last),
         saveLast = { saved += it },
         openBluetoothSettings = { openedSettings++ },

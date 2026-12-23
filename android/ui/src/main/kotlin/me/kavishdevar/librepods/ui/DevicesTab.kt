@@ -50,7 +50,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.itos.coui.backdrop.CouiBackdrop
@@ -101,6 +103,8 @@ internal fun DevicesTab(
         inspectedSheetDeviceId = device.id
         showDeviceInfoSheet.value = true
     }
+
+    devices.notice?.let { NoticeCard(it, dark, onAction = { actions.resolve(it) }) }
 
     // Unified LookaheadScope + keyed cards so Connect / Disconnect glides cards smoothly & expands/collapses in-place
     if (activeAndNearby.isNotEmpty()) {
@@ -159,7 +163,7 @@ internal fun DevicesTab(
                 }
             }
         }
-    } else {
+    } else if (devices.notice == null) {
         NoDeviceCard(dark)
     }
 
@@ -191,7 +195,13 @@ internal fun DevicesTab(
         dark = dark,
         usePodIcons = state.usePodBatteryIcons,
         onConnect = { id -> actions.connect(id) },
-        onRequestForget = { target -> forgetTarget = target },
+        forgetText = stringResource(
+            if (state.host.forgetsInBluetoothSettings) R.string.lpui_forget_in_bluetooth_settings else R.string.lpui_forget_this_device,
+        ),
+        // Android's settings ask for themselves
+        onRequestForget = { target ->
+            if (state.host.forgetsInBluetoothSettings) actions.forget(target.id) else forgetTarget = target
+        },
     )
 
     val pendingForget = forgetTarget
@@ -227,7 +237,33 @@ internal fun DevicesTab(
 }
 
 @Composable
-internal fun NoDeviceCard(dark: Boolean) {
+internal fun NoDeviceCard(dark: Boolean) = MessageCard(
+    title = stringResource(R.string.lpui_no_airpods_connected),
+    text = stringResource(R.string.lpui_no_airpods_connected_hint),
+    dark = dark,
+)
+
+/** Can't be dismissed: it goes away with its reason. */
+@Composable
+internal fun NoticeCard(notice: DeviceNotice, dark: Boolean, onAction: () -> Unit) {
+    val view = LocalView.current
+    MessageCard(title = stringResource(notice.title), text = stringResource(notice.text), dark = dark) {
+        Button(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            onClick = {
+                view.couiTick()
+                onAction()
+            },
+            dark = dark,
+            style = CouiButtonStyle.Primary,
+        ) {
+            CouiText(text = stringResource(notice.action), kind = CouiTextKind.Button)
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(title: String, text: String, dark: Boolean, action: @Composable () -> Unit = {}) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     Group {
         Column(
@@ -251,16 +287,14 @@ internal fun NoDeviceCard(dark: Boolean) {
                     modifier = Modifier.size(24.dp),
                 )
             }
+            CouiText(text = title, kind = CouiTextKind.ItemTitle, color = pageColors.title)
             CouiText(
-                text = stringResource(R.string.lpui_no_airpods_connected),
-                kind = CouiTextKind.ItemTitle,
-                color = pageColors.title,
-            )
-            CouiText(
-                text = stringResource(R.string.lpui_no_airpods_connected_hint),
+                text = text,
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
+                textAlign = TextAlign.Center,
             )
+            action()
         }
     }
 }
@@ -693,4 +727,11 @@ private fun OfflineDeviceRow(
             }
         }
     }
+}
+
+/** The only place to see it: every phone with Android 17 counts as supported. */
+@Preview
+@Composable
+private fun UnsupportedPhonePreview() {
+    CouiTheme(darkTheme = false) { NoticeCard(DeviceNotice.UnsupportedPhone, dark = false, onAction = {}) }
 }

@@ -2,30 +2,41 @@ package me.kavishdevar.librepods.presentation.main
 
 import android.app.Activity
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.LibrePodsApplication
+import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.ConnectionState
-import me.kavishdevar.librepods.data.app.NightTheme
 import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
+import me.kavishdevar.librepods.presentation.activities.MainActivity
+import me.kavishdevar.librepods.presentation.activities.PrivacyPolicyActivity
 import me.kavishdevar.librepods.presentation.airpods.AllAirPods
 import me.kavishdevar.librepods.presentation.airpods.AppleDeviceLink
 import me.kavishdevar.librepods.presentation.airpods.ConnectedPages
@@ -33,8 +44,11 @@ import me.kavishdevar.librepods.presentation.airpods.RememberedControls
 import me.kavishdevar.librepods.presentation.airpods.ShownAirPods
 import me.kavishdevar.librepods.presentation.airpods.oldPagesFor
 import me.kavishdevar.librepods.presentation.navigation.Screen
+import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.LibrePodsNotificationListener
 import me.kavishdevar.librepods.services.LibrePodsService
+import me.kavishdevar.librepods.ui.AppPermission
+import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.HostRow
 import me.kavishdevar.librepods.ui.HostRowGroup
@@ -43,9 +57,13 @@ import me.kavishdevar.librepods.ui.LibrePodsUiState
 import me.kavishdevar.librepods.ui.MainTab
 import me.kavishdevar.librepods.ui.OpenPage
 import me.kavishdevar.librepods.ui.Page
-import me.kavishdevar.librepods.ui.ThemeColorMode
 import java.lang.ref.WeakReference
 import kotlin.time.Duration.Companion.milliseconds
+import me.kavishdevar.librepods.ui.SubRoute
+import me.kavishdevar.librepods.ui.aboutLinks
+import me.kavishdevar.librepods.utils.XposedState
+import me.kavishdevar.librepods.utils.bypassDeviceCheck
+import me.kavishdevar.librepods.utils.isSupported
 
 /** The shared UI's own settings, separate from LibrePods's and from the demo app's. */
 private const val UI_PREFS = "shared_ui"
@@ -69,6 +87,35 @@ internal class SharedUi(private val app: LibrePodsApplication) {
     /** The activity on top, unless it's closing. */
     private val activity: Activity? get() = front?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
 
+    private val permissions = Permissions(
+        context = app,
+        prefs = uiPrefs,
+        frontActivity = { activity },
+        open = ::open,
+        hasAccessibilityService = { LibrePodsAccessibilityService.instance.value != null },
+        onChanged = ::onPermissionsChanged,
+    )
+
+    private val bluetooth: BluetoothAdapter? get() = app.getSystemService(BluetoothManager::class.java)?.adapter
+    private val notice = MutableStateFlow(findNotice())
+
+    private val appleDeviceHook = object : AppleDeviceHook {
+        private val prefs = XposedRemotePrefProvider.create()
+        override val isAvailable get() = XposedState.isAvailable && XposedState.bluetoothScopeEnabled
+        override var isOn: Boolean
+            get() = prefs.getBoolean("vendor_id_hook", false)
+            set(on) = prefs.putBoolean("vendor_id_hook", on)
+    }
+
+    private val appSettings = LibrePodsAppSettings(
+        prefs = app.lpPreferences,
+        appData = app.appDataRepository,
+        hook = appleDeviceHook,
+        scope = scope,
+        onNotificationButtonsChanged = { LibrePodsService.instance?.refreshDeviceNotifications() },
+        onHookChanged = { Toast.makeText(app, R.string.found_offset_restart_bluetooth, Toast.LENGTH_SHORT).show() },
+    )
+
     val airPods = AllAirPods(
         links = LibrePodsService.running
             .flatMapLatest { it?.devices ?: flowOf(emptyMap()) }
@@ -82,18 +129,67 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         canDisconnectAudio = {
             app.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED
         },
+        notice = notice,
+        resolveNotice = ::resolve,
         shown = ShownAirPods(last = uiPrefs.getString(PREF_LAST_AIRPODS, null)),
         saveLast = { uiPrefs.edit { putString(PREF_LAST_AIRPODS, it) } },
         openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
     )
 
-    val state = LibrePodsUiState(prefs = uiPrefs, host = Host()).also {
-        it.follow(app.appDataRepository.settings.value.nightMode)
-    }
+    val state = LibrePodsUiState(prefs = uiPrefs, host = Host(), app = appSettings)
 
     init {
-        scope.launch { app.appDataRepository.settings.collect { state.follow(it.nightMode) } }
         app.registerActivityLifecycleCallbacks(FrontActivity())
+        app.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = lookAgain()
+            },
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+            Context.RECEIVER_EXPORTED,
+        )
+        scope.launch { LibrePodsAccessibilityService.instance.collect { permissions.refresh() } }
+        if (app.lpPreferences.newDesign && !state.predictiveBack) PredictiveBack.set(app, false)
+    }
+
+    /** Once LSPosed answers. It decides about "Act as an Apple Device" and about supported phones. */
+    fun onXposedChanged() {
+        scope.launch { lookAgain() }
+    }
+
+    /** Whether something is missing before AirPods can be used. Starts the service if nothing is. */
+    private fun lookAgain() {
+        appSettings.refresh()
+        permissions.refresh()
+        notice.value = findNotice()
+        LibrePodsService.instance?.listenForCalls()
+        if (app.lpPreferences.newDesign && permissions.granted.bluetooth && LibrePodsService.instance == null && activity != null) {
+            LibrePodsService.start(app)
+        }
+    }
+
+    private fun findNotice() = deviceNotice(
+        isSupported = isSupported(app.lpPreferences) || XposedState.bluetoothScopeEnabled,
+        hasPermission = permissions.granted.bluetooth,
+        isBluetoothOn = bluetooth?.isEnabled == true,
+    )
+
+    private fun resolve(notice: DeviceNotice) {
+        when (notice) {
+            DeviceNotice.UnsupportedPhone -> bypassDeviceCheck(app.lpPreferences)
+            DeviceNotice.BluetoothPermission -> permissions.request(PermissionDialog.Bluetooth)
+            DeviceNotice.BluetoothOff -> open(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+        }
+        lookAgain()
+    }
+
+    private fun onPermissionsChanged(before: Granted, now: Granted) {
+        if (now.notifications && !before.notifications) LibrePodsService.instance?.refreshDeviceNotifications()
+        if (now.bluetooth && !before.bluetooth) {
+            lookAgain()
+            permissions.askForNotificationsOnce()
+        } else if (now.phone && !before.phone) {
+            lookAgain()
+        }
     }
 
     /** From the notification, the Island or a widget. */
@@ -140,6 +236,12 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         }
 
         override fun hostRows(page: Page, device: DeviceUiState?): List<HostRowGroup>? {
+            when (page) {
+                SubRoute.AppOverlays -> return overlayPages
+                SubRoute.AppAbout -> return aboutPages
+                SubRoute.AppLicenses -> return licensePages
+                else -> Unit
+            }
             val macAddress = MacAddress(device?.id ?: return null)
             return oldPages(page, macAddress).map { group ->
                 HostRowGroup(
@@ -154,7 +256,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         private fun oldPages(page: Page, macAddress: MacAddress) = oldPagesFor(
             page = page,
             capabilities = capabilities(macAddress),
-            hearingAidAvailable = XposedRemotePrefProvider.create().getBoolean("vendor_id_hook", false),
+            hearingAidAvailable = appSettings.values.actAsAppleDevice,
         )
 
         private fun capabilities(macAddress: MacAddress): Set<BaseCapability> {
@@ -162,19 +264,52 @@ internal class SharedUi(private val app: LibrePodsApplication) {
             return AirPodsSpecs.getSpec(device.metadata.value.model).baseCapabilities
         }
 
-        // The manifest already turns on predictive back
-        override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
+        override fun applyPredictiveBack(context: Context, enabled: Boolean) = PredictiveBack.change(app, enabled, activity)
+
+        override fun isGranted(permission: AppPermission) = permissions.granted.has(permission)
+        override fun request(permission: AppPermission) = permissions.request(permission)
+
+        override val appVersion = BuildConfig.VERSION_NAME
+        override val forgetsInBluetoothSettings = true
+        override val hasOldDesign = true
 
         override val mediaListener = ComponentName(app, LibrePodsNotificationListener::class.java)
     }
 
+    private fun row(@StringRes title: Int, screen: Screen) = HostRow(title) { open(screen) }
+
+    private val overlayPages = listOf(
+        HostRowGroup(
+            title = R.string.island_and_card_look,
+            rows = listOf(
+                row(R.string.island_settings, Screen.IslandSettings),
+                row(R.string.proximity_card_size_and_position, Screen.ProxCardSizeAndPosition),
+                row(R.string.proximity_card_look, Screen.ProxCardCustomize),
+            ),
+        ),
+    )
+
+    private val aboutPages = aboutLinks { url -> open(Intent(Intent.ACTION_VIEW, url.toUri())) } + HostRowGroup(
+        title = null,
+        rows = listOf(
+            HostRow(R.string.privacy_policy) { open(Intent(app, PrivacyPolicyActivity::class.java)) },
+        ),
+    )
+
+    private val licensePages = listOf(HostRowGroup(null, listOf(row(R.string.all_open_source_licenses, Screen.OpenSourceLicenses))))
+
     private inner class FrontActivity : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
             front = WeakReference(activity)
+            PredictiveBack.onCreated(activity)
         }
 
         override fun onActivityResumed(activity: Activity) {
             front = WeakReference(activity)
+            if (activity is MainActivity || activity is SubPageActivity || activity is OldPageActivity) {
+                lookAgain()
+                PredictiveBack.onResumed(activity)
+            }
         }
 
         override fun onActivityStarted(activity: Activity) = Unit
@@ -183,14 +318,4 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
-}
-
-/** Light or dark is set in one place, LibrePods's own appearance settings. */
-private fun LibrePodsUiState.follow(nightMode: NightTheme) {
-    val mode = when (nightMode) {
-        NightTheme.System -> ThemeColorMode.System
-        NightTheme.Light -> ThemeColorMode.Light
-        NightTheme.Dark -> ThemeColorMode.Dark
-    }
-    if (themeColorMode != mode) selectThemeColorMode(mode)
 }

@@ -178,7 +178,7 @@ fun AppSettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
-            if (state.state.timeUntilFOSSPremiumExpiry > 0L) {
+            if (BuildConfig.PLAY_BUILD && state.state.timeUntilFOSSPremiumExpiry > 0L) {
                 Box(
                     modifier = Modifier
                         .background(Color(0xFF32829B), RoundedCornerShape(28.dp))

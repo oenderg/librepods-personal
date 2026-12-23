@@ -97,7 +97,6 @@ class MainActivity: ComponentActivity() {
             val newDesign by rememberNewDesign()
             LaunchedEffect(newDesign) { window.isNavigationBarContrastEnforced = !newDesign }
             if (newDesign) {
-                LaunchedEffect(Unit) { LibrePodsService.start(this@MainActivity) }
                 val devices = sharedUi.airPods.state.collectAsStateWithLifecycle()
                 LibrePodsMainScreen(state = sharedUi.state, devices = devices::value, actions = sharedUi.airPods)
             } else {

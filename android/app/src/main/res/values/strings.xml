@@ -479,6 +479,10 @@
     <string name="qs_tile_cycle_modes_title">Modes to cycle</string>
     <string name="notification_mode_buttons">Notification mode buttons</string>
     <string name="notification_mode_buttons_description">Show listening mode action buttons in the persistent device notification.</string>
+    <string name="island_and_card_look">Customize</string>
+    <string name="proximity_card_size_and_position">Proximity card size and position</string>
+    <string name="proximity_card_look">Proximity card appearance</string>
+    <string name="all_open_source_licenses">All open source licenses</string>
     <string name="new_design">New design</string>
     <string name="new_design_description">The redesigned app. Pages it doesn\'t have yet still open the old ones.</string>
     <string name="previous_airpods_page">Previous AirPods Page</string>

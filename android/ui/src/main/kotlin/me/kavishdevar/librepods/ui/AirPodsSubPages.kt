@@ -1977,6 +1977,7 @@ internal fun DeviceInfoSheet(
     dark: Boolean,
     usePodIcons: Boolean = true,
     onConnect: (String) -> Unit,
+    forgetText: String,
     onRequestForget: (DeviceUiState) -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
@@ -2111,7 +2112,7 @@ internal fun DeviceInfoSheet(
                     dark = dark,
                     style = CouiButtonStyle.Secondary,
                 ) {
-                    CouiText(text = stringResource(R.string.lpui_forget_this_device), kind = CouiTextKind.Button, color = IosRed)
+                    CouiText(text = forgetText, kind = CouiTextKind.Button, color = IosRed)
                 }
             }
         }

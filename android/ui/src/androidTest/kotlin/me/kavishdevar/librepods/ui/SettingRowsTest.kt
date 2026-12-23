@@ -40,6 +40,8 @@ class SettingRowsTest {
             opened += page.route
         }
         override fun closeSubPage() = true
+        override val appVersion = "1.0"
+        override val hasOldDesign = true
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = Unit
         override val mediaListener = ComponentName("none", "none")
         private val tools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
@@ -158,7 +160,7 @@ class SettingRowsTest {
             state.selectThemeColorMode(ThemeColorMode.Dark)
             state.updateFollowMaterialColors(true)
             state.updateShowVolumeSlider(true)
-            state.qsTileBehavior = QsTileBehavior.CycleSelected
+            state.app.update { it.copy(tileBehavior = QsTileBehavior.CycleSelected) }
             state.toggleAlwaysCustomAirPodsTabIcon(true)
         }
         assertEquals(emptyList<String>(), SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key })
@@ -191,7 +193,7 @@ class SettingRowsTest {
         isDemo = false
         showPages()
         val notReady = SettingSpecs.all.filterNot { it.isReady(host) }
-        assertEquals(6, notReady.size)
+        assertEquals(7, notReady.size)
         for (setting in notReady) {
             open(setting.page)
             assertTrue(setting.key, hasRow(setting.title, R.string.lpui_not_available_yet))

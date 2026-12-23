@@ -127,6 +127,11 @@ class LibrePodsService: Service() {
     companion object {
         const val PREF_NOTIFICATION_MODE_BUTTONS = "notification_mode_buttons"
 
+        // For all AirPods, on by default. The switches saved for each pair, showIslandPopup and showBottomSheetPopup,
+        // never worked.
+        const val PREF_ISLAND = "island_enabled"
+        const val PREF_PROXIMITY_CARD = "proximity_card_enabled"
+
         // Wait this long after the screen turns off before slowing the BLE scan, so glancing
         // at the phone doesn't restart the scan twice (Android limits scan starts).
         private const val BLE_LOW_POWER_DELAY_MS = 30_000L
@@ -1872,7 +1877,7 @@ class LibrePodsService: Service() {
                     }
 
                     state.caseLidOpen != previousState.caseLidOpen -> {
-                        if (state.caseLidOpen) {
+                        if (state.caseLidOpen && isTurnedOn(PREF_PROXIMITY_CARD)) {
                             if (appDataRepository.settings.value.proximityCardSettings.requireBothBudsInCase) {
                                 val leftInCase = state.componentState.find { it.component == DeviceComponent.LEFT }?.status == ComponentStatus.IN_CASE ||
                                     state.battery.find { it.component == BatteryComponent.LEFT }?.status == BatteryStatus.CHARGING ||
@@ -2191,6 +2196,8 @@ class LibrePodsService: Service() {
         return candidates.minOfOrNull { it.level }
     }
 
+    private fun isTurnedOn(overlay: String) = getSharedPreferences("settings", MODE_PRIVATE).getBoolean(overlay, true)
+
     fun showIsland(
         device: Device<*, *, *>,
         type: IslandType = IslandType.CONNECTED,
@@ -2201,13 +2208,11 @@ class LibrePodsService: Service() {
         Log.d(TAG, "Showing island window")
 
         val state = device.state.value
-        val settings = device.settings.value
 
         when (state) {
             is AppleState -> {
                 val device = device as AppleDevice
                 val state = device.state.value
-                val settings = settings as AppleSettings
                 val metadata = device.metadata.value
 
                 if (state.componentState.isEmpty()) {
@@ -2215,7 +2220,7 @@ class LibrePodsService: Service() {
                     return
                 }
 
-                if (settings.showIslandPopup) {
+                if (isTurnedOn(PREF_ISLAND)) {
                     if (!Settings.canDrawOverlays(this)) {
                         Log.w(TAG, "No permission for SYSTEM_ALERT_WINDOW")
                         return

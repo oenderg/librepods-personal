@@ -230,12 +230,20 @@ data class DeviceUiState(
     val nearby: Boolean get() = connection == DeviceConnectionState.Nearby
 }
 
+/** Why no AirPods can be used. Shown with a button for [DeviceActions.resolve]. */
+enum class DeviceNotice(@param:StringRes val title: Int, @param:StringRes val text: Int, @param:StringRes val action: Int) {
+    UnsupportedPhone(R.string.lpui_unsupported_phone, R.string.lpui_unsupported_phone_text, R.string.lpui_unsupported_phone_action),
+    BluetoothPermission(R.string.lpui_allow_bluetooth, R.string.lpui_allow_bluetooth_text, R.string.lpui_allow_bluetooth_action),
+    BluetoothOff(R.string.lpui_bluetooth_off, R.string.lpui_bluetooth_off_text, R.string.lpui_bluetooth_off_action),
+}
+
 /** [selectedDeviceId] is the pair on the AirPods tab. The host app decides when that changes. */
 @Immutable
 data class DevicesUiState(
     val devices: List<DeviceUiState> = emptyList(),
     val selectedDeviceId: String? = null,
     val connectingDeviceId: String? = null,
+    val notice: DeviceNotice? = null,
 ) {
     /** The device on the AirPods tab. */
     val activeDevice: DeviceUiState?
@@ -268,6 +276,9 @@ interface DeviceActions {
     /** Called for every step while a band is dragged. */
     fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float)
     fun change(deviceId: String, change: SettingChange)
+
+    /** The button of [notice]. */
+    fun resolve(notice: DeviceNotice) = Unit
 }
 
 private val MissingBattery = BatteryReading(percent = 0, stale = true)

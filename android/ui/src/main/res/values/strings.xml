@@ -24,9 +24,9 @@
     <string name="lpui_android" translatable="false">Android</string>
     <string name="lpui_aosp" translatable="false">AOSP</string>
     <string name="lpui_android_version" translatable="false">Android %1$s (API %2$d)</string>
-    <string name="lpui_app_version_short" translatable="false">v1.0-ui</string>
-    <string name="lpui_app_version" translatable="false">1.0-ui (COUI-Kit Rewrite)</string>
-    <string name="lpui_repository_name" translatable="false">librepods</string>
+    <string name="lpui_repository_name" translatable="false">librepods-personal</string>
+    <string name="lpui_original_repository_name" translatable="false">librepods-org</string>
+    <string name="lpui_github_sponsors" translatable="false">GitHub Sponsors</string>
     <string name="lpui_license_librepods" translatable="false">GNU GPL v3.0</string>
     <string name="lpui_license_coui_kit" translatable="false">MPL 2.0 · ColorOS 17 Compose UI</string>
     <string name="lpui_license_compose" translatable="false">Apache 2.0</string>
@@ -91,9 +91,19 @@
     <string name="lpui_other_devices">Other Devices</string>
     <string name="lpui_open_airpods">Open AirPods</string>
     <string name="lpui_device_info">Device Info</string>
+    <string name="lpui_allow_bluetooth">Allow Bluetooth</string>
+    <string name="lpui_allow_bluetooth_text">LibrePods needs it to find your AirPods and to connect to them.</string>
+    <string name="lpui_allow_bluetooth_action">Allow</string>
+    <string name="lpui_bluetooth_off">Bluetooth Is Off</string>
+    <string name="lpui_bluetooth_off_text">Turn it on to use your AirPods.</string>
+    <string name="lpui_bluetooth_off_action">Turn On</string>
+    <string name="lpui_unsupported_phone">This Phone Isn\'t Supported Yet</string>
+    <string name="lpui_unsupported_phone_text">LibrePods needs a newer Android version here, or LSPosed turned on for Bluetooth. Continue only if you know that it works.</string>
+    <string name="lpui_unsupported_phone_action">Continue Anyway</string>
     <string name="lpui_no_airpods_connected">No AirPods Connected</string>
     <string name="lpui_no_airpods_connected_hint">Open your AirPods case nearby to connect.</string>
     <string name="lpui_forget_this_device">Forget This Device</string>
+    <string name="lpui_forget_in_bluetooth_settings">Forget in Bluetooth Settings</string>
     <string name="lpui_forget_title">Forget \"%1$s\"?</string>
     <string name="lpui_forget_message">Your phone will no longer automatically connect to this device until you pair it again.</string>
     <string name="lpui_forget_device">Forget Device</string>
@@ -338,14 +348,23 @@
     <string name="lpui_takeover_non_mediasession_keywords">games, audio claim, focus</string>
     <string name="lpui_advanced">Advanced</string>
     <string name="lpui_act_as_apple_device">Act as an Apple Device</string>
-    <string name="lpui_act_as_apple_device_description">Requires LSPosed Bluetooth scope</string>
+    <string name="lpui_act_as_apple_device_description">For Hearing Aid and other features that check for one. Restart Bluetooth after a change.</string>
+    <string name="lpui_act_as_apple_device_unavailable">Needs LSPosed, turned on for Bluetooth</string>
     <string name="lpui_act_as_apple_device_keywords">xposed, lsposed, vendor id, bluetooth scope</string>
     <string name="lpui_debug_mode">Debug Mode</string>
     <string name="lpui_debug_mode_description">Expose protocol diagnostics and experimental controls</string>
     <string name="lpui_debug_mode_keywords">diagnostics, aacp, logs, experimental</string>
     <string name="lpui_reset_app_settings">Reset App Settings</string>
     <string name="lpui_reset_app_settings_title">Reset App Settings?</string>
-    <string name="lpui_reset_app_settings_message">This will restore default appearance, overlay, and interaction preferences.</string>
+    <string name="lpui_reset_app_settings_message">Resets appearance, light and dark, notification and takeover options, the Quick Settings tile, the Island and Proximity Card with their customization, debug mode and Bluetooth scanning. AirPods settings and permissions stay.</string>
+    <string name="lpui_new_design">New Design</string>
+    <string name="lpui_new_design_description">Turn off to go back to the previous app design</string>
+    <string name="lpui_new_design_keywords">old design, previous design, classic, redesign</string>
+
+    <!-- Hints below a switch whose permission is missing. Tapping the switch asks for it. -->
+    <string name="lpui_needs_phone">Needs phone permission. Tap to allow.</string>
+    <string name="lpui_needs_notifications">Needs notification permission. Tap to allow.</string>
+    <string name="lpui_needs_display_over_apps">Needs to display over other apps. Tap to allow.</string>
 
     <!-- Appearance -->
     <string name="lpui_appearance">Appearance</string>
@@ -492,8 +511,9 @@
     <string name="lpui_device">Device</string>
     <string name="lpui_community">Community</string>
     <string name="lpui_github_repository">GitHub Repository</string>
-    <string name="lpui_discord_community">Discord Community</string>
-    <string name="lpui_discord_join">Join</string>
     <string name="lpui_report_issue">Report an Issue</string>
+    <string name="lpui_original_librepods">Original LibrePods</string>
+    <string name="lpui_original_project">Project This App Is Based On</string>
+    <string name="lpui_support_librepods">Support LibrePods</string>
     <string name="lpui_licenses">Open Source Licenses</string>
 </resources>

@@ -25,6 +25,8 @@ internal class FakeHost(
     override val demoTools: DemoTools? = null,
     private val rows: (Page) -> List<HostRowGroup>? = { null },
 ) : LibrePodsUiHost {
+    override val appVersion = "1.0"
+    override val hasOldDesign get() = demoTools == null
     val opened = mutableListOf<OpenPage>()
     override val isSubPageInFront = false
     override fun openSubPage(page: OpenPage) {
@@ -36,21 +38,24 @@ internal class FakeHost(
     override fun hostRows(page: Page, device: DeviceUiState?) = rows(page)
 }
 
-/** Preferences that hold nothing, so the state starts with its defaults. */
-internal fun emptyPreferences(): SharedPreferences {
+/** Preferences that only hold [values]. */
+internal fun fakePreferences(values: MutableMap<String, Any?> = mutableMapOf()): SharedPreferences {
     lateinit var editor: SharedPreferences.Editor
     editor = Proxy.newProxyInstance(
         SharedPreferences.Editor::class.java.classLoader,
         arrayOf(SharedPreferences.Editor::class.java),
-    ) { _, method, _ -> if (method.name == "apply") null else editor } as SharedPreferences.Editor
+    ) { _, method, args ->
+        if (method.name.startsWith("put")) values[args[0] as String] = args[1]
+        if (method.name == "apply") null else editor
+    } as SharedPreferences.Editor
     return Proxy.newProxyInstance(
         SharedPreferences::class.java.classLoader,
         arrayOf(SharedPreferences::class.java),
     ) { _, method, args ->
         when (method.name) {
             "edit" -> editor
-            "contains" -> false
-            else -> args?.getOrNull(1)
+            "contains" -> args[0] in values
+            else -> values[args[0]] ?: args[1]
         }
     } as SharedPreferences
 }

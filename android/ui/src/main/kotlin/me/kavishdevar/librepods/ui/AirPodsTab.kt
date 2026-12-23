@@ -693,6 +693,7 @@ internal fun HostRows(groups: List<HostRowGroup>?, dark: Boolean) {
                 NavRow(
                     title = stringResource(row.title),
                     subtitle = row.subtitle?.let { stringResource(it) },
+                    value = row.value?.let { stringResource(it) },
                     dark = dark,
                     onClick = row.onClick,
                 )

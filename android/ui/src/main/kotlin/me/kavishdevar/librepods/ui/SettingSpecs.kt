@@ -23,6 +23,8 @@ object SettingSpecs {
         needsConnection: Boolean = page.tab == MainTab.AirPods,
         demoOnly: Boolean = false,
         notReady: Boolean = false,
+        permission: AppPermission? = null,
+        offeredBy: (LibrePodsUiHost) -> Boolean = { true },
         reveal: Reveal? = null,
         supportedBy: (DeviceUiState) -> Boolean = { true },
     ) = SettingSpec(
@@ -35,6 +37,8 @@ object SettingSpecs {
         needsConnection = needsConnection,
         demoOnly = demoOnly,
         notReady = notReady,
+        permission = permission,
+        offeredBy = offeredBy,
         reveal = reveal,
         supportedBy = supportedBy,
     ).also { defined += it }
@@ -359,6 +363,7 @@ object SettingSpecs {
         page = SubRoute.ControlsAndGestures,
         description = R.string.lpui_head_gestures_description,
         keywords = R.string.lpui_head_gestures_keywords,
+        permission = AppPermission.Phone,
         supportedBy = { it.settings.headGestures != null },
     )
     val CameraRemote = setting(
@@ -464,7 +469,6 @@ object SettingSpecs {
         key = "overlays",
         route = SubRoute.AppOverlays,
         badge = SettingBadge(IosTeal) { AppIcons.overlays() },
-        demoOnly = true,
     )
     val NotificationModeButtons = setting(
         key = "notification_mode_buttons",
@@ -472,7 +476,7 @@ object SettingSpecs {
         page = MainTab.Settings,
         description = R.string.lpui_notification_mode_buttons_description,
         keywords = R.string.lpui_notification_mode_buttons_keywords,
-        demoOnly = true,
+        permission = AppPermission.Notifications,
     )
     val TakeoverNonMediaSession = setting(
         key = "takeover_non_mediasession",
@@ -480,13 +484,11 @@ object SettingSpecs {
         page = MainTab.Settings,
         description = R.string.lpui_takeover_non_mediasession_description,
         keywords = R.string.lpui_takeover_non_mediasession_keywords,
-        demoOnly = true,
     )
     val QuickSettingsTile = link(
         key = "quick_settings_tile",
         route = SubRoute.AppQuickSettingsTile,
         keywords = R.string.lpui_quick_settings_tile_keywords,
-        demoOnly = true,
     )
     val ActAsAppleDevice = setting(
         key = "act_as_apple_device",
@@ -494,7 +496,6 @@ object SettingSpecs {
         page = MainTab.Settings,
         description = R.string.lpui_act_as_apple_device_description,
         keywords = R.string.lpui_act_as_apple_device_keywords,
-        demoOnly = true,
     )
     val DebugMode = setting(
         key = "debug_mode",
@@ -502,14 +503,20 @@ object SettingSpecs {
         page = MainTab.Settings,
         description = R.string.lpui_debug_mode_description,
         keywords = R.string.lpui_debug_mode_keywords,
-        demoOnly = true,
     )
     val BleScanning = link(
         key = "ble_scanning",
         route = SubRoute.AppBleSettings,
         keywords = R.string.lpui_ble_scanning_keywords,
         badge = SettingBadge(IosOrange) { AppIcons.bluetoothSearch() },
-        demoOnly = true,
+    )
+    val NewDesign = setting(
+        key = "new_design",
+        title = R.string.lpui_new_design,
+        page = MainTab.Settings,
+        description = R.string.lpui_new_design_description,
+        keywords = R.string.lpui_new_design_keywords,
+        offeredBy = { it.hasOldDesign },
     )
     val UiExperiments = link(
         key = "ui_experiments",
@@ -656,7 +663,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_live_update_chip_description,
         keywords = R.string.lpui_live_update_chip_keywords,
-        demoOnly = true,
+        notReady = true,
     )
     val DynamicIsland = setting(
         key = "dynamic_island",
@@ -664,7 +671,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_dynamic_island_description,
         keywords = R.string.lpui_dynamic_island_keywords,
-        demoOnly = true,
+        permission = AppPermission.DisplayOverApps,
     )
     val ProximityCard = setting(
         key = "proximity_card",
@@ -672,7 +679,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_proximity_card_description,
         keywords = R.string.lpui_proximity_card_keywords,
-        demoOnly = true,
+        permission = AppPermission.DisplayCard,
     )
 
     // Quick Settings Tile
@@ -681,14 +688,12 @@ object SettingSpecs {
         key = "tile_tap_behavior",
         title = R.string.lpui_tap_behavior,
         page = SubRoute.AppQuickSettingsTile,
-        demoOnly = true,
     )
     val ModesToCycle = setting(
         key = "tile_modes_to_cycle",
         title = R.string.lpui_modes_to_cycle,
         page = SubRoute.AppQuickSettingsTile,
-        demoOnly = true,
-        reveal = Reveal(by = { TapBehavior }, shown = { state, _ -> state.qsTileBehavior == QsTileBehavior.CycleSelected }),
+        reveal = Reveal(by = { TapBehavior }, shown = { state, _ -> state.app.values.tileBehavior == QsTileBehavior.CycleSelected }),
     )
 
     // BLE Scanning Settings
@@ -697,13 +702,11 @@ object SettingSpecs {
         key = "ble_scan_mode",
         title = R.string.lpui_scan_mode,
         page = SubRoute.AppBleSettings,
-        demoOnly = true,
     )
     val ReportDelay = setting(
         key = "ble_report_delay",
         title = R.string.lpui_report_delay,
         page = SubRoute.AppBleSettings,
-        demoOnly = true,
     )
 
     // UI Experiments

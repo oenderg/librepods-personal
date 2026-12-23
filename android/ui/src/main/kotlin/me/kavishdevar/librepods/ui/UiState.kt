@@ -185,6 +185,7 @@ enum class BadgeStyle(val key: String, @param:StringRes val label: Int) {
 class LibrePodsUiState(
     private val prefs: SharedPreferences,
     internal val host: LibrePodsUiHost,
+    val app: AppSettingsStore = SimulatedAppSettings(prefs),
 ) {
     // Startup tab remembers last open between Devices (0) and AirPods (1)
     private val initialMainTab = when (prefs.getInt("last_main_tab", MainTab.AirPods.index)) {
@@ -283,15 +284,6 @@ class LibrePodsUiState(
     }
 
     // Theme & prototype controls
-    private val savedThemeKey: String? = prefs.getString("theme_color_mode", null)
-
-    private val initialColorMode: ThemeColorMode = when {
-        savedThemeKey != null -> ThemeColorMode.fromKey(savedThemeKey)
-        prefs.contains("dark_mode") ->
-            if (prefs.getBoolean("dark_mode", true)) ThemeColorMode.Dark else ThemeColorMode.Light
-        else -> ThemeColorMode.System
-    }
-
     private val initialDarkStyle: DarkThemeStyle = run {
         val savedStyle = prefs.getString("dark_theme_style", null)
         when {
@@ -300,13 +292,9 @@ class LibrePodsUiState(
         }
     }
 
-    var themeColorMode by mutableStateOf(initialColorMode)
-        private set
+    val themeColorMode: ThemeColorMode get() = app.values.themeMode
 
-    fun selectThemeColorMode(mode: ThemeColorMode) {
-        themeColorMode = mode
-        prefs.edit().putString("theme_color_mode", mode.key).apply()
-    }
+    fun selectThemeColorMode(mode: ThemeColorMode) = app.update { it.copy(themeMode = mode) }
 
     var darkThemeStyle by mutableStateOf(initialDarkStyle)
         private set
@@ -391,8 +379,9 @@ class LibrePodsUiState(
         prefs.edit().putString("badge_style", style.key).apply()
     }
 
-    fun resetThemeSettings() {
-        selectThemeColorMode(ThemeColorMode.System)
+    /** Everything on the Appearance page and the UI Experiments page, and the [app]'s settings. */
+    fun reset(context: Context) {
+        app.reset()
         selectDarkThemeStyle(DarkThemeStyle.Amoled)
         updateFollowMaterialColors(false)
         updateDynamicColor(true)
@@ -400,6 +389,27 @@ class LibrePodsUiState(
         updatePageScale(1.0f)
         updateColorfulBadges(true)
         selectBadgeStyle(BadgeStyle.Round)
+        selectHeroConcept(0)
+        updateShowHeroSwitcher(false)
+        updateShowHeroCard(false)
+        updateSpringOverscroll(false)
+        updateShowVolumeSlider(true)
+        updateContourGlow(true)
+        updateShowDeviceTileCard(true)
+        updateUsePodBatteryIcons(true)
+        selectSearchPlacement(SearchPlacement.BottomOrb)
+        selectIconPack(IconPack.MaterialSymbols)
+        toggleIconPackFilled(true)
+        toggleTablerAirPodsSolidTips(false)
+        selectAirPodsTabIconPose(AirPodsTabIconPose.Pair)
+        selectAirPodsMaxTabIconStyle(AirPodsMaxTabIconStyle.M6)
+        selectAirPodsCaseTabIconStyle(AirPodsCaseTabIconStyle.C1)
+        toggleAlwaysCustomAirPodsTabIcon(false)
+        toggleAlwaysCustomDevicesTabIcon(true)
+        toggleHideNavBarTitles(false)
+        selectPageTransitionStyle(PageTransitionStyle.System)
+        // Last: it can restart the activity
+        if (!predictiveBack) updatePredictiveBack(true, context)
     }
 
     var selectedHeroConcept by mutableIntStateOf(prefs.getInt("hero_concept", 0))
@@ -599,17 +609,4 @@ class LibrePodsUiState(
     // Battery & Privacy (IMG_0347, IMG_0349)
     var chargingNotifications by mutableStateOf(true)
     var heartRateSensorEnabled by mutableStateOf(true)
-
-    // App Settings (Tab 3)
-    var notificationModeButtons by mutableStateOf(true)
-    var takeoverNonMediaSession by mutableStateOf(false)
-    var qsTileBehavior by mutableStateOf(QsTileBehavior.Dialog)
-    val qsTileCycleModes = mutableStateListOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
-    var dynamicIslandEnabled by mutableStateOf(false)
-    var liveUpdateChipEnabled by mutableStateOf(true)
-    var proximityCardEnabled by mutableStateOf(true)
-    var actAsAppleDevice by mutableStateOf(true)
-    var debugMode by mutableStateOf(false)
-    var bleScanMode by mutableStateOf(BleScanMode.Balanced)
-    var bleReportDelayMs by mutableIntStateOf(250)
 }

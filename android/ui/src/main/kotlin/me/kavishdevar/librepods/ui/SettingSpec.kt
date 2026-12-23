@@ -28,8 +28,12 @@ class SettingSpec(
     val demoOnly: Boolean = false,
     /** True until it works outside the demo. There it's listed, but greyed out with "Not available yet". */
     val notReady: Boolean = false,
+    /** The switch only shows on with it. */
+    val permission: AppPermission? = null,
     /** Set if its row only appears once another setting is changed. */
     val reveal: Reveal? = null,
+    /** Whether this app has it. */
+    val offeredBy: (LibrePodsUiHost) -> Boolean = { true },
     /** Whether these AirPods have it. */
     val supportedBy: (DeviceUiState) -> Boolean = { true },
 ) {
@@ -59,7 +63,7 @@ internal fun SettingSpec.isAvailable(host: LibrePodsUiHost, device: DeviceUiStat
 
 /** Like [isAvailable], without checking the way to its page. */
 private fun SettingSpec.isOffered(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
-    if (demoOnly && host.demoTools == null) return false
+    if (demoOnly && host.demoTools == null || !offeredBy(host)) return false
     // Without any AirPods the model is unknown: search lists the setting, but asks to connect them
     if (device == null) return needsConnection || page.tab != MainTab.AirPods
     return supportedBy(device) && (opens == null || !isReady(host) || host.hasContent(opens, device))

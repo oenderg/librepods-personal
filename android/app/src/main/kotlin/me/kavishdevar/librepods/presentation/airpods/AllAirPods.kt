@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.ui.DeviceActions
+import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.DevicesUiState
 import me.kavishdevar.librepods.ui.EqualizerBand
@@ -38,6 +39,8 @@ internal class AllAirPods(
     private val isPremium: StateFlow<Boolean>,
     private val remembered: (MacAddress) -> RememberedControls,
     private val canDisconnectAudio: () -> Boolean,
+    private val notice: StateFlow<DeviceNotice?>,
+    private val resolveNotice: (DeviceNotice) -> Unit,
     private val shown: ShownAirPods,
     /** Called when the pair to come back to after a restart changes. */
     private val saveLast: (String) -> Unit,
@@ -65,8 +68,9 @@ internal class AllAirPods(
                 delay(lookAgainIn ?: break)
             }
         }
+        .combine(notice) { devices, notice -> devices.copy(notice = notice) }
         // A bit longer than it takes to change from one activity to the next
-        .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 2_000), DevicesUiState())
+        .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 2_000), DevicesUiState(notice = notice.value))
 
     private fun controllerFor(link: AirPodsLink) = AirPodsController(
         link = link,
@@ -105,6 +109,7 @@ internal class AllAirPods(
     }
 
     override fun disconnect(deviceId: String) = on(deviceId) { disconnect() }
+    override fun resolve(notice: DeviceNotice) = resolveNotice(notice)
     override fun forget(deviceId: String) = openBluetoothSettings()
     override fun rename(deviceId: String, name: String) = on(deviceId) { rename(name) }
     override fun setListeningMode(deviceId: String, mode: ListeningMode) = on(deviceId) { setListeningMode(mode) }

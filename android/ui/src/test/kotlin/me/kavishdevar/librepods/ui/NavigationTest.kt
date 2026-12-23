@@ -5,7 +5,7 @@ import org.junit.Test
 
 class NavigationTest {
     private val host = FakeHost()
-    private val state = LibrePodsUiState(emptyPreferences(), host)
+    private val state = LibrePodsUiState(fakePreferences(), host)
 
     @Test
     fun onlyAirPodsPagesBelongToAPair() {

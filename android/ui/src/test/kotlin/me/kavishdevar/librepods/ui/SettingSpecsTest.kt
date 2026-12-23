@@ -86,7 +86,7 @@ class SettingSpecsTest {
 
     @Test
     fun revealFollowsTheOtherSetting() {
-        val state = LibrePodsUiState(emptyPreferences(), demo)
+        val state = LibrePodsUiState(fakePreferences(), demo)
         assertFalse(SettingSpecs.PaletteStyle.isShown(state, null))
         state.updateFollowMaterialColors(true)
         assertTrue(SettingSpecs.PaletteStyle.isShown(state, null))
@@ -97,7 +97,7 @@ class SettingSpecsTest {
 
     @Test
     fun demoOffersEverything() {
-        assertEquals(SettingSpecs.all.toSet(), offered(demo, fullDevice))
+        assertEquals(SettingSpecs.all.toSet() - SettingSpecs.NewDesign, offered(demo, fullDevice))
     }
 
     @Test
@@ -110,10 +110,10 @@ class SettingSpecsTest {
                 "hearing_assistance", "heart_rate",
                 "transparency_amplification", "transparency_balance", "transparency_tone",
                 "transparency_ambient_noise_reduction",
+                "ui_experiments", "show_hero_switcher", "always_custom_airpods_tab_icon", "tabler_airpods_solid_tips",
+                "always_custom_devices_tab_icon", "show_volume_slider",
             ),
-            keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)).filterNot { key ->
-                SettingSpecs.all.single { it.key == key }.page.tab == MainTab.Settings
-            }.toSet(),
+            keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)),
         )
     }
 
@@ -123,7 +123,7 @@ class SettingSpecsTest {
         assertEquals(
             setOf(
                 "charging_case_sounds", "loud_sound_reduction", "transparency_customization", "press_hold_assistant",
-                "camera_remote", "charging_notifications",
+                "camera_remote", "charging_notifications", "live_update_chip",
             ),
             keys(notReady.toSet()),
         )
@@ -135,7 +135,7 @@ class SettingSpecsTest {
             settings = fullDevice.settings.copy(holdModes = null),
         )
         assertEquals(
-            setOf("charging_notifications"),
+            setOf("charging_notifications", "live_update_chip"),
             keys(offered(libRePods, noStem).filterNot { it.isReady(libRePods) }.toSet()),
         )
     }

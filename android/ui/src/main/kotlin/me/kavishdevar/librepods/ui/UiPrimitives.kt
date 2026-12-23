@@ -371,11 +371,14 @@ fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     dark: Boolean,
     subtitle: String? = null,
+    /** Shows [subtitle] in red. */
+    isWarning: Boolean = false,
     enabled: Boolean = true,
 ) {
     @Suppress("NAME_SHADOWING")
     val enabled = enabled && LocalPageEnabled.current
     val pageColors = CouiPageDefaults.themeColors(dark)
+    val summaryColor = if (isWarning) IosRed else pageColors.summary
     val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     Row(
@@ -407,7 +410,7 @@ fun SwitchRow(
                 CouiText(
                     text = subtitle,
                     kind = CouiTextKind.ItemSummary,
-                    color = if (enabled) pageColors.summary else pageColors.summary.copy(alpha = 0.4f),
+                    color = if (enabled) summaryColor else summaryColor.copy(alpha = 0.4f),
                 )
             }
         }

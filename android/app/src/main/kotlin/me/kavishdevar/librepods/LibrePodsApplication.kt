@@ -50,7 +50,8 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
         }
     }
 
-    internal val sharedUi by lazy { SharedUi(this) }
+    private val lazySharedUi = lazy { SharedUi(this) }
+    internal val sharedUi by lazySharedUi
 
     lateinit var islandWindow: IslandWindow
         private set
@@ -112,10 +113,17 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
         XposedServiceHolder.service = service
         XposedState.isAvailable = true
         XposedState.bluetoothScopeEnabled = XposedServiceHolder.service?.scope?.contains("com.google.android.bluetooth") == true || XposedServiceHolder.service?.scope?.contains("com.android.bluetooth") == true
+        onXposedChanged()
     }
 
     override fun onServiceDied(p0: XposedService) {
         XposedServiceHolder.service = null
         XposedState.isAvailable = false
+        onXposedChanged()
+    }
+
+    /** LSPosed can answer before the app is ready. The new design then reads the state when it's first used. */
+    private fun onXposedChanged() {
+        if (lazySharedUi.isInitialized()) sharedUi.onXposedChanged()
     }
 }

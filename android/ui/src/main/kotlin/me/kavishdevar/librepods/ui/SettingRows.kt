@@ -104,13 +104,17 @@ internal fun SwitchRow(
     enabled: Boolean = true,
 ) {
     val ready = isReady(setting)
+    val host = LocalSettingScope.current.state.host
+    val permission = setting.permission
+    val switch = PermissionSwitch(on = checked && ready, isGranted = permission == null || host.isGranted(permission))
     SettingSlot(setting, dark) {
         SwitchRow(
             title = stringResource(setting.title),
-            checked = checked && ready,
-            onCheckedChange = onCheckedChange,
+            checked = switch.checked,
+            onCheckedChange = { switch.tap(onCheckedChange, ask = { permission?.let(host::request) }) },
             dark = dark,
-            subtitle = subtitle,
+            subtitle = if (permission != null && switch.isMissing) stringResource(permission.hint) else subtitle,
+            isWarning = switch.isMissing,
             enabled = enabled && ready,
         )
     }

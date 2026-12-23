@@ -57,6 +57,7 @@ import com.itos.coui.slider.Slider
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
 import com.materialkolor.PaletteStyle
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -66,6 +67,10 @@ internal fun SettingsTab(
     windowBackdrop: CouiBackdrop?,
 ) {
     val view = LocalView.current
+    val context = LocalContext.current
+    val host = state.host
+    val app = state.app.values
+    fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
     var showResetDialog by remember { mutableStateOf(false) }
 
     // Core App Preferences
@@ -84,8 +89,9 @@ internal fun SettingsTab(
             setting = SettingSpecs.Overlays,
             value = stringResource(
                 when {
-                    state.liveUpdateChipEnabled -> R.string.lpui_overlays_live_chip
-                    state.dynamicIslandEnabled -> R.string.lpui_overlays_island
+                    app.liveUpdateChip && isReady(SettingSpecs.LiveUpdateChip) -> R.string.lpui_overlays_live_chip
+                    app.island && host.isGranted(AppPermission.DisplayOverApps) -> R.string.lpui_overlays_island
+                    app.proximityCard && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
                     else -> R.string.lpui_off
                 },
             ),
@@ -106,21 +112,21 @@ internal fun SettingsTab(
     Group(title = stringResource(R.string.lpui_interaction)) {
         SwitchRow(
             setting = SettingSpecs.NotificationModeButtons,
-            checked = state.notificationModeButtons,
-            onCheckedChange = { state.notificationModeButtons = it },
+            checked = app.notificationModeButtons,
+            onCheckedChange = { on -> change { copy(notificationModeButtons = on) } },
             dark = dark,
         )
         Divider()
         SwitchRow(
             setting = SettingSpecs.TakeoverNonMediaSession,
-            checked = state.takeoverNonMediaSession,
-            onCheckedChange = { state.takeoverNonMediaSession = it },
+            checked = app.takeoverNonMediaSession,
+            onCheckedChange = { on -> change { copy(takeoverNonMediaSession = on) } },
             dark = dark,
         )
         Divider()
         NavRow(
             setting = SettingSpecs.QuickSettingsTile,
-            value = stringResource(state.qsTileBehavior.shortLabel),
+            value = stringResource(app.tileBehavior.shortLabel),
             dark = dark,
         )
     }
@@ -129,15 +135,17 @@ internal fun SettingsTab(
     Group(title = stringResource(R.string.lpui_advanced)) {
         SwitchRow(
             setting = SettingSpecs.ActAsAppleDevice,
-            checked = state.actAsAppleDevice,
-            onCheckedChange = { state.actAsAppleDevice = it },
+            checked = app.actAsAppleDevice && app.canActAsAppleDevice,
+            onCheckedChange = { on -> change { copy(actAsAppleDevice = on) } },
             dark = dark,
+            subtitle = if (app.canActAsAppleDevice) SettingSpecs.ActAsAppleDevice.subtitle() else stringResource(R.string.lpui_act_as_apple_device_unavailable),
+            enabled = app.canActAsAppleDevice,
         )
         Divider()
         SwitchRow(
             setting = SettingSpecs.DebugMode,
-            checked = state.debugMode,
-            onCheckedChange = { state.debugMode = it },
+            checked = app.debugMode,
+            onCheckedChange = { on -> change { copy(debugMode = on) } },
             dark = dark,
         )
         Divider()
@@ -146,11 +154,20 @@ internal fun SettingsTab(
             Divider()
             NavRow(SettingSpecs.UiExperiments, dark)
         }
+        if (isAvailable(SettingSpecs.NewDesign)) {
+            Divider()
+            SwitchRow(
+                setting = SettingSpecs.NewDesign,
+                checked = app.newDesign,
+                onCheckedChange = { on -> change { copy(newDesign = on) } },
+                dark = dark,
+            )
+        }
     }
 
     // About section at the bottom of Settings
     Group(title = stringResource(R.string.lpui_about)) {
-        NavRow(SettingSpecs.About, dark, value = stringResource(R.string.lpui_app_version_short))
+        NavRow(SettingSpecs.About, dark, value = host.appVersion)
         Divider()
         NavRow(SettingSpecs.Licenses, dark)
         Divider()
@@ -181,13 +198,7 @@ internal fun SettingsTab(
                         style = CouiDialogActionStyle.Primary,
                         onClick = {
                             view.couiTick()
-                            state.selectHeroConcept(0)
-                            state.updateShowHeroSwitcher(false)
-                            state.updateShowHeroCard(false)
-                            state.updateSpringOverscroll(false)
-                            state.updateShowVolumeSlider(true)
-                            state.resetThemeSettings()
-                            state.qsTileBehavior = QsTileBehavior.Dialog
+                            state.reset(context)
                             showResetDialog = false
                         },
                     ),
@@ -780,19 +791,20 @@ private fun IconPackDropdownRow(
 
 @Composable
 internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
+    val app = state.app.values
     SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
         Group(title = stringResource(R.string.lpui_status_bar_feedback)) {
             SwitchRow(
                 setting = SettingSpecs.LiveUpdateChip,
-                checked = state.liveUpdateChipEnabled,
-                onCheckedChange = { state.liveUpdateChipEnabled = it },
+                checked = app.liveUpdateChip,
+                onCheckedChange = { on -> state.app.update { it.copy(liveUpdateChip = on) } },
                 dark = dark,
             )
             Divider()
             SwitchRow(
                 setting = SettingSpecs.DynamicIsland,
-                checked = state.dynamicIslandEnabled,
-                onCheckedChange = { state.dynamicIslandEnabled = it },
+                checked = app.island,
+                onCheckedChange = { on -> state.app.update { it.copy(island = on) } },
                 dark = dark,
             )
         }
@@ -800,8 +812,8 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
         Group(title = stringResource(R.string.lpui_pop_up_card)) {
             SwitchRow(
                 setting = SettingSpecs.ProximityCard,
-                checked = state.proximityCardEnabled,
-                onCheckedChange = { state.proximityCardEnabled = it },
+                checked = app.proximityCard,
+                onCheckedChange = { on -> state.app.update { it.copy(proximityCard = on) } },
                 dark = dark,
             )
         }
@@ -810,6 +822,7 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
 
 @Composable
 internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean) {
+    val app = state.app.values
     SubPageScaffold(SubRoute.AppQuickSettingsTile, dark, onBack = { state.pop() }) {
         SettingSlot(SettingSpecs.TapBehavior, dark) {
             Group(title = stringResource(SettingSpecs.TapBehavior.title)) {
@@ -817,9 +830,9 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
                     if (idx > 0) Divider()
                     CheckRow(
                         title = stringResource(opt.label),
-                        selected = state.qsTileBehavior == opt,
+                        selected = app.tileBehavior == opt,
                         dark = dark,
-                        onClick = { state.qsTileBehavior = opt },
+                        onClick = { state.app.update { it.copy(tileBehavior = opt) } },
                     )
                 }
             }
@@ -833,18 +846,13 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
                 ) {
                     ListeningMode.entries.forEachIndexed { idx, mode ->
                         if (idx > 0) Divider()
-                        val selected = mode in state.qsTileCycleModes
                         CheckRow(
                             title = stringResource(mode.label),
                             subtitle = stringResource(mode.description),
-                            selected = selected,
+                            selected = mode in app.tileModes,
                             dark = dark,
                             onClick = {
-                                if (selected) {
-                                    if (state.qsTileCycleModes.size > 2) state.qsTileCycleModes.remove(mode)
-                                } else {
-                                    state.qsTileCycleModes.add(mode)
-                                }
+                                app.tileModes.toggled(mode)?.let { modes -> state.app.update { it.copy(tileModes = modes) } }
                             },
                         )
                     }
@@ -856,8 +864,10 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
 
 @Composable
 internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
+    val app = state.app.values
     val delayStops = listOf(50, 100, 250, 500, 750, 1000, 1500, 2000, 2500)
-    val delayIdx = delayStops.indexOf(state.bleReportDelayMs).coerceAtLeast(0)
+    // The host can have another value saved. It stays until the slider is moved.
+    val delayIdx = delayStops.indices.minBy { abs(delayStops[it] - app.bleReportDelayMs) }
 
     SubPageScaffold(SubRoute.AppBleSettings, dark, onBack = { state.pop() }) {
         SettingSlot(SettingSpecs.ScanMode, dark) {
@@ -870,9 +880,9 @@ internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
                     CheckRow(
                         title = stringResource(mode.label),
                         subtitle = stringResource(mode.description),
-                        selected = state.bleScanMode == mode,
+                        selected = app.bleScanMode == mode,
                         dark = dark,
-                        onClick = { state.bleScanMode = mode },
+                        onClick = { state.app.update { it.copy(bleScanMode = mode) } },
                     )
                 }
             }
@@ -882,13 +892,13 @@ internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
             SettingSlot(SettingSpecs.ReportDelay, dark) {
                 DiscreteAxisSliderRow(
                     title = stringResource(SettingSpecs.ReportDelay.title),
-                    valueLabel = stringResource(R.string.lpui_milliseconds, state.bleReportDelayMs),
+                    valueLabel = stringResource(R.string.lpui_milliseconds, app.bleReportDelayMs),
                     minLabel = stringResource(R.string.lpui_milliseconds, delayStops.first()),
                     maxLabel = stringResource(R.string.lpui_milliseconds, delayStops.last()),
                     index = delayIdx,
                     stopCount = delayStops.size,
                     dark = dark,
-                    onIndexChange = { idx -> state.bleReportDelayMs = delayStops[idx] },
+                    onIndexChange = { idx -> state.app.update { it.copy(bleReportDelayMs = delayStops[idx]) } },
                 )
             }
         }
@@ -902,19 +912,12 @@ internal fun AppAboutSubPage(state: LibrePodsUiState, dark: Boolean) {
             val deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}"
             val androidLabel =
                 stringResource(R.string.lpui_android_version, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
-            val versionLabel = stringResource(R.string.lpui_app_version)
+            val versionLabel = state.host.appVersion
             NavRow(stringResource(R.string.lpui_version), value = versionLabel, dark = dark, showChevron = false, copyValue = versionLabel)
             Divider()
             NavRow(stringResource(R.string.lpui_device), value = deviceLabel, dark = dark, showChevron = false, copyValue = deviceLabel)
             Divider()
             NavRow(stringResource(R.string.lpui_android), value = androidLabel, dark = dark, showChevron = false, copyValue = androidLabel)
-        }
-        Group(title = stringResource(R.string.lpui_community)) {
-            NavRow(stringResource(R.string.lpui_github_repository), value = stringResource(R.string.lpui_repository_name), dark = dark, onClick = { })
-            Divider()
-            NavRow(stringResource(R.string.lpui_discord_community), value = stringResource(R.string.lpui_discord_join), dark = dark, onClick = { })
-            Divider()
-            NavRow(stringResource(R.string.lpui_report_issue), value = stringResource(R.string.lpui_github), dark = dark, onClick = { })
         }
     }
 }

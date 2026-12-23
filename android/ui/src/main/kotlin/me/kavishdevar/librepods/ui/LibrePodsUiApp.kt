@@ -483,6 +483,7 @@ internal fun LibrePodsUiApp(
                 ) {
                     val current = devices()
                     val device = current.activeDevice
+                    current.notice?.let { NoticeCard(it, dark, onAction = { actions.resolve(it) }) }
                     if (device != null) {
                         AirPodsTab(
                             state = state,
@@ -492,7 +493,7 @@ internal fun LibrePodsUiApp(
                             dark = dark,
                             windowBackdrop = windowBackdrop,
                         )
-                    } else {
+                    } else if (current.notice == null) {
                         NoDeviceCard(dark)
                     }
                 }
