@@ -58,7 +58,9 @@ These decide both about the row and about search:
 
 A row that isn't available leaves itself out, and `SettingGroup` takes care of its divider.
 
-Settings that need connected AirPods are listed either way, greyed out while the AirPods are away. That's the default for everything behind the AirPods tab; `needsConnection = false` turns it off.
+Settings that need connected AirPods are listed either way, greyed out while the AirPods are away. That's the default for everything behind the AirPods tab. Set `needsConnection = false` for what the host app keeps itself, and for every row that leads there: `SettingSlot` then keeps the row usable on a page that is greyed out. A page without anything from the AirPods can pass `usableWhileAway` to `SubPageScaffold`.
+
+A switch that needs something on the phone, such as LSPosed, is a `NeedingSwitchRow`. Without it, the switch says what is missing and can only be turned off.
 
 ## Connect a setting to real AirPods
 
@@ -68,6 +70,10 @@ Settings that need connected AirPods are listed either way, greyed out while the
 
 What LibrePods itself reads belongs to `AppSettings` in `:ui`. `presentation/main/LibrePodsAppSettings.kt` in `:app` reads and writes it where the service and the old design keep it, and only writes what was changed. Add it to `reset()` there too. How the new design looks belongs to `LibrePodsUiState` and its `reset()`; `ResetTest` fails if one is missing.
 
+## Connect a setting for all AirPods
+
+Settings behind the AirPods tab that LibrePods keeps itself for every pair, such as the hi-res microphone, belong to `CommonSettings` in `:ui`. `presentation/main/LibrePodsCommonSettings.kt` in `:app` reads and writes them where the service and the old pages keep them. "Reset App Settings" leaves them alone.
+
 ## Settings that need a permission
 
 Set `permission` in `SettingSpecs.kt`. Its switch then only shows on if the setting is on and the permission is granted. Otherwise it has a red hint, and a tap asks for the permission. New ones go into `AppPermission` in `:ui` and `Permissions.kt` in `:app`.
@@ -75,6 +81,10 @@ Set `permission` in `SettingSpecs.kt`. Its switch then only shows on if the sett
 ## Languages
 
 Search matches the title and keywords of the app's language, and the English ones too. Case and accents don't matter. The texts are looked up once when search opens. The app is English only so far.
+
+## Previews
+
+`PagePreviews.kt` in the debug sources of `:ui` shows pages with made-up values. Render them without a phone, from `android/`: `android preview render :ui -o <dir> --fqn <name>`. COUI-Kit's glass crashes the renderer, so previews use the plain buttons (`supportsGlass`).
 
 ## Tests
 

@@ -16,7 +16,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Adds *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`, **off by default**).
   - When disabled, requires an active `STATE_PLAYING` `MediaSession` (via `LibrePodsNotificationListener`), preventing muted YouTube home-feed previews or games from stealing audio.
 - **No AirPods takeover after a reboot (`7f9b9b4`, `90a6016`):**
-  - When Bluetooth turns on, Android's `PhonePolicy.autoConnect()` reconnects the last used audio device before LibrePods starts, which took the AirPods from a Mac that was playing. *Configure automatic connections → Only connect by these rules* (off by default, needs the LSPosed module for Bluetooth) makes the `com.android.bluetooth` hook skip that reconnect for AirPods within 10 s of Bluetooth turning on (ColorOS runs part of it later on another thread), so LibrePods' connection rules decide.
+  - When Bluetooth turns on, Android's `PhonePolicy.autoConnect()` reconnects the last used audio device before LibrePods starts, which took the AirPods from a Mac that was playing. *Connect to This Phone → Use These Rules When Bluetooth Turns On* (*Only connect by these rules* in the previous design; off by default, needs the LSPosed module for Bluetooth) makes the `com.android.bluetooth` hook skip that reconnect for AirPods within 10 s of Bluetooth turning on (ColorOS runs part of it later on another thread), so LibrePods' connection rules decide.
   - LibrePods' first ear reading after starting no longer counts as a bud going in, and a bud going in reconnects the phone only if the phone had the AirPods before they came out (or they're connected to no device and *Connect when no other device is connected* is on). The "connected" island shows only when the phone keeps or reconnects them.
 
 ## Stability, BLE & Protocol Fixes
@@ -108,6 +108,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 
 ## New Design (on by default)
 - *Settings → New design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
+- *Connect to This Phone* and *Hi-Res Microphone* have pages of their own there. They read and write the same values as the previous pages; how LibrePods connects and records didn't change.
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
 - No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.
 - One switch each for the Island and the Proximity Card, for all AirPods. The ones saved for each pair never worked and aren't read anymore.
