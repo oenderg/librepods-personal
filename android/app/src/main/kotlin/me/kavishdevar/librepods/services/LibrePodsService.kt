@@ -91,6 +91,7 @@ import me.kavishdevar.librepods.core.devices.isCurrent
 import me.kavishdevar.librepods.core.utils.redactMac
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
+import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.presentation.overlays.IslandType
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
@@ -480,6 +481,8 @@ class LibrePodsService: Service() {
         hasBegun = true
         _running.value = this
 
+        ExternalHrm.attach { devices.value.values }
+
         observeAppSettings()
         airPodsPrefs.registerOnSharedPreferenceChangeListener(airPodsPrefsListener)
 
@@ -607,6 +610,7 @@ class LibrePodsService: Service() {
             super.onDestroy()
             return
         }
+        ExternalHrm.detach()
         _running.compareAndSet(this, null)
         if (isListeningForCalls) {
             getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(telephonyCallback)
@@ -1757,6 +1761,11 @@ class LibrePodsService: Service() {
                         }
                     }
                 }
+
+                if (state == ConnectionState.CONNECTED && previousConnectionState != ConnectionState.CONNECTED) {
+                    ExternalHrm.coordinator.onTargetConnected()
+                }
+
                 previousConnectionState = state
             }
         }
