@@ -23,7 +23,7 @@ import com.itos.coui.text.Text as CouiText
 import kotlin.math.roundToInt
 
 internal val KeepOnSteps = listOf(0, 5, 10, 15, 20, 30, 45, 60)
-internal val MaxWaitSteps = KeepOnSteps.filter { it >= 10 }
+internal val MaxWaitSteps = KeepOnSteps - 0
 
 /** Whether recordings really get it. It can also be turned on where it doesn't work. */
 internal val CommonSettings.isHiResMicOn: Boolean get() = hiResMic.enabled && access.audioRouting
@@ -37,7 +37,7 @@ internal fun HiResMicrophoneSubPage(state: LibrePodsUiState, dark: Boolean) {
         fun change(change: (HiResMicSettings) -> HiResMicSettings) =
             state.common.update { it.copy(hiResMic = change(it.hiResMic)) }
 
-        SettingGroup(footer = stringResource(R.string.lpui_applies_to_all_airpods)) {
+        SettingGroup {
             row(SettingSpecs.HiResMic) {
                 NeedingSwitchRow(
                     setting = SettingSpecs.HiResMic,
@@ -54,7 +54,7 @@ internal fun HiResMicrophoneSubPage(state: LibrePodsUiState, dark: Boolean) {
                 NeedingSwitchRow(
                     setting = SettingSpecs.HiResMicBluetoothApps,
                     checked = mic.onlyBluetoothApps,
-                    missing = R.string.lpui_hi_res_mic_bluetooth_apps_needs_hook.takeUnless { access.bluetoothHook },
+                    missing = R.string.lpui_needs_bluetooth_hook.takeUnless { access.bluetoothHook },
                     onCheckedChange = { on -> change { it.copy(onlyBluetoothApps = on) } },
                     dark = dark,
                     enabled = isOn,

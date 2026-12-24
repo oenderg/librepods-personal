@@ -47,7 +47,7 @@ internal class LibrePodsCommonSettings(
             noiseReduction = micPrefs.getBoolean(HiResMicManager.KEY_NOISE_REDUCTION, false),
             silentStart = micPrefs.getBoolean(HiResMicManager.KEY_SILENT_START, true),
             waitForQuiet = micPrefs.getBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, HiResMicManager.DEFAULT_WAIT_FOR_QUIET),
-            maxWaitSeconds = micPrefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.MIN_QUIET_MAX_S)
+            maxWaitSeconds = micPrefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.DEFAULT_QUIET_MAX_S)
                 .coerceIn(HiResMicManager.MIN_QUIET_MAX_S, HiResMicManager.MAX_QUIET_MAX_S),
             keepOnSeconds = micPrefs.getInt(HiResMicManager.KEY_LINGER_S, 0).coerceIn(0, HiResMicManager.MAX_LINGER_S),
         ),

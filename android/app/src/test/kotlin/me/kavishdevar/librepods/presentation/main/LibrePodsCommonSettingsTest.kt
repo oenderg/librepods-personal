@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.presentation.main
 
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.data.xposed.XposedRemotePref
+import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.ui.CommonSettings
 import me.kavishdevar.librepods.ui.HiResMicSettings
 import me.kavishdevar.librepods.ui.PhoneAccess
@@ -43,6 +44,23 @@ class LibrePodsCommonSettingsTest {
         // Reading writes nothing
         assertEquals(emptyList<String>(), prefs.writes)
         assertEquals(0, module.writes)
+    }
+
+    @Test
+    fun theLongestWaitStaysTenSecondsUntilItIsChanged() {
+        assertEquals(10, HiResMicManager.DEFAULT_QUIET_MAX_S)
+        assertEquals(10, HiResMicSettings().maxWaitSeconds)
+        assertEquals(10, settings(FakePreferences()).values.hiResMic.maxWaitSeconds)
+        for ((saved, read) in listOf(5 to 5, 10 to 10, 60 to 60, 1 to 5, 90 to 60)) {
+            assertEquals(read, settings(FakePreferences("quiet_max_s" to saved)).values.hiResMic.maxWaitSeconds)
+        }
+        // Down to the new lowest step and back
+        val prefs = FakePreferences()
+        val settings = settings(prefs)
+        settings.update { it.copy(hiResMic = it.hiResMic.copy(maxWaitSeconds = 5)) }
+        assertEquals(5, prefs.values["quiet_max_s"])
+        settings.update { it.copy(hiResMic = it.hiResMic.copy(maxWaitSeconds = 10)) }
+        assertEquals(10, prefs.values["quiet_max_s"])
     }
 
     @Test

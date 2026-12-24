@@ -80,7 +80,8 @@ class HiResMicManager(private val context: Context) {
         const val KEY_WAIT_FOR_QUIET = "wait_for_quiet"
         const val DEFAULT_WAIT_FOR_QUIET = true
         const val KEY_QUIET_MAX_S = "quiet_max_s"
-        const val MIN_QUIET_MAX_S = 10
+        const val MIN_QUIET_MAX_S = 5
+        const val DEFAULT_QUIET_MAX_S = 10
         const val MAX_QUIET_MAX_S = 60
         private const val QUIET_MS = 1_000L
         private const val PLAYER_STATE_STARTED = 2  // AudioPlaybackConfiguration.PLAYER_STATE_STARTED (system API)
@@ -548,7 +549,7 @@ class HiResMicManager(private val context: Context) {
                 // Read here, so a change applies to the next stop. 0 stops right away (still off this thread: stopping
                 // joins the decode thread).
                 if (prefs.getBoolean(KEY_WAIT_FOR_QUIET, DEFAULT_WAIT_FOR_QUIET)) {
-                    val maxS = prefs.getInt(KEY_QUIET_MAX_S, MIN_QUIET_MAX_S).coerceIn(MIN_QUIET_MAX_S, MAX_QUIET_MAX_S)
+                    val maxS = prefs.getInt(KEY_QUIET_MAX_S, DEFAULT_QUIET_MAX_S).coerceIn(MIN_QUIET_MAX_S, MAX_QUIET_MAX_S)
                     Log.i(TAG, "no recorders left; stopping stream once audio is quiet (at most ${maxS}s) unless one comes back")
                     stopJob = scope.launch {
                         val start = System.currentTimeMillis()

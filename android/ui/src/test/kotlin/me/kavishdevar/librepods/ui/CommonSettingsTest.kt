@@ -13,7 +13,7 @@ class CommonSettingsTest {
     @Test
     fun sliderKeepsTheStepsOfTheOldPage() {
         assertEquals(listOf(0, 5, 10, 15, 20, 30, 45, 60), KeepOnSteps)
-        assertEquals(listOf(10, 15, 20, 30, 45, 60), MaxWaitSteps)
+        assertEquals(listOf(5, 10, 15, 20, 30, 45, 60), MaxWaitSteps)
         for (steps in listOf(KeepOnSteps, MaxWaitSteps)) {
             steps.forEachIndexed { i, seconds -> assertEquals(i.toFloat(), sliderPosition(seconds, steps)) }
         }
@@ -24,7 +24,7 @@ class CommonSettingsTest {
         assertEquals(1.4f, sliderPosition(7, KeepOnSteps), 0.001f)
         assertEquals(4.5f, sliderPosition(25, KeepOnSteps), 0.001f)
         assertEquals(0f, sliderPosition(3, MaxWaitSteps))
-        assertEquals(5f, sliderPosition(90, MaxWaitSteps))
+        assertEquals(6f, sliderPosition(90, MaxWaitSteps))
     }
 
     @Test

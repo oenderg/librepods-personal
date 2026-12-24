@@ -49,7 +49,7 @@ fun MicrophoneSettingsRoute(
     var lingerS by remember { mutableStateOf(prefs.getInt(HiResMicManager.KEY_LINGER_S, 0)) }
     var waitForQuiet by remember { mutableStateOf(prefs.getBoolean(HiResMicManager.KEY_WAIT_FOR_QUIET, HiResMicManager.DEFAULT_WAIT_FOR_QUIET)) }
     var quietMaxS by remember {
-        mutableStateOf(prefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.MIN_QUIET_MAX_S))
+        mutableStateOf(prefs.getInt(HiResMicManager.KEY_QUIET_MAX_S, HiResMicManager.DEFAULT_QUIET_MAX_S))
     }
 
     MicrophoneSettingsScreen(
@@ -124,7 +124,7 @@ fun MicrophoneSettingsScreen(
     onLingerChanged: (Int) -> Unit = {},
     waitForQuiet: Boolean = HiResMicManager.DEFAULT_WAIT_FOR_QUIET,
     onWaitForQuietChanged: (Boolean) -> Unit = {},
-    quietMaxS: Int = 10,
+    quietMaxS: Int = HiResMicManager.DEFAULT_QUIET_MAX_S,
     onQuietMaxChanged: (Int) -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
@@ -242,7 +242,7 @@ fun MicrophoneSettingsScreen(
                     value = quietMaxS.toFloat(),
                     onValueChange = { onQuietMaxChanged(it.roundToInt()) },
                     valueRange = HiResMicManager.MIN_QUIET_MAX_S.toFloat()..HiResMicManager.MAX_QUIET_MAX_S.toFloat(),
-                    snapPoints = listOf(10f, 15f, 20f, 30f, 45f, 60f),
+                    snapPoints = listOf(5f, 10f, 15f, 20f, 30f, 45f, 60f),
                     startLabel = "${HiResMicManager.MIN_QUIET_MAX_S} s",
                     endLabel = "${HiResMicManager.MAX_QUIET_MAX_S} s",
                     description = "If audio is still playing $quietMaxS s after a recording ends (music, say), " +
