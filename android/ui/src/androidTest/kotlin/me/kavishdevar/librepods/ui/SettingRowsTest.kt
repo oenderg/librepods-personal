@@ -241,7 +241,7 @@ class SettingRowsTest {
         isDemo = false
         showPages()
         val notReady = SettingSpecs.all.filterNot { it.isReady }
-        assertEquals(7, notReady.size)
+        assertEquals(6, notReady.size)
         for (setting in notReady) {
             open(setting.page)
             assertTrue(setting.key, hasRow(setting.title, R.string.lpui_not_available_yet))

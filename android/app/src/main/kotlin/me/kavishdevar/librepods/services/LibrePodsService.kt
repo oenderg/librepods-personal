@@ -20,6 +20,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.LibrePodsApplication
@@ -102,6 +104,7 @@ import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_MAC
 import me.kavishdevar.librepods.utils.MediaController
 import me.kavishdevar.librepods.utils.calculateLevel
 import me.kavishdevar.librepods.utils.canUseBluetooth
+import me.kavishdevar.librepods.utils.isGranted
 import me.kavishdevar.librepods.utils.notIn
 import java.time.ZoneOffset
 import java.util.Collections
@@ -116,6 +119,9 @@ private const val TAG = "LibrePodsService"
 // before deciding the user disconnected the device's audio.
 private const val AUDIO_RELEASE_GRACE_MS = 3_000L
 private const val COLOROS_BATTERY_RESEND_DELAY_MS = 1_000L
+
+private const val CHANNEL_LOW_BATTERY = "low_battery"
+private const val CHANNEL_FULLY_CHARGED = "fully_charged"
 private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
 
 // How long after the phone starts media, or after the AirPods' A2DP connects to it, a report that another device is
@@ -191,6 +197,25 @@ class LibrePodsService: Service() {
     }
 
     private val savedBatteryLevels by lazy { SavedBatteryLevels(getSharedPreferences(BATTERY_PREFS, MODE_PRIVATE)) }
+
+    private val airPodsPrefs by lazy { getSharedPreferences(AirPodsPreferences.FILE, MODE_PRIVATE) }
+    private val airPodsPreferences by lazy { MutableStateFlow(AirPodsPreferences.read(airPodsPrefs)) }
+
+    // Kept here: the preferences hold their listeners weakly
+    private val airPodsPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, _ ->
+        airPodsPreferences.value = AirPodsPreferences.read(prefs)
+    }
+
+    private val chargingNotifications by lazy {
+        ChargingNotifications(
+            prefs = getSharedPreferences(BATTERY_PREFS, MODE_PRIVATE),
+            isOn = { airPodsPreferences.value.chargingNotifications && isGranted(Manifest.permission.POST_NOTIFICATIONS) },
+            show = ::showChargingNotice,
+            hide = { macAddress, notice ->
+                getSystemService(NotificationManager::class.java).cancel(notice.name, macAddress.toNotificationId())
+            },
+        )
+    }
 
     private val heartRateRepository by lazy {
         (application as LibrePodsApplication).heartRateRepository
@@ -456,6 +481,7 @@ class LibrePodsService: Service() {
         _running.value = this
 
         observeAppSettings()
+        airPodsPrefs.registerOnSharedPreferenceChangeListener(airPodsPrefsListener)
 
         registerBluetoothReceivers()
         registerHiResDebugReceiver()
@@ -585,6 +611,7 @@ class LibrePodsService: Service() {
         if (isListeningForCalls) {
             getSystemService(TelephonyManager::class.java).unregisterTelephonyCallback(telephonyCallback)
         }
+        airPodsPrefs.unregisterOnSharedPreferenceChangeListener(airPodsPrefsListener)
         runCatching { unregisterReceiver(hiResDebugReceiver) }
         hiResMic.release()
         pendingAudioReleaseChecks.values.forEach { it.cancel() }
@@ -1676,6 +1703,7 @@ class LibrePodsService: Service() {
                 // Shows what is old now
                 updateWidgets()
                 observeAppleState(device)
+                observeCharging(device)
                 observeAppleEvents(device)
                 observeAppleSettings(device)
                 observeAppleMetadata(device)
@@ -2124,6 +2152,41 @@ class LibrePodsService: Service() {
         }
     }
 
+    private fun observeCharging(device: AppleDevice) {
+        serviceCoroutineScope.launch {
+            combine(device.state.map { it.battery to it.componentState }.distinctUntilChanged(), airPodsPreferences, ::Pair)
+                .collect { (state, _) -> chargingNotifications.update(device.macAddress, state.first, state.second) }
+        }
+    }
+
+    private fun showChargingNotice(macAddress: MacAddress, notice: ChargingNotice, level: Int) {
+        val device = devices.value[macAddress] as? AppleDevice ?: return
+        Log.i(TAG, "$notice at $level% for ${macAddress.toRedactedString()}")
+        val isLow = notice != ChargingNotice.FullyCharged
+        val notification = NotificationCompat.Builder(this, if (isLow) CHANNEL_LOW_BATTERY else CHANNEL_FULLY_CHARGED)
+            .setSmallIcon(R.drawable.ic_airpods)
+            .setContentTitle(device.metadata.value.name)
+            .setContentText(
+                when (notice) {
+                    ChargingNotice.AirPodsLow -> getString(R.string.airpods_battery_low, level)
+                    ChargingNotice.CaseLow -> getString(R.string.case_battery_low, level)
+                    ChargingNotice.FullyCharged -> getString(R.string.airpods_fully_charged)
+                }
+            )
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    macAddress.toNotificationId(),
+                    MainActivity.airPodsIntent(this, macAddress),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(notice.name, macAddress.toNotificationId(), notification)
+    }
+
     fun observeAppleSettings(device: AppleDevice) {
         serviceCoroutineScope.launch {
             var previousSettings = device.settings.value
@@ -2405,6 +2468,23 @@ class LibrePodsService: Service() {
         val notificationManager = getSystemService(NotificationManager::class.java)
         notificationManager.createNotificationChannel(disconnectedNotificationChannel)
         notificationManager.createNotificationChannel(hrmAlertChannel)
+
+        // Android keeps the importance and sound of a channel from the first time on. Only the user can change them.
+        val lowBatteryChannel = NotificationChannel(
+            CHANNEL_LOW_BATTERY,
+            getString(R.string.low_battery),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            setSound(null, null)
+            enableVibration(false)
+        }
+        val fullyChargedChannel = NotificationChannel(
+            CHANNEL_FULLY_CHARGED,
+            getString(R.string.fully_charged),
+            NotificationManager.IMPORTANCE_LOW
+        )
+        notificationManager.createNotificationChannel(lowBatteryChannel)
+        notificationManager.createNotificationChannel(fullyChargedChannel)
 
         val notificationSettingsIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)

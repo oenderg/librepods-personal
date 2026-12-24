@@ -375,7 +375,7 @@
     <string name="lpui_optimized_charge_limit_description">Learn from daily usage to decide when to charge to an optimized limit or full charge</string>
     <string name="lpui_optimized_charge_limit_keywords">charging, battery health, 80%, divided ring</string>
     <string name="lpui_charging_notifications">Charging Notifications</string>
-    <string name="lpui_charging_notifications_description">Remind you when battery is low and notify when AirPods are fully charged</string>
+    <string name="lpui_charging_notifications_description">When the battery is low or fully charged</string>
     <string name="lpui_charging_notifications_keywords">low battery, fully charged, alert</string>
 
     <!-- Privacy & Sensors -->

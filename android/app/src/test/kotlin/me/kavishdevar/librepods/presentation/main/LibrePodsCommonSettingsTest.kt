@@ -23,9 +23,10 @@ class LibrePodsCommonSettingsTest {
 
     private var access = PhoneAccess()
     private val module = ModulePrefs()
+    private val airPodsPrefs = FakePreferences()
 
     private fun settings(prefs: FakePreferences, module: ModulePrefs = this.module) =
-        LibrePodsCommonSettings(prefs, module) { access }
+        LibrePodsCommonSettings(prefs, airPodsPrefs, module) { access }
 
     @Test
     fun nothingSavedMeansTheDefaultsOfTheMicManager() {
@@ -105,6 +106,18 @@ class LibrePodsCommonSettingsTest {
         assertEquals(mapOf("hold_bt_autoconnect" to true), module.values)
         assertEquals(true, settings.values.rulesWhenBluetoothTurnsOn)
         assertEquals(emptyList<String>(), prefs.writes)
+    }
+
+    @Test
+    fun chargingNotificationsAreOffUntilTurnedOn() {
+        val micPrefs = FakePreferences()
+        val settings = settings(micPrefs)
+        assertEquals(false, settings.values.chargingNotifications)
+        assertEquals(emptyList<String>(), airPodsPrefs.writes)
+        settings.update { it.copy(chargingNotifications = true) }
+        assertEquals(mapOf("charging_notifications" to true), airPodsPrefs.values)
+        assertEquals(true, settings.values.chargingNotifications)
+        assertEquals(emptyList<String>(), micPrefs.writes)
     }
 
     @Test

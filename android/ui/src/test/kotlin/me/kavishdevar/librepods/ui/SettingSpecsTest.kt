@@ -119,7 +119,7 @@ class SettingSpecsTest {
         assertEquals(
             setOf(
                 "charging_case_sounds", "loud_sound_reduction", "transparency_customization", "press_hold_assistant",
-                "camera_remote", "charging_notifications", "live_update_chip",
+                "camera_remote", "live_update_chip",
             ),
             keys(notReady.toSet()),
         )
@@ -131,7 +131,7 @@ class SettingSpecsTest {
             settings = fullDevice.settings.copy(holdModes = null),
         )
         assertEquals(
-            setOf("charging_notifications", "live_update_chip"),
+            setOf("live_update_chip"),
             keys(offered(libRePods, noStem).filterNot { it.isReady }.toSet()),
         )
     }
@@ -199,6 +199,7 @@ class SettingSpecsTest {
                 "microphone", "hi_res_microphone", "hi_res_mic", "hi_res_mic_bluetooth_apps", "hi_res_mic_app_calls",
                 "hi_res_mic_noise_reduction", "hi_res_mic_silent_start", "hi_res_mic_wait_for_quiet", "hi_res_mic_max_wait",
                 "hi_res_mic_keep_on",
+                "battery", "charging_notifications",
             ),
             keys(ofAirPods.filterNot { it.isBlocked(away) }.toSet()),
         )

@@ -117,6 +117,7 @@ object SettingSpecs {
         key = "battery",
         route = SubRoute.Battery,
         badge = SettingBadge(IosGreen) { AppIcons.battery() },
+        needsConnection = false,
     )
     val PrivacyAndSensors = link(
         key = "privacy_and_sensors",
@@ -515,7 +516,8 @@ object SettingSpecs {
         page = SubRoute.Battery,
         description = R.string.lpui_charging_notifications_description,
         keywords = R.string.lpui_charging_notifications_keywords,
-        notReady = true,
+        permission = AppPermission.Notifications,
+        needsConnection = false,
     )
 
     // Privacy & Sensors

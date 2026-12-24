@@ -44,6 +44,7 @@ import me.kavishdevar.librepods.presentation.airpods.RememberedControls
 import me.kavishdevar.librepods.presentation.airpods.ShownAirPods
 import me.kavishdevar.librepods.presentation.airpods.oldPagesFor
 import me.kavishdevar.librepods.presentation.navigation.Screen
+import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.LibrePodsNotificationListener
@@ -121,6 +122,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
     private val commonSettings = LibrePodsCommonSettings(
         micPrefs = app.getSharedPreferences(HiResMicManager.PREFS, Context.MODE_PRIVATE),
+        airPodsPrefs = app.getSharedPreferences(AirPodsPreferences.FILE, Context.MODE_PRIVATE),
         modulePrefs = XposedRemotePrefProvider.create(),
         access = ::phoneAccess,
     )

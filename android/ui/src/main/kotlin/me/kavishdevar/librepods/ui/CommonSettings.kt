@@ -14,6 +14,8 @@ data class CommonSettings(
     /** After Bluetooth turns on, AirPods only connect if the connection rules allow it. */
     val rulesWhenBluetoothTurnsOn: Boolean = false,
     val hiResMic: HiResMicSettings = HiResMicSettings(),
+    /** Low battery and fully charged. */
+    val chargingNotifications: Boolean = false,
     val access: PhoneAccess = PhoneAccess(),
 )
 

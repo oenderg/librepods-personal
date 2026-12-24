@@ -488,4 +488,9 @@
     <string name="new_design_description">The redesigned app. Pages it doesn\'t have yet still open the old ones.</string>
     <string name="previous_airpods_page">Previous AirPods Page</string>
     <string name="previous_airpods_page_description">Everything the new page doesn\'t have yet</string>
+    <string name="low_battery">Low Battery</string>
+    <string name="fully_charged">Fully Charged</string>
+    <string name="airpods_battery_low">AirPods at %1$d%%</string>
+    <string name="case_battery_low">Case at %1$d%%</string>
+    <string name="airpods_fully_charged">AirPods are fully charged</string>
 </resources>

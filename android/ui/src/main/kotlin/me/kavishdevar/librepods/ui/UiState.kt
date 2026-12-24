@@ -601,6 +601,5 @@ class LibrePodsUiState(
     var cameraRemoteAction by mutableStateOf(CameraRemoteAction.PressOnce)
 
     // Battery & Privacy (IMG_0347, IMG_0349)
-    var chargingNotifications by mutableStateOf(true)
     var heartRateSensorEnabled by mutableStateOf(true)
 }

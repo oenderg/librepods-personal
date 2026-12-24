@@ -1617,8 +1617,8 @@ private fun BatterySubPage(state: LibrePodsUiState, device: DeviceUiState?, acti
             row(SettingSpecs.ChargingNotifications) {
                 SwitchRow(
                     setting = SettingSpecs.ChargingNotifications,
-                    checked = state.chargingNotifications,
-                    onCheckedChange = { state.chargingNotifications = it },
+                    checked = state.common.values.chargingNotifications,
+                    onCheckedChange = { on -> state.common.update { it.copy(chargingNotifications = on) } },
                     dark = dark,
                 )
             }

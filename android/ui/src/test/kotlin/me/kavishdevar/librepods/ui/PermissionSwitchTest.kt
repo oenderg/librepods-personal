@@ -62,6 +62,7 @@ class PermissionSwitchTest {
         assertEquals(
             mapOf(
                 "head_gestures" to AppPermission.Phone,
+                "charging_notifications" to AppPermission.Notifications,
                 "notification_mode_buttons" to AppPermission.Notifications,
                 "dynamic_island" to AppPermission.DisplayOverApps,
                 "proximity_card" to AppPermission.DisplayCard,

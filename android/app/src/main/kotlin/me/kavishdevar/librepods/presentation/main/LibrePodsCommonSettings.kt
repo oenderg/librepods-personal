@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import me.kavishdevar.librepods.data.xposed.XposedRemotePref
+import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.HiResMicManager
+import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.ui.CommonSettings
 import me.kavishdevar.librepods.ui.CommonSettingsStore
 import me.kavishdevar.librepods.ui.HiResMicSettings
@@ -20,6 +22,8 @@ import me.kavishdevar.librepods.utils.PREF_HOLD_BT_AUTOCONNECT
 internal class LibrePodsCommonSettings(
     /** [HiResMicManager] listens to these, so changes apply right away. */
     private val micPrefs: SharedPreferences,
+    /** [LibrePodsService] listens to these. */
+    private val airPodsPrefs: SharedPreferences,
     private val modulePrefs: XposedRemotePref,
     private val access: () -> PhoneAccess,
 ) : CommonSettingsStore {
@@ -31,6 +35,7 @@ internal class LibrePodsCommonSettings(
 
     init {
         micPrefs.registerOnSharedPreferenceChangeListener(listener)
+        airPodsPrefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     /** LSPosed doesn't tell when it becomes available, so this has to be called then. */
@@ -51,6 +56,7 @@ internal class LibrePodsCommonSettings(
                 .coerceIn(HiResMicManager.MIN_QUIET_MAX_S, HiResMicManager.MAX_QUIET_MAX_S),
             keepOnSeconds = micPrefs.getInt(HiResMicManager.KEY_LINGER_S, 0).coerceIn(0, HiResMicManager.MAX_LINGER_S),
         ),
+        chargingNotifications = AirPodsPreferences.read(airPodsPrefs).chargingNotifications,
         access = access(),
     )
 
@@ -76,9 +82,12 @@ internal class LibrePodsCommonSettings(
                 }
             }
         }
+        new.forService().save(airPodsPrefs, old = old.forService())
         if (new.rulesWhenBluetoothTurnsOn != old.rulesWhenBluetoothTurnsOn) {
             modulePrefs.putBoolean(PREF_HOLD_BT_AUTOCONNECT, new.rulesWhenBluetoothTurnsOn)
         }
         refresh()
     }
 }
+
+private fun CommonSettings.forService() = AirPodsPreferences(chargingNotifications = chargingNotifications)
