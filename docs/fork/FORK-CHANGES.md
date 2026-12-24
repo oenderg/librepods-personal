@@ -34,6 +34,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - BLE advert levels can lag behind AACP, and an advert reading used to replace the AACP one (91 → 92 → 91). While AACP is connected, buds it reports as present keep the AACP level (`withAdvertBatteries`); a bud in the closed case and the case still come from adverts.
 - **Status bar battery with one bud in:**
   - ColorOS sets the system battery level to `min(left, right)` and only treats a missing bud as 0, so with one bud in and the other unknown (-1) it cleared the status bar level. The `com.android.bluetooth` hook now sets the level itself through `AdapterService.setBatteryLevel()` when only one bud is known.
+- **The message list has a limit:** `AppleState.aacpPackets` kept every AACP message until the AirPods disconnected and was copied for each new one. It now keeps the newest 500, plus the first and last of each control command and of the equalizer (`AACPPacketLog`).
 - **AACP link can't go silent (`03593ee`):**
   - Two concurrent `AACPManager.connect()` calls opened two L2CAP channels; the AirPods answer only on the first, and the second was kept, so LibrePods looked connected with no ear detection, battery or Smart Routing. `connect()` now runs one at a time, and if the AirPods send nothing within 10 s of connecting it reconnects (at most twice per 5 minutes).
 - **"Pause media when falling asleep" pauses only when asleep (`6d4f912`, replacing the log-only stopgap `7f50e29`):**
@@ -89,6 +90,19 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Guards `broadcastColorOsBattery()` on `ConnectionState.CONNECTED` (and broadcasts disconnected on leaving `CONNECTED`) so BLE case adverts don't show a status bar battery icon while AirPods are in the case.
   - Safely no-ops on AOSP and non-ColorOS OEMs. Details in [`COLOROS-BATTERY.md`](COLOROS-BATTERY.md).
 
+## Heart Rate
+- **One owner for measuring:** `HrmSessionCoordinator` starts and stops it for the heart rate page, the background (*Every 5 Minutes* or *Always*, only with an AirPod in an ear) and other apps. It runs while anyone wants it. If it ends by itself, for example because LibrePods reopened its control channel, it starts again after a pause that grows from 5 s to 5 minutes.
+  - *Every 5 Minutes* takes five valid values, about 14 s, and stops. The control channel stays open, or the AirPods would ignore the sensors for about 30 s. An inexact alarm wakes the phone for a round, so rounds can be further apart while it sleeps.
+  - `adb logcat -s HeartRate` shows when measuring started and stopped, for whom, the time to the first value and how many records were written. Never the values.
+- **Other apps can ask for it (PR #2 by Gab4545):** see [`EXTERNAL_HRM_API.md`](../EXTERNAL_HRM_API.md). Off by default; until the user allows it, apps only get `not_allowed`.
+- **Alert:** once each time the average of five values goes above the limit, instead of a new notification for every value. It starts nothing itself. Where it was on, *Measure Heart Rate* and *Always* are turned on once.
+- **Health Connect:** one record per minute instead of one per second, updated about every 12 s while an app measures. Refused records are kept in memory and tried again.
+- LibrePods doesn't fill its own table (`HeartRateSampleEntity`) anymore. The table and its rows are still there.
+
+## Batteries
+- **Levels survive a restart:** the last level of each part is saved outside the database (`SavedBatteryLevels`) and loaded as one that isn't current. The page dims those; the widget dims them without a ring, and the Island, LibrePods's notification and the listening mode dialog leave them out.
+- **Charging notifications:** AirPods in an ear at 20% and 10%, the case at 20%, and both AirPods full or at the optimized limit. The rules are in `ChargingNotifications`. Two Android channels, *Low Battery* (pops up without sound or vibration) and *Fully Charged* (silent). They depend on the signals LibrePods receives anyway: the scan rate didn't change.
+
 ## Quick Settings, Shortcuts, Widgets & Dynamic Island
 - **Quick Settings tile (`49ea47d`, `36cb4f3`, `ef5c55d`):**
   - Wired `AirPodsQSService` to `LibrePodsService` with tap-to-reconnect when disconnected and a Compose `TileService.showDialog()` listening-mode + Conversation Awareness picker when connected.
@@ -102,12 +116,13 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Added *Settings → Interaction → Notification mode buttons* toggle.
   - Fixed `NoiseControlWidget` (`LibrePodsIntents` action/extra, active-mode highlight, `ALLOW_OFF_OPTION` visibility, live updates) and `BatteryWidget.onUpdate()`.
 - **Dynamic Island & overlay lifecycle polish (`bebd347`, `ba7115b`, overlay lifecycle fix):**
-  - Preserves BLE-advertised battery across `loadInitialState()`, fixes single-bud `0%` flash via `computeDisplayBatteryLevel()`, and hides battery ring/text until a `> 0` level is known.
+  - Preserves BLE-advertised battery across `loadInitialState()`, fixes single-bud `0%` flash, and hides battery ring/text until a `> 0` level is known.
   - Wires `IslandType.MOVED_TO_OTHER_DEVICE` (with circular iOS-blue undo button calling `sendHijackReversed` to reclaim audio) and `IslandType.TAKING_OVER`.
   - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` and `ProximityCardWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
 
 ## New Design (on by default)
 - *Settings → New design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
+- *Heart rate* has its page there, under *Privacy & Sensors*, and *Charging Notifications* a switch under *Battery*.
 - *Connect to This Phone* and *Hi-Res Microphone* have pages of their own there. They read and write the same values as the previous pages; how LibrePods connects and records didn't change.
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
 - No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.

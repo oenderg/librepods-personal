@@ -74,11 +74,15 @@ What LibrePods itself reads belongs to `AppSettings` in `:ui`. `presentation/mai
 
 ## Connect a setting for all AirPods
 
-Settings behind the AirPods tab that LibrePods keeps itself for every pair, such as the hi-res microphone, belong to `CommonSettings` in `:ui`. `presentation/main/LibrePodsCommonSettings.kt` in `:app` reads and writes them where the service and the old pages keep them. "Reset App Settings" leaves them alone.
+Settings behind the AirPods tab that LibrePods keeps itself for every pair, such as the hi-res microphone, belong to `CommonSettings` in `:ui`. `presentation/main/LibrePodsCommonSettings.kt` in `:app` reads and writes them where the service and the old pages keep them. New ones go into `AirPodsPreferences` (`services/`), which the service reads. A changed database would lock out older versions. "Reset App Settings" leaves them alone.
 
 ## Settings that need a permission
 
 Set `permission` in `SettingSpecs.kt`. Its switch then only shows on if the setting is on and the permission is granted. Otherwise it has a red hint, and a tap asks for the permission. New ones go into `AppPermission` in `:ui` and `Permissions.kt` in `:app`.
+
+## Live values
+
+What only matters while a page is visible is a `Flow` in `DeviceActions`, such as `heartRate(…)`. The page collects it with `collectAsStateWithLifecycle`, and the host app only does the work while it's collected.
 
 ## Languages
 

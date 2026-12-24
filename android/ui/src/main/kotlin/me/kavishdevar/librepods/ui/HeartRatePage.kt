@@ -139,7 +139,7 @@ private fun LiveHeartRateRow(live: LiveHeartRate?, isConnected: Boolean, dark: B
     ) {
         val value = live as? LiveHeartRate.Value
         Icon(
-            imageVector = AppIcons.heart(),
+            imageVector = AppIcons.heart(isLive = value != null),
             contentDescription = null,
             tint = if (value != null) IosRed else pageColors.summary,
             modifier = Modifier.size(26.dp),

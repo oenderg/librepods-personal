@@ -14,6 +14,7 @@ This repository (`oenderg/librepods-personal`, default branch `fork`) is a perso
   - [`FORK-CHANGES.md`](docs/fork/FORK-CHANGES.md) — Categorized summary of everything added/fixed on `fork` vs. `upstream/android/rewrite`.
   - [`SMART-ROUTING.md`](docs/fork/SMART-ROUTING.md) — Apple Smart Routing, active-A2DP handoff, and `MediaController` takeover gating.
   - [`COLOROS-BATTERY.md`](docs/fork/COLOROS-BATTERY.md) — ColorOS 17 native AirPods battery injection via LSPosed.
+  - [`EXTERNAL_HRM_API.md`](docs/EXTERNAL_HRM_API.md) — How other apps can ask LibrePods to measure the heart rate (one level up, from PR #2).
   - [`SETTINGS.md`](docs/fork/SETTINGS.md) — How to add a setting to the new UI, and how search finds it.
   - [`BUILDING.md`](docs/fork/BUILDING.md) — JDK/NDK setup, Gradle heap flags, unit tests, and ADB/LSPosed debugging.
 

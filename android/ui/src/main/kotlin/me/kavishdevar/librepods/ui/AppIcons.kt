@@ -177,10 +177,12 @@ internal object AppIcons {
         msCodepoint = MaterialSymbols.GraphicEq,
     )
 
+    /** Filled while it shows a live value, like other small status symbols, whatever the icon pack's style is. */
     @Composable
-    fun heart(): ImageVector = content(
+    fun heart(isLive: Boolean): ImageVector = chrome(
         slot = "heart",
         msCodepoint = MaterialSymbols.Favorite,
+        msFillOverride = isLive,
     )
 
     @Composable
