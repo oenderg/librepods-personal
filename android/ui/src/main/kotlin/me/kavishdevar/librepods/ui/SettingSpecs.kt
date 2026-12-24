@@ -543,6 +543,7 @@ object SettingSpecs {
         page = SubRoute.PrivacyAndSensors,
         keywords = R.string.lpui_high_heart_rate_alert_keywords,
         needsConnection = false,
+        permission = AppPermission.Notifications,
     )
     val HeartRateLimit = setting(
         key = "heart_rate_limit",
@@ -550,7 +551,13 @@ object SettingSpecs {
         page = SubRoute.PrivacyAndSensors,
         keywords = R.string.lpui_heart_rate_limit_keywords,
         needsConnection = false,
-        reveal = Reveal(by = { HighHeartRateAlert }, shown = { _, device -> device?.settings?.heartRateAlert == true }),
+        reveal = Reveal(
+            by = { HighHeartRateAlert },
+            // Like the switch, which only shows on with the permission
+            shown = { state, device ->
+                device?.settings?.heartRateAlert == true && state.host.isGranted(AppPermission.Notifications)
+            },
+        ),
     )
     val SaveToHealthConnect = setting(
         key = "save_to_health_connect",

@@ -45,7 +45,7 @@ internal class ChargingNotifications(
             macAddress = macAddress,
             memory = memory,
             airPods = airPods,
-            isUsed = airPods.any { placeOf(it) == ComponentStatus.IN_EAR || it.level < OPTIMIZED_LIMIT },
+            isUsed = airPods.any { placeOf(it) == ComponentStatus.IN_EAR || it.level < OPTIMIZED_LIMIT - TICKS },
             isFull = isWholePair(airPods) && airPods.all { it.isFull && it.isInCase(placeOf(it)) },
         )
     }

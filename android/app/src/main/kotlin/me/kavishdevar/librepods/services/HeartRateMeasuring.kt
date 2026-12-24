@@ -24,15 +24,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AppleDevice
+import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.external.ExternalHrm
 import java.time.ZoneId
@@ -41,6 +42,20 @@ import kotlin.time.toJavaInstant
 
 private const val TAG = "HeartRate"
 private const val ACTION_ROUND = "me.kavishdevar.librepods.HEART_RATE_ROUND"
+
+/** Each value once, and when measuring stopped. One collector for both, so that a stop never overtakes the last value. */
+internal suspend fun Flow<AppleState>.collectHeartRate(onValue: (HeartRateSample) -> Unit, onStopped: () -> Unit) {
+    var last: HeartRateSample? = null
+    var wasMeasuring = false
+    collect { state ->
+        val sample = state.currentHeartRate
+        if (sample != null && sample != last) onValue(sample)
+        last = sample
+        val isMeasuring = state.hrmState != BuddyState.INACTIVE
+        if (wasMeasuring && !isMeasuring) onStopped()
+        wasMeasuring = isMeasuring
+    }
+}
 
 /**
  * Calls the coordinator whenever something is due, and passes the values on to the alert and to Health Connect. Those
@@ -109,17 +124,16 @@ internal class HeartRateMeasuring(
         }
         scope.launch {
             val alert = HeartRateAlert()
-            device.state.map { it.currentHeartRate }.distinctUntilChanged().filterNotNull().collect { sample ->
-                coordinator.onHeartRate()
-                val settings = device.settings.value
-                alert.check(sample, settings.hrmAlertEnabled, settings.hrmAlertThreshold)?.let(showAlert)
-                if (canSave()) exports.trySend(sample)
-            }
-        }
-        scope.launch {
-            device.state.map { it.hrmState == BuddyState.INACTIVE }.distinctUntilChanged().collect { hasStopped ->
-                if (hasStopped) exports.trySend(null)
-            }
+            device.state.collectHeartRate(
+                onValue = { sample ->
+                    // First, since the coordinator may stop measuring with this value
+                    if (canSave()) exports.trySend(sample)
+                    coordinator.onHeartRate()
+                    val settings = device.settings.value
+                    alert.check(sample, settings.hrmAlertEnabled, settings.hrmAlertThreshold)?.let(showAlert)
+                },
+                onStopped = { exports.trySend(null) },
+            )
         }
     }
 

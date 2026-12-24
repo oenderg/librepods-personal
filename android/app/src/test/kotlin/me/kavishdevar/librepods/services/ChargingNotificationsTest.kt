@@ -169,6 +169,18 @@ class ChargingNotificationsTest {
     }
 
     @Test
+    fun tickingAtTheOptimizedLimitIsNotUse() {
+        val optimized = BatteryStatus.OPTIMIZED_CHARGING
+        for (level in listOf(84, 83, 84, 81, 84)) update(left(level, optimized), right(84, optimized), places = stored)
+        assertEquals(1, news().size)
+        assertTrue(hidden.isEmpty())
+        update(left(80, optimized), right(84, optimized), places = stored)
+        assertEquals(listOf(ChargingNotice.FullyCharged), hidden)
+        update(left(84, optimized), right(84, optimized), places = stored)
+        assertEquals(1, news().size)
+    }
+
+    @Test
     fun aSignalFromTheCaseIsEnough() {
         fun fromCase(component: BatteryComponent) = battery(component, 100, source = BatterySource.CASE_ADVERT)
         update(fromCase(BatteryComponent.LEFT), fromCase(BatteryComponent.RIGHT), case(50), places = emptySet())

@@ -554,6 +554,22 @@ class SettingRowsTest {
     }
 
     @Test
+    fun theAlertAsksForNotifications() {
+        granted = false
+        showPages()
+        open(SubRoute.PrivacyAndSensors)
+        changeHeartRate { it.copy(measure = true, background = HeartRateBackground.Always) }
+        switch(SettingSpecs.HighHeartRateAlert).assertIsOff().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(AppPermission.Notifications), asked)
+        assertEquals(1, rowsWith(R.string.lpui_needs_notifications))
+        assertEquals(0, rowsWith(R.string.lpui_heart_rate_limit))
+        compose.runOnUiThread { granted = true }
+        compose.waitForIdle()
+        switch(SettingSpecs.HighHeartRateAlert).assertIsOn()
+        assertEquals(1, rowsWith(R.string.lpui_heart_rate_limit))
+    }
+
+    @Test
     fun theAlertSaysWhenItOnlyWorksOnThePage() {
         showPages()
         open(SubRoute.PrivacyAndSensors)
