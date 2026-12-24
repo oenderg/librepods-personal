@@ -65,6 +65,7 @@ fun IslandSettingsRoute(
             if (previousState != islandWindow.islandState) {
                 islandWindow.changeState(previousState)
             }
+            islandWindow.endPreview()
         }
     }
 

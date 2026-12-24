@@ -95,6 +95,9 @@ class IslandWindow(
 
     private var openApp: () -> Unit = {}
 
+    /** Shown by the Island's own settings. It covers their back button, so taps go through to the page. */
+    private var isPreview = false
+
     var usingAccessibilityService by mutableStateOf(false)
         private set
 
@@ -205,6 +208,8 @@ class IslandWindow(
 
         Log.d("IslandWindow", "Showing island window: accessibility = $usingAccessibilityService")
 
+        isPreview = keepOpen
+
         this.batteryLevel = batteryLevel
 
         this.name = name
@@ -255,6 +260,11 @@ class IslandWindow(
         if (!keepOpen) resetTimer()
     }
 
+    fun endPreview() {
+        isPreview = false
+        updateWindowParams(islandState)
+    }
+
     private fun updateWindowParams(state: IslandState) {
         if (composeView?.parent != null) {
             val params = createLayoutParams(state)
@@ -276,7 +286,8 @@ class IslandWindow(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                (if (isPreview) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
             PixelFormat.TRANSPARENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
