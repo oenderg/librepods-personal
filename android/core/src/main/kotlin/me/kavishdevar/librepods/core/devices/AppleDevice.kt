@@ -5,28 +5,22 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.os.Build
+import android.os.ParcelUuid
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.AACPManager
 import me.kavishdevar.librepods.core.bluetooth.aacp.rtbuddy.proto.SensorServiceType
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.AppleEvent
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
-import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
+import me.kavishdevar.librepods.core.bluetooth.att.ATTChannel
 import me.kavishdevar.librepods.core.bluetooth.att.ATTManager
+import me.kavishdevar.librepods.core.bluetooth.att.BluetoothATTSocket
 import me.kavishdevar.librepods.core.data.StemAction
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.audio.MicrophoneFrame
@@ -36,8 +30,6 @@ import me.kavishdevar.librepods.core.data.recording.RecordingState
 import me.kavishdevar.librepods.core.utils.GestureDetector
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "AppleDevice"
 
@@ -122,25 +114,16 @@ class AppleDevice(
     }
 
     val aacp = AACPManager(this)
-    val att = ATTManager(this)
-
-    private val scopeLock = Any()
-    private var connectionScope: CoroutineScope? = null
-
-    private fun resetConnectionScope(): CoroutineScope = synchronized(scopeLock) {
-        connectionScope?.cancel()
-        CoroutineScope(Dispatchers.IO + SupervisorJob()).also { connectionScope = it }
-    }
-
-    private fun cancelConnectionScope() {
-        synchronized(scopeLock) {
-            connectionScope?.cancel()
-            connectionScope = null
-        }
-    }
+    val att = ATTManager(
+        tag = "ATTManager[${macAddress.toRedactedString()}]",
+        isConnected = aacp::isConnected,
+        createSocket = {
+            BluetoothATTSocket(createSocket(ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"), ATTChannel.PSM))
+        },
+    )
 
     internal fun onAacpSocketClosed() {
-        cancelConnectionScope()
+        att.disconnect()
         _connectionState.update { current ->
             if (current == ConnectionState.CONNECTED) ConnectionState.DISCONNECTED else current
         }
@@ -148,7 +131,7 @@ class AppleDevice(
 
     /** Closes only the AACP session without tearing down system A2DP/HFP audio. */
     fun closeAacp() {
-        cancelConnectionScope()
+        att.disconnect()
         aacp.disconnect()
         _connectionState.update { ConnectionState.DISCONNECTED }
     }
@@ -189,26 +172,8 @@ class AppleDevice(
             connectAudio()
         }
 
-        cancelConnectionScope()
-        val success = aacp.connect() // && att.connect()
+        val success = aacp.connect()
         val connected = success && aacp.isConnected()
-
-        if (connected) {
-            val scope = resetConnectionScope()
-            scope.launch {
-                val loudSoundReduction = readATTCharacteristic(ATTHandle.LOUD_SOUND_REDUCTION)?.getOrNull(0)?.toInt() == 1
-                val transparency = readATTCharacteristic(ATTHandle.TRANSPARENCY) ?: byteArrayOf()
-                val hearingAid = readATTCharacteristic(ATTHandle.HEARING_AID) ?: byteArrayOf()
-                if (!isActive || !aacp.isConnected()) return@launch
-                _state.update {
-                    it.copy(
-                        loudSoundReductionEnabled = loudSoundReduction,
-                        transparencyData = transparency,
-                        hearingAidData = hearingAid
-                    )
-                }
-            }
-        }
 
         _connectionState.update {
             if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED
@@ -223,7 +188,6 @@ class AppleDevice(
     }
 
     override fun disconnect() {
-        cancelConnectionScope()
         // Forget who had the audio: the AirPods report it again on the next connection, and the service only acts
         // when it changes. Kept, a reconnect while the Mac was still playing repeated the old "Mac has it" and
         // nothing handed phone sounds to the speaker, so the next notification took the AirPods from the Mac.
@@ -241,7 +205,7 @@ class AppleDevice(
         }
 
         aacp.disconnect()
-//        att.disconnect()
+        att.disconnect()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
             try {
@@ -260,40 +224,6 @@ class AppleDevice(
     fun setControlCommand(identifier: ControlCommandIdentifier, value: Byte): Boolean = aacp.sendControlCommand(identifier.value, value)
     fun setControlCommand(identifier: ControlCommandIdentifier, value: Int): Boolean = aacp.sendControlCommand(identifier.value, value)
     fun setControlCommand(identifier: ControlCommandIdentifier, value: Boolean): Boolean = aacp.sendControlCommand(identifier.value, value)
-
-    suspend fun writeATTCharacteristic(handle: ATTHandle, value: ByteArray): Boolean {
-        val success = att.writeCharacteristic(handle, value)
-        if (success) {
-            when (handle) {
-                ATTHandle.LOUD_SOUND_REDUCTION -> _state.update { it.copy(loudSoundReductionEnabled = value.getOrNull(0)?.toInt() == 1) }
-                ATTHandle.TRANSPARENCY -> _state.update { it.copy(transparencyData = value) }
-                ATTHandle.HEARING_AID -> _state.update { it.copy(hearingAidData = value) }
-            }
-        }
-        return success
-    }
-
-    // can't use att notifications; keeping ATT connected causes airpods to disconnect every few seconds for some reason
-    // we will poll the characteristic every 1 seconds instead.
-    fun observeATTCharacteristic(handle: ATTHandle): Job {
-        val scope = synchronized(scopeLock) { connectionScope } ?: CoroutineScope(Dispatchers.IO)
-        return scope.launch {
-            while (isActive && _connectionState.value == ConnectionState.CONNECTED) {
-                val value = readATTCharacteristic(handle)
-                if (!isActive || _connectionState.value != ConnectionState.CONNECTED) break
-                if (value != null) {
-                    when (handle) {
-                        ATTHandle.LOUD_SOUND_REDUCTION -> _state.update { it.copy(loudSoundReductionEnabled = value.getOrNull(0)?.toInt() == 1) }
-                        ATTHandle.TRANSPARENCY -> _state.update { it.copy(transparencyData = value) }
-                        ATTHandle.HEARING_AID -> _state.update { it.copy(hearingAidData = value) }
-                    }
-                }
-                delay(1000.milliseconds)
-            }
-        }
-    }
-
-    suspend fun readATTCharacteristic(handle: ATTHandle): ByteArray? = att.readCharacteristic(handle)
 
     fun requestMicrophoneStream(codec: Int = 0x82) = aacp.requestMicrophoneStream(codec)
     /** [resetA2dp] = false skips the A2DP disconnect/reconnect, which makes media apps pause. */

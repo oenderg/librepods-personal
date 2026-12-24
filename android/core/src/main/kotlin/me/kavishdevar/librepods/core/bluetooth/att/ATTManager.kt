@@ -19,141 +19,103 @@
 package me.kavishdevar.librepods.core.bluetooth.att
 
 import android.bluetooth.BluetoothSocket
-import android.os.ParcelUuid
 import android.util.Log
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import me.kavishdevar.librepods.core.devices.Device
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 enum class ATTHandle(val value: Int) {
     TRANSPARENCY(0x18),
     LOUD_SOUND_REDUCTION(0x1B),
+
+    /** Only the old pages know it. [ATTManager] never reads or writes it. */
     HEARING_AID(0x2A)
 }
 
-class ATTManager (
-    private val device: Device<*, *, *>
+/**
+ * Settings that the AirPods keep on a second Bluetooth channel. They only open it for a device with Apple's ID.
+ *
+ * The channel is opened for each [session] and closed after it, one at a time. All of it fails with an [ATTException].
+ */
+class ATTManager(
+    private val tag: String,
+    /** Opening the channel to AirPods that aren't connected could connect them. */
+    private val isConnected: () -> Boolean,
+    private val createSocket: () -> ATTSocket,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val connectTimeout: Duration = 5.seconds,
+    private val answerTimeout: Duration = 3.seconds,
 ) {
-    val macParts = device.macAddress.value.split(":")
-    private val TAG = "ATTManager[${macParts[0]}:${macParts[1]}:${macParts[2]}]"
-    private var socket: BluetoothSocket? = null
-    suspend fun readCharacteristic(handle: ATTHandle): ByteArray? {
-        // TODO
-        return null
-        if (socket != null) {
-            Log.d(TAG, "Closing existing socket before reading characteristic")
-            try {
-                socket!!.close()
-                Log.d(TAG, "Existing socket closed successfully")
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            socket = null
+    private val oneAtATime = Mutex()
+
+    @Volatile
+    private var socket: ATTSocket? = null
+
+    inner class Session internal constructor(private val channel: ATTChannel) {
+        fun read(handle: ATTHandle): ByteArray {
+            check(handle != ATTHandle.HEARING_AID)
+            return channel.read(handle.value, answerTimeout)
         }
 
-        Log.d(TAG, "Creating new socket for reading characteristic")
-        socket = try {
-            device.createSocket(ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"), 31)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error creating socket: ${e.message}")
-            return null
+        /** Returns once the AirPods have accepted the value. */
+        fun write(handle: ATTHandle, value: ByteArray) {
+            check(handle != ATTHandle.HEARING_AID)
+            channel.write(handle.value, value, answerTimeout)
         }
-
-        try {
-            socket?.connect()
-            Log.d(TAG, "Socket connected successfully")
-            val output = socket?.outputStream ?: return null
-            Log.d(TAG, "Sending read request for handle: ${handle.value}")
-            val pdu = byteArrayOf(0x0A, handle.value.toByte(), 0x00)
-
-            withContext(Dispatchers.IO) {
-                output.write(pdu)
-                Log.d(TAG, "Read request sent: ${pdu.joinToString(" ") { String.format("%02X", it) }}")
-                output.flush()
-                Log.d(TAG, "Output stream flushed after sending read request")
-            }
-
-            val buffer = ByteArray(1024)
-            val bytesRead = withContext(Dispatchers.IO) {
-                socket?.inputStream?.read(buffer)?: -1
-            }
-            Log.d(TAG, "Read response received, bytes read: ${buffer.copyOfRange(0, bytesRead).toHexString()}")
-            return if (bytesRead > 0) {
-                buffer.copyOfRange(1, bytesRead)
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e(TAG, "Error during read operation: ${e.message}")
-        } finally {
-            try {
-                Log.d(TAG, "Closing socket after read operation")
-                socket?.close()
-                socket = null
-                Log.d(TAG, "Socket closed successfully after read operation")
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-        return null
     }
 
-    suspend fun writeCharacteristic(handle: ATTHandle, data: ByteArray): Boolean {
-        return false
-        // todo
-        if (socket != null) {
-            Log.d(TAG, "Closing existing socket before writing characteristic")
-            try {
-                socket!!.close()
-                Log.d(TAG, "Existing socket closed successfully")
+    suspend fun read(handle: ATTHandle): ByteArray = session { read(handle) }
+
+    suspend fun write(handle: ATTHandle, value: ByteArray) = session { write(handle, value) }
+
+    suspend fun <T> session(block: suspend Session.() -> T): T = withContext(dispatcher) {
+        oneAtATime.withLock {
+            if (!isConnected()) throw ATTException.NotOpen("not connected")
+            val newSocket = try {
+                createSocket()
             } catch (e: Exception) {
-                e.printStackTrace()
+                throw ATTException.NotOpen("couldn't create the socket", e)
             }
-            socket = null
-        }
-
-        Log.d(TAG, "Creating new socket for writing characteristic")
-        socket = try {
-            device.createSocket(ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"), 31)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return false
-        }
-        Log.d(TAG, "Socket created successfully, attempting to connect")
-
-        try {
-            socket?.connect()
-            Log.d(TAG, "Socket connected successfully")
-            val output = socket?.outputStream ?: return false
-            Log.d(TAG, "Sending write request for handle: ${handle.value}")
-            val pdu = byteArrayOf(0x12, handle.value.toByte(), 0x00) + data
-
-            withContext(Dispatchers.IO) {
-                output.write(pdu)
-                Log.d(TAG, "Write request sent: ${pdu.joinToString(" ") { String.format("%02X", it) }}")
-                output.flush()
-                Log.d(TAG, "Output stream flushed after sending write request")
-            }
-
-            val buffer = ByteArray(1024)
-            val bytesRead = withContext(Dispatchers.IO) {
-                socket?.inputStream?.read(buffer)?: -1
-            }
-            Log.d(TAG, "Write response received, bytes read: ${buffer.copyOfRange(0, bytesRead).toHexString()}")
-            return bytesRead > 0
-        } catch (e: Exception) {
-            e.printStackTrace()
-        } finally {
+            socket = newSocket
             try {
-                Log.d(TAG, "Closing socket after write operation")
-                socket?.close()
+                val (channel, opening) = measureTimedValue { ATTChannel.open(newSocket, connectTimeout) }
+                val (result, using) = measureTimedValue { channel.use { Session(it).block() } }
+                Log.d(tag, "opened in ${opening.inWholeMilliseconds} ms, used for ${using.inWholeMilliseconds} ms")
+                result
+            } catch (e: ATTException) {
+                Log.w(tag, "failed: ${e.message}")
+                throw e
+            } finally {
                 socket = null
-                Log.d(TAG, "Socket closed successfully after write operation")
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
         }
-        return false
     }
+
+    /** Ends a running session, because the AirPods are disconnected. */
+    fun disconnect() {
+        runCatching { socket?.close() }
+    }
+}
+
+/** [ATTSocket] on an Android socket. */
+internal class BluetoothATTSocket(private val socket: BluetoothSocket) : ATTSocket {
+    override fun connect() = socket.connect()
+
+    override fun read(): ByteArray? {
+        val buffer = ByteArray(1024)
+        val size = socket.inputStream.read(buffer)
+        return if (size < 0) null else buffer.copyOf(size)
+    }
+
+    override fun write(message: ByteArray) {
+        socket.outputStream.write(message)
+        socket.outputStream.flush()
+    }
+
+    override fun close() = socket.close()
 }

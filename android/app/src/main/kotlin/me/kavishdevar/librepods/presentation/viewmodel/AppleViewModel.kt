@@ -20,7 +20,6 @@ package me.kavishdevar.librepods.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -77,8 +76,6 @@ class AppleViewModel(
     val billingManager = BillingManager
 
     val events = device.events
-
-    private var attObserveJob: Job? = null
 
     private val _heartRateRange = MutableStateFlow<ClosedRange<Long>?>(null)
 
@@ -158,19 +155,11 @@ class AppleViewModel(
     fun setControlCommand(identifier: ControlCommandIdentifier, value: Boolean): Boolean =
         device.setControlCommand(identifier, value)
 
-    fun writeATTCharacteristic(handle: ATTHandle, value: ByteArray) {
-        viewModelScope.launch {
-            device.writeATTCharacteristic(handle, value)
-        }
-    }
-
-    fun observeATTCharacteristic(handle: ATTHandle) {
-            attObserveJob = device.observeATTCharacteristic(handle)
-    }
-    fun stopObservingATTCharacteristic() {
-        attObserveJob?.cancel()
-        attObserveJob = null
-    }
+    // The old pages' hearing settings do nothing, and must not use the channel of the new pages: Hearing Aid would
+    // write to the transparency settings
+    fun writeATTCharacteristic(handle: ATTHandle, value: ByteArray) = Unit
+    fun observeATTCharacteristic(handle: ATTHandle) = Unit
+    fun stopObservingATTCharacteristic() = Unit
 
     fun startRecording() = device.startRecording(recordingRepository.createRecording())
     fun stopRecording() = device.stopRecording()
