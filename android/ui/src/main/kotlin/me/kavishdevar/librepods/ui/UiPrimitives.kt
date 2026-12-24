@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -89,7 +90,8 @@ import com.itos.coui.topappbar.TopAppBarButton
 /** COUI-Kit's glass bars and buttons need Android 14. */
 @get:ChecksSdkIntAtLeast(api = 34)
 internal val supportsGlass: Boolean
-    get() = Build.VERSION.SDK_INT >= 34
+    // The preview renderer crashes on it
+    @Composable get() = Build.VERSION.SDK_INT >= 34 && !LocalInspectionMode.current
 
 private val TickHaptic =
     if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
