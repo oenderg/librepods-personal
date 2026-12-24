@@ -80,9 +80,10 @@ service.send(Message.obtain(null, 2).also { it.replyTo = myMessenger })   // rel
 
 ## Limitations
 
-* While another device, such as a Mac, is connected to the AirPods as well, they usually send readings only if the phone
-  owns them, for example while it plays media. LibrePods doesn't take the AirPods over to measure. It keeps your
-  request, `state` is `INACTIVE`, and it starts as soon as the phone has them again.
+* While another device, such as a Mac, is connected to the AirPods as well, LibrePods currently gets readings only if the
+  phone owns them, for example while it plays media. iPhones manage without that, but it isn't known how. LibrePods
+  doesn't take the AirPods over to measure. It keeps your request, `state` is `INACTIVE`, and it starts as soon as the
+  phone has them again.
 * If LibrePods' foreground service is not running, Android may refuse to start it from the background; the
   reply is then `librepods_service_unavailable`. LibrePods normally runs from boot.
 * The permission counts for all apps at once: LibrePods doesn't ask for each one.

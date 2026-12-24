@@ -67,13 +67,13 @@ data class AppleState(
     val aacpPackets: AACPPacketLog = AACPPacketLog(),
 ): DeviceState
 
-/** Whether the AirPods send sensor values to this phone. */
+/** Whether LibrePods gets sensor values from the AirPods, as far as it knows how to ask for them. */
 enum class SensorAccess {
     /** Just connected: the AirPods haven't listed their devices yet, which takes them half a second. */
     NotYet,
     Yes,
 
-    /** Another device is connected too, and nobody said who owns the AirPods. They rarely answer then. */
+    /** Another device is connected too, and nobody said who owns the AirPods. LibrePods rarely gets an answer then. */
     Unlikely,
 
     /** Another device owns them. */
@@ -81,9 +81,9 @@ enum class SensorAccess {
 }
 
 /**
- * They serve one device at a time. From two weeks of logs with AirPods Pro 3, answered sensor messages: 87 of 98 with
- * this phone alone, 18 of 18 as the reported owner next to another device, 0 of 6 as not the owner, and 8 of 128 without
- * a report. Before the list of devices it was 6 of 56.
+ * iPhones get them next to another Apple device, nobody knows how. Once LibrePods can: always [SensorAccess.Yes] here.
+ * Two weeks of logs with AirPods Pro 3, answered sensor messages: 87 of 98 with this phone alone, 18 of 18 as reported
+ * owner next to another device, 0 of 6 as not the owner, 8 of 128 without a report, 6 of 56 before the list of devices.
  */
 val AppleState.sensorAccess: SensorAccess
     get() = when {

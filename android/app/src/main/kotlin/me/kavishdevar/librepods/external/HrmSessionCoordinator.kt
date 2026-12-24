@@ -78,7 +78,7 @@ data class ExternalHrmSnapshot(
  *  - Requests made while no device is connected are remembered and applied on (re)connection. They
  *    also survive LibrePodsService restarting.
  *  - Each owner gets one deadline, set when it first asks. Asking again does not push it back.
- *  - Nothing is started while another device has the AirPods, since no reading would come. It starts right
+ *  - Nothing is started while another device has the AirPods, since LibrePods gets no reading then. It starts right
  *    away once this phone has them again, with one round at most. Taking them over isn't up to this.
  *  - If monitoring ends by itself (no reading came, or LibrePods reopened its channel), it is started
  *    again after a pause that grows with every failure. A round just waits for the next one.
