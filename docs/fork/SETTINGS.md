@@ -35,6 +35,8 @@ Every setting of the shared pages in `:ui` is defined once, in `SettingSpecs.kt`
    )
    ```
 
+   One choice with long options or a note, such as Incoming Calls, opens a bottom sheet from a `NavRow` with `opensChoices`. Keep the sheet outside of `SubPageScaffold`, so that it isn't greyed out, and remember whether it's open by the pair's ID.
+
    Put the rows into a `SettingGroup`, each in `row(SettingSpecs.…) { … }`. It draws the dividers and leaves out what isn't available, along with the group if nothing is left.
 
    A setting of the AirPods themselves belongs to `DeviceSettings` instead of `LibrePodsUiState`: add its value there, a `SettingChange` for it, and call `actions.change(…)`. The demo then keeps it by itself.
@@ -58,7 +60,7 @@ These decide both about the row and about search:
 
 A row that isn't available leaves itself out, and `SettingGroup` takes care of its divider.
 
-Settings that need connected AirPods are listed either way, greyed out while the AirPods are away. That's the default for everything behind the AirPods tab. Set `needsConnection = false` for what the host app keeps itself, and for every row that leads there: `SettingSlot` then keeps the row usable on a page that is greyed out. A page without anything from the AirPods can pass `usableWhileAway` to `SubPageScaffold`.
+Settings that need connected AirPods are listed either way, greyed out while the AirPods are away. That's the default for everything behind the AirPods tab. Set `needsConnection = false` for what the host app keeps itself, and for every row that leads there: `SettingSlot` then keeps the row usable on a page that is greyed out.
 
 A switch that needs something on the phone, such as LSPosed, is a `NeedingSwitchRow`. Without it, the switch says what is missing and can only be turned off.
 

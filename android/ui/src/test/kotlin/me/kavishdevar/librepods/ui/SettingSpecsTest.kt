@@ -236,6 +236,11 @@ class SettingSpecsTest {
         assertEquals("AirPods › About", paths[SettingSpecs.DeviceName])
         assertEquals("AirPods › Audio & Routing › Microphone › Hi-Res Microphone", paths[SettingSpecs.HiResMic])
         assertEquals("Settings › Appearance", paths[SettingSpecs.DarkStyle])
+        // Their choices are in a sheet, so search leads to the rows
+        for (setting in listOf(SettingSpecs.IncomingCalls, SettingSpecs.MediaPlayback)) {
+            assertEquals("AirPods › Audio & Routing › Connect to This Phone", paths[setting])
+            assertNull(setting.opens)
+        }
     }
 
     @Test

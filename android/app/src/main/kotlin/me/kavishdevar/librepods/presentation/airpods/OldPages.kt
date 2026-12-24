@@ -58,8 +58,6 @@ internal val ConnectedPages = setOf(
     SubRoute.AudioAndRouting,
     SubRoute.Equalizer,
     SubRoute.AutomaticConnections,
-    SubRoute.IncomingCalls,
-    SubRoute.MediaPlayback,
     SubRoute.Microphone,
     SubRoute.HiResMicrophone,
     SubRoute.HearingHealth,

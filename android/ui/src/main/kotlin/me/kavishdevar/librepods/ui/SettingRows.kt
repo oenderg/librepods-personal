@@ -184,6 +184,7 @@ internal fun NavRow(
     /** Shows [subtitle] in red. */
     isWarning: Boolean = false,
     showChevron: Boolean = true,
+    opensChoices: Boolean = false,
     copyValue: String? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -199,6 +200,7 @@ internal fun NavRow(
             isWarning = isWarning,
             leadingBadge = setting.badge?.let { badge -> { SquircleIconBadge(badge.icon(), badge.color) } },
             showChevron = showChevron,
+            opensChoices = opensChoices,
             copyValue = copyValue,
             enabled = enabled && ready,
             onClick = setting.opens?.let { page -> { scope.open(page) } } ?: onClick,

@@ -134,37 +134,59 @@ private fun ConnectionAwayDark() = PagePreview(
     settings = Custom.copy(connectionRule = null),
 )
 
-@Preview
+/** What is in a sheet: the sheet itself is a window with glass, which the renderer can't draw. */
 @Composable
-private fun CallsLight() = PagePreview(SubRoute.IncomingCalls, dark = false)
+private fun SheetPreview(dark: Boolean, content: @Composable () -> Unit) = CouiTheme(darkTheme = dark) {
+    Box(Modifier.background(CouiPageDefaults.themeColors(dark).background).padding(top = 16.dp)) { content() }
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun CallsDark() = PagePreview(SubRoute.IncomingCalls, dark = true)
+private fun CallsLight() = SheetPreview(dark = false) {
+    IncomingCallsChoices(previewDevice.settings.incomingCalls!!, needsPermission = false, dark = false, onAllow = {}, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun CallsCustomLight() = PagePreview(SubRoute.IncomingCalls, dark = false, hasPermissions = false, settings = Custom)
+private fun CallsDark() = SheetPreview(dark = true) {
+    IncomingCallsChoices(previewDevice.settings.incomingCalls!!, needsPermission = false, dark = true, onAllow = {}, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun CallsCustomDark() = PagePreview(SubRoute.IncomingCalls, dark = true, hasPermissions = false, settings = Custom)
+private fun CallsCustomLight() = SheetPreview(dark = false) {
+    IncomingCallsChoices(Custom.incomingCalls!!, needsPermission = true, dark = false, onAllow = {}, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun MediaLight() = PagePreview(SubRoute.MediaPlayback, dark = false)
+private fun CallsCustomDark() = SheetPreview(dark = true) {
+    IncomingCallsChoices(Custom.incomingCalls!!, needsPermission = true, dark = true, onAllow = {}, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun MediaDark() = PagePreview(SubRoute.MediaPlayback, dark = true)
+private fun MediaLight() = SheetPreview(dark = false) {
+    MediaChoices(previewDevice.settings.media!!, dark = false, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun MediaCustomLight() = PagePreview(SubRoute.MediaPlayback, dark = false, settings = Custom)
+private fun MediaDark() = SheetPreview(dark = true) {
+    MediaChoices(previewDevice.settings.media!!, dark = true, onPick = {})
+}
 
-@Preview
+@Preview(widthDp = 412)
 @Composable
-private fun MediaCustomDark() = PagePreview(SubRoute.MediaPlayback, dark = true, settings = Custom)
+private fun MediaCustomLight() = SheetPreview(dark = false) {
+    MediaChoices(Custom.media!!, dark = false, onPick = {})
+}
+
+@Preview(widthDp = 412)
+@Composable
+private fun MediaCustomDark() = SheetPreview(dark = true) {
+    MediaChoices(Custom.media!!, dark = true, onPick = {})
+}
 
 @Preview
 @Composable

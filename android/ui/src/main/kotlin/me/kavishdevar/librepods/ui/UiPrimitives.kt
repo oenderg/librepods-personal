@@ -202,6 +202,8 @@ fun NavRow(
     isWarning: Boolean = false,
     leadingBadge: (@Composable () -> Unit)? = null,
     showChevron: Boolean = true,
+    /** The arrows of a menu instead of the chevron, for a row that opens a list of choices and not a page. */
+    opensChoices: Boolean = false,
     copyValue: String? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -255,10 +257,10 @@ fun NavRow(
             if (showChevron && onClick != null) {
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    imageVector = AppIcons.chevronRight(),
+                    imageVector = if (opensChoices) AppIcons.dropdownIndicator() else AppIcons.chevronRight(),
                     contentDescription = null,
                     tint = pageColors.summary.copy(alpha = 0.7f * contentAlpha),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(if (opensChoices) 18.dp else 20.dp),
                 )
             }
         }
@@ -724,8 +726,6 @@ internal fun SubPageScaffold(
     page: SubRoute,
     dark: Boolean,
     onBack: () -> Unit,
-    /** True if nothing here comes from the AirPods. Single settings have [SettingSpec.needsConnection]. */
-    usableWhileAway: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -761,7 +761,7 @@ internal fun SubPageScaffold(
                 .padding(bottom = 36.dp),
         ) {
             val scope = LocalSettingScope.current
-            val enabled = usableWhileAway || page.tab != MainTab.AirPods || scope.device?.connected == true
+            val enabled = page.tab != MainTab.AirPods || scope.device?.connected == true
             CompositionLocalProvider(LocalPageEnabled provides enabled) {
                 content()
                 HostRows(scope.state.host.hostRows(page, scope.device.takeIf { page.tab == MainTab.AirPods }), dark)

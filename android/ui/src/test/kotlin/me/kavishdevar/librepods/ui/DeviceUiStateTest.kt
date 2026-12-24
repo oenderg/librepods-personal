@@ -107,8 +107,8 @@ class DeviceUiStateTest {
     @Test
     fun everyRouteSurvivesAnIntent() {
         val routes = listOf(
-            SubRoute.AudioAndRouting, SubRoute.Equalizer, SubRoute.AutomaticConnections, SubRoute.IncomingCalls,
-            SubRoute.MediaPlayback, SubRoute.Microphone, SubRoute.HiResMicrophone,
+            SubRoute.AudioAndRouting, SubRoute.Equalizer, SubRoute.AutomaticConnections, SubRoute.Microphone,
+             SubRoute.HiResMicrophone,
             SubRoute.HearingHealth, SubRoute.HearingProtection, SubRoute.HearingAssistance,
             SubRoute.TransparencyCustomization, SubRoute.ControlsAndGestures, SubRoute.PressAndHold(true),
             SubRoute.PressAndHold(false), SubRoute.Accessibility, SubRoute.Battery, SubRoute.PrivacyAndSensors,

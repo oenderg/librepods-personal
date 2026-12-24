@@ -3,23 +3,30 @@ package me.kavishdevar.librepods.ui
 import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -305,34 +312,113 @@ class SettingRowsTest {
         compose.waitForIdle()
     }
 
+    /** The rows on the page have the same texts as the sheet. */
+    private fun inSheet(text: Int) = compose.onAllNodes(hasText(context.getString(text)) and hasAnyAncestor(isDialog()))
+
+    private val isSheetOpen get() = compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+
+    private fun openSheet(setting: SettingSpec) {
+        compose.onNode(hasText(context.getString(setting.title)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil { isSheetOpen }
+        compose.waitForIdle()
+    }
+
+    private fun pick(text: Int) {
+        compose.onNode(hasText(context.getString(text)) and hasClickAction() and hasAnyAncestor(isDialog()))
+            .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitUntil { !isSheetOpen }
+    }
+
+    private val rules get() = devices.devices.single().settings.let { it.incomingCalls to it.media }
+
     @Test
     fun customStaysUntilAChoiceIsPicked() {
         val custom = TakeoverRule(whenFree = false, whenIdle = true, whenPlaying = false)
         showPages()
-        for (route in listOf(SubRoute.IncomingCalls, SubRoute.MediaPlayback)) {
+        open(SubRoute.AutomaticConnections)
+        for (setting in listOf(SettingSpecs.IncomingCalls, SettingSpecs.MediaPlayback)) {
             setDevice { it.copy(settings = it.settings.copy(incomingCalls = custom, media = custom)) }
             changes = 0
-            open(SubRoute.AutomaticConnections)
             assertEquals("Both rows say so", 2, rowsWith(R.string.lpui_custom))
-            open(route)
-            assertEquals(1, rowsWith(R.string.lpui_takeover_custom_idle))
+            openSheet(setting)
+            assertEquals(1, inSheet(R.string.lpui_takeover_custom_idle).fetchSemanticsNodes().size)
             // It only says what is saved
-            compose.onNode(hasText(context.getString(R.string.lpui_custom)) and hasClickAction())
-                .performSemanticsAction(SemanticsActions.OnClick)
+            pick(R.string.lpui_custom)
             assertEquals(0, changes)
-            assertEquals(custom, devices.devices.single().settings.incomingCalls)
-            assertEquals(custom, devices.devices.single().settings.media)
+            assertEquals(custom to custom, rules)
 
-            tap(R.string.lpui_takeover_when_idle)
+            openSheet(setting)
+            pick(R.string.lpui_takeover_when_idle)
             assertEquals(1, changes)
-            assertEquals(0, rowsWith(R.string.lpui_custom))
-            val picked = devices.devices.single().settings
             val rule = TakeoverChoice.WhenIdle.rule
-            assertEquals(if (route == SubRoute.IncomingCalls) rule to custom else custom to rule, picked.incomingCalls to picked.media)
+            assertEquals(if (setting == SettingSpecs.IncomingCalls) rule to custom else custom to rule, rules)
+
+            openSheet(setting)
+            assertEquals(0, inSheet(R.string.lpui_custom).fetchSemanticsNodes().size)
             // Picking it again sends nothing
-            tap(R.string.lpui_takeover_when_idle)
+            pick(R.string.lpui_takeover_when_idle)
             assertEquals(1, changes)
         }
+    }
+
+    @Test
+    fun closingASheetWritesNothingAndKeepsThePage() {
+        showPages()
+        open(SubRoute.AutomaticConnections)
+        val before = rules
+        for (setting in listOf(SettingSpecs.IncomingCalls, SettingSpecs.MediaPlayback)) {
+            openSheet(setting)
+            tap(R.string.lpui_done)
+            compose.waitUntil { !isSheetOpen }
+            openSheet(setting)
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            compose.waitUntil { !isSheetOpen }
+            openSheet(setting)
+            compose.onNode(hasText(context.getString(setting.title)) and hasAnyAncestor(isDialog())).performTouchInput {
+                down(center)
+                repeat(12) { moveBy(Offset(0f, 90f)) }
+                up()
+            }
+            compose.waitUntil { !isSheetOpen }
+        }
+        assertEquals(before, rules)
+        assertEquals(0, changes)
+        assertEquals(1, rowsWith(R.string.lpui_rules_note))
+    }
+
+    @Test
+    fun aSheetClosesWhenItsPairIsGone() {
+        showPages()
+        open(SubRoute.AutomaticConnections)
+        openSheet(SettingSpecs.MediaPlayback)
+        val own = devices.devices.single()
+        val other = own.copy(id = "other")
+        // Away: still the same pair
+        compose.runOnUiThread { devices = DevicesUiState(listOf(other, own.copy(connection = DeviceConnectionState.Offline)), "other") }
+        compose.waitForIdle()
+        assertTrue(isSheetOpen)
+        // Unpaired
+        compose.runOnUiThread { devices = DevicesUiState(listOf(other), "other") }
+        compose.waitUntil { !isSheetOpen }
+        assertEquals(0, changes)
+    }
+
+    /** Also worth running with a small screen and large text: `wm size 720x1280`, `wm density 320`, font_scale 2.0. */
+    @Test
+    fun everyChoiceCanBeReached() {
+        val custom = TakeoverRule(whenFree = true, whenIdle = false, whenPlaying = true)
+        granted = false
+        showPages()
+        setDevice { it.copy(settings = it.settings.copy(incomingCalls = custom, media = custom)) }
+        open(SubRoute.AutomaticConnections)
+        for (setting in listOf(SettingSpecs.IncomingCalls, SettingSpecs.MediaPlayback)) {
+            openSheet(setting)
+            val texts = TakeoverChoice.entries.map { it.label } + R.string.lpui_custom +
+                if (setting == SettingSpecs.IncomingCalls) R.string.lpui_incoming_calls_footer else R.string.lpui_media_footer
+            texts.forEach { inSheet(it)[0].performScrollTo().assertIsDisplayed() }
+            pick(R.string.lpui_takeover_never)
+        }
+        assertEquals(TakeoverChoice.Never.rule to TakeoverChoice.Never.rule, rules)
     }
 
     @Test
@@ -366,14 +452,15 @@ class SettingRowsTest {
 
         open(SubRoute.AutomaticConnections)
         ConnectionRule.entries.forEach { assertFalse(isUsable(it.label)) }
-        assertTrue(opens(SettingSpecs.IncomingCalls))
-        assertTrue(opens(SettingSpecs.MediaPlayback))
         switch(SettingSpecs.ConnectWhenFree).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         switch(SettingSpecs.RulesWhenBluetoothTurnsOn).assertIsEnabled()
-        open(SubRoute.MediaPlayback)
-        tap(R.string.lpui_takeover_never)
+        openSheet(SettingSpecs.IncomingCalls)
+        pick(R.string.lpui_takeover_when_free)
+        openSheet(SettingSpecs.MediaPlayback)
+        pick(R.string.lpui_takeover_never)
         val settings = devices.devices.single().settings
-        assertEquals(false to TakeoverChoice.Never, settings.connectWhenFree to settings.media?.choice)
+        assertEquals(false, settings.connectWhenFree)
+        assertEquals(TakeoverChoice.WhenFree.rule to TakeoverChoice.Never.rule, rules)
 
         open(SubRoute.Microphone)
         MicrophoneMode.entries.forEach { assertFalse(isUsable(it.label)) }
@@ -447,15 +534,19 @@ class SettingRowsTest {
         showPages()
         open(SubRoute.AutomaticConnections)
         assertEquals(1, rowsWith(R.string.lpui_calls_need_phone))
-        open(SubRoute.IncomingCalls)
+        openSheet(SettingSpecs.IncomingCalls)
         tap(R.string.lpui_allow_phone_permission)
         assertEquals(listOf(AppPermission.Phone), asked)
-        setDevice { it.copy(settings = it.settings.copy(incomingCalls = TakeoverChoice.Never.rule)) }
-        open(SubRoute.AutomaticConnections)
-        assertEquals("Nothing to notice", 0, rowsWith(R.string.lpui_calls_need_phone))
+        assertTrue(isSheetOpen)
         compose.runOnUiThread { granted = true }
-        open(SubRoute.IncomingCalls)
+        compose.waitForIdle()
         assertEquals(0, rowsWith(R.string.lpui_allow_phone_permission))
+        tap(R.string.lpui_done)
+        compose.waitUntil { !isSheetOpen }
+        assertEquals(0, rowsWith(R.string.lpui_calls_need_phone))
+        compose.runOnUiThread { granted = false }
+        setDevice { it.copy(settings = it.settings.copy(incomingCalls = TakeoverChoice.Never.rule)) }
+        assertEquals("Nothing to notice", 0, rowsWith(R.string.lpui_calls_need_phone))
     }
 
     @Test

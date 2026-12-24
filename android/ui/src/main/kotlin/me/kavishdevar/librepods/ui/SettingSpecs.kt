@@ -219,16 +219,18 @@ object SettingSpecs {
 
     // Connect to This Phone. LibrePods keeps all of these itself.
 
-    val IncomingCalls = link(
+    val IncomingCalls = setting(
         key = "incoming_calls",
-        route = SubRoute.IncomingCalls,
+        title = R.string.lpui_incoming_calls,
+        page = SubRoute.AutomaticConnections,
         keywords = R.string.lpui_incoming_calls_keywords,
         needsConnection = false,
         supportedBy = { it.settings.incomingCalls != null },
     )
-    val MediaPlayback = link(
+    val MediaPlayback = setting(
         key = "media_playback",
-        route = SubRoute.MediaPlayback,
+        title = R.string.lpui_media,
+        page = SubRoute.AutomaticConnections,
         keywords = R.string.lpui_media_keywords,
         needsConnection = false,
         supportedBy = { it.settings.media != null },

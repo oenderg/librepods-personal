@@ -26,8 +26,6 @@ sealed class SubRoute(@param:StringRes override val title: Int, override val par
     data object AudioAndRouting : SubRoute(R.string.lpui_audio_and_routing, MainTab.AirPods)
     data object Equalizer : SubRoute(R.string.lpui_equalizer, AudioAndRouting)
     data object AutomaticConnections : SubRoute(R.string.lpui_connect_to_this_phone, AudioAndRouting)
-    data object IncomingCalls : SubRoute(R.string.lpui_incoming_calls, AutomaticConnections)
-    data object MediaPlayback : SubRoute(R.string.lpui_media, AutomaticConnections)
     data object Microphone : SubRoute(R.string.lpui_microphone, AudioAndRouting)
     data object HiResMicrophone : SubRoute(R.string.lpui_hi_res_microphone, Microphone)
     data object HearingHealth : SubRoute(R.string.lpui_hearing_health, MainTab.AirPods)
@@ -66,8 +64,6 @@ fun SubRoute.encode(): Pair<String, Boolean> = when (this) {
     SubRoute.AudioAndRouting -> "AudioAndRouting" to false
     SubRoute.Equalizer -> "Equalizer" to false
     SubRoute.AutomaticConnections -> "AutomaticConnections" to false
-    SubRoute.IncomingCalls -> "IncomingCalls" to false
-    SubRoute.MediaPlayback -> "MediaPlayback" to false
     SubRoute.Microphone -> "Microphone" to false
     SubRoute.HiResMicrophone -> "HiResMicrophone" to false
     SubRoute.HearingHealth -> "HearingHealth" to false
@@ -93,8 +89,6 @@ fun decodeSubRoute(key: String?, flag: Boolean): SubRoute? = when (key) {
     "AudioAndRouting" -> SubRoute.AudioAndRouting
     "Equalizer" -> SubRoute.Equalizer
     "AutomaticConnections" -> SubRoute.AutomaticConnections
-    "IncomingCalls" -> SubRoute.IncomingCalls
-    "MediaPlayback" -> SubRoute.MediaPlayback
     "Microphone" -> SubRoute.Microphone
     "HiResMicrophone" -> SubRoute.HiResMicrophone
     "HearingHealth" -> SubRoute.HearingHealth

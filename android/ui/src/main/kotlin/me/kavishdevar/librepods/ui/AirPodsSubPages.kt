@@ -128,8 +128,6 @@ internal fun SubRouteHost(
         SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, device, actions, dark)
         SubRoute.Equalizer -> EqualizerSubPage(state, device, actions, dark)
         SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, device, actions, dark)
-        SubRoute.IncomingCalls -> IncomingCallsSubPage(state, device, actions, dark)
-        SubRoute.MediaPlayback -> MediaPlaybackSubPage(state, device, actions, dark)
         SubRoute.Microphone -> MicrophoneSubPage(state, device, actions, dark)
         SubRoute.HiResMicrophone -> HiResMicrophoneSubPage(state, dark)
         SubRoute.HearingHealth -> HearingHealthSubPage(state, device, dark)
