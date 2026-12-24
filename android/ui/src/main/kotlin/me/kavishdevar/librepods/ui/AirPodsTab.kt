@@ -163,7 +163,7 @@ internal fun AirPodsTab(
         }
     }
 
-    // Status label + quick Connect button under the hero when Nearby or Offline.
+    // Quick Connect button under the hero when Nearby or Offline.
     // Once connected it keeps its last look while it slides away.
     val away = remember(device.id) { AwayLook() }
     if (!isConnected) {
@@ -175,45 +175,18 @@ internal fun AirPodsTab(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CouiText(
-                text = if (away.nearby) stringResource(R.string.lpui_nearby) else stringResource(R.string.lpui_not_connected),
-                kind = CouiTextKind.ItemSummary,
-                color = pageColors.summary,
-            )
-            Button(
-                modifier = Modifier.fillMaxWidth(),
+        Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+            ConnectButton(
+                nearby = away.nearby,
+                connecting = away.connecting,
+                dark = dark,
                 onClick = {
-                    if (!away.connecting && !isConnected) {
+                    if (!isConnected) {
                         view.couiTick()
                         actions.connect(device.id)
                     }
                 },
-                dark = dark,
-                style = if (away.nearby || away.connecting) CouiButtonStyle.Primary else CouiButtonStyle.Secondary,
-            ) {
-                if (away.connecting) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.White,
-                        )
-                        CouiText(text = stringResource(R.string.lpui_connecting), kind = CouiTextKind.Button)
-                    }
-                } else {
-                    CouiText(text = stringResource(R.string.lpui_connect), kind = CouiTextKind.Button)
-                }
-            }
+            )
         }
     }
 
@@ -679,6 +652,37 @@ private fun InlineEditableNameRow(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Stands out if the AirPods are [nearby]. Connecting can work without that too: a closed case doesn't show up. */
+@Composable
+internal fun ConnectButton(nearby: Boolean, connecting: Boolean, dark: Boolean, onClick: () -> Unit) {
+    Button(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { if (!connecting) onClick() },
+        dark = dark,
+        style = if (nearby || connecting) CouiButtonStyle.Primary else CouiButtonStyle.Secondary,
+    ) {
+        if (connecting) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White,
+                )
+                CouiText(text = stringResource(R.string.lpui_connecting), kind = CouiTextKind.Button)
+            }
+        } else {
+            CouiText(
+                text = stringResource(if (nearby) R.string.lpui_connect else R.string.lpui_try_to_connect),
+                kind = CouiTextKind.Button,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

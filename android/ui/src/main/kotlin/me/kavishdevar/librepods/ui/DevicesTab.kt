@@ -240,6 +240,7 @@ internal fun DevicesTab(
 internal fun NoDeviceCard(dark: Boolean) = MessageCard(
     title = stringResource(R.string.lpui_no_airpods_connected),
     text = stringResource(R.string.lpui_no_airpods_connected_hint),
+    icon = AppIcons.bluetooth(),
     dark = dark,
 )
 
@@ -247,7 +248,12 @@ internal fun NoDeviceCard(dark: Boolean) = MessageCard(
 @Composable
 internal fun NoticeCard(notice: DeviceNotice, dark: Boolean, onAction: () -> Unit) {
     val view = LocalView.current
-    MessageCard(title = stringResource(notice.title), text = stringResource(notice.text), dark = dark) {
+    MessageCard(
+        title = stringResource(notice.title),
+        text = stringResource(notice.text),
+        icon = if (notice == DeviceNotice.UnsupportedPhone) AppIcons.phone() else AppIcons.bluetooth(),
+        dark = dark,
+    ) {
         Button(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             onClick = {
@@ -263,7 +269,7 @@ internal fun NoticeCard(notice: DeviceNotice, dark: Boolean, onAction: () -> Uni
 }
 
 @Composable
-private fun MessageCard(title: String, text: String, dark: Boolean, action: @Composable () -> Unit = {}) {
+private fun MessageCard(title: String, text: String, icon: ImageVector, dark: Boolean, action: @Composable () -> Unit = {}) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     Group {
         Column(
@@ -281,7 +287,7 @@ private fun MessageCard(title: String, text: String, dark: Boolean, action: @Com
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = AppIcons.bluetooth(),
+                    imageVector = icon,
                     contentDescription = null,
                     tint = pageColors.accent,
                     modifier = Modifier.size(24.dp),

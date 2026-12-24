@@ -3,9 +3,12 @@ package me.kavishdevar.librepods.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
@@ -185,6 +188,30 @@ internal object AppIcons {
         slot = "bluetooth",
         msCodepoint = MaterialSymbols.Bluetooth,
     )
+
+    /** Drawn here for all icon packs, in the line width of each. */
+    @Composable
+    fun phone(): ImageVector {
+        val pack = LocalIconPack.current
+        return remember(pack) {
+            ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+                .apply {
+                    for (line in listOf(PhoneOutline, PhoneHomeBar)) {
+                        addPath(
+                            pathData = PathParser().parsePathString(line).toNodes(),
+                            stroke = SolidColor(Color.Black),
+                            strokeLineWidth = customTabStrokeWidth(pack),
+                            strokeLineCap = StrokeCap.Round,
+                            strokeLineJoin = StrokeJoin.Round,
+                        )
+                    }
+                }
+                .build()
+        }
+    }
+
+    private const val PhoneOutline = "M9 2.5H15A2.5 2.5 0 0 1 17.5 5V19A2.5 2.5 0 0 1 15 21.5H9A2.5 2.5 0 0 1 6.5 19V5A2.5 2.5 0 0 1 9 2.5Z"
+    private const val PhoneHomeBar = "M11 18.5H13"
 
     @Composable
     fun bluetoothSearch(): ImageVector = content(

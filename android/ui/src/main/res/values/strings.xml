@@ -85,6 +85,8 @@
     <!-- %1$s is when it was last connected, such as "4 days ago" -->
     <string name="lpui_not_connected_since">Not Connected · %1$s</string>
     <string name="lpui_connect">Connect</string>
+    <!-- The AirPods may still be close, such as in a closed case -->
+    <string name="lpui_try_to_connect">Not Detected · Try to Connect</string>
     <string name="lpui_connecting">Connecting…</string>
     <string name="lpui_connecting_short">Connecting</string>
     <string name="lpui_disconnect">Disconnect</string>
