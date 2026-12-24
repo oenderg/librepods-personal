@@ -192,6 +192,8 @@ private fun TakeoverSheet(@StringRes title: Int, visible: MutableState<Boolean>,
     BottomSheet(
         visible = visible,
         sheetHeight = null,
+        // Swiping down on the choices closes it too, not only on the title
+        nestedScrollEnabled = true,
         colors = CouiDialogDefaults.themeColors(dark),
         material = if (CouiDialogDefaults.isMaterialSupported()) CouiSheetDefaults.material(dark) else null,
         titleContent = {

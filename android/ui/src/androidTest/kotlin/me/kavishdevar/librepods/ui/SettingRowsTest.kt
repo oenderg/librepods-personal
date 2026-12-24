@@ -373,13 +373,15 @@ class SettingRowsTest {
             openSheet(setting)
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             compose.waitUntil { !isSheetOpen }
-            openSheet(setting)
-            compose.onNode(hasText(context.getString(setting.title)) and hasAnyAncestor(isDialog())).performTouchInput {
-                down(center)
-                repeat(12) { moveBy(Offset(0f, 90f)) }
-                up()
+            for (grip in listOf(setting.title, R.string.lpui_takeover_never)) {
+                openSheet(setting)
+                compose.onNode(hasText(context.getString(grip)) and hasAnyAncestor(isDialog())).performTouchInput {
+                    down(center)
+                    repeat(12) { moveBy(Offset(0f, 90f)) }
+                    up()
+                }
+                compose.waitUntil { !isSheetOpen }
             }
-            compose.waitUntil { !isSheetOpen }
         }
         assertEquals(before, rules)
         assertEquals(0, changes)
