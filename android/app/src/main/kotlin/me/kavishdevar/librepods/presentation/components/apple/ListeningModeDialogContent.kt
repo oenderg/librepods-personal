@@ -29,6 +29,7 @@ import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.isCurrent
 import me.kavishdevar.librepods.data.app.ColorStyle
 import me.kavishdevar.librepods.data.app.DesignSystem
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
@@ -60,7 +61,7 @@ fun ListeningModeDialogContent(
 
     val budBatteries = state.battery
         .filter { it.component == BatteryComponent.LEFT || it.component == BatteryComponent.RIGHT }
-        .mapNotNull { it.level.takeIf { lvl -> lvl in 1..100 } }
+        .mapNotNull { battery -> battery.level.takeIf { battery.isCurrent && it in 1..100 } }
 
     val design = LocalDesign.current
     val dialogContainerColor = when (design.system) {

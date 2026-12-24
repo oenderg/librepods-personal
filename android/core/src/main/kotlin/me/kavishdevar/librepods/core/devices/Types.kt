@@ -71,6 +71,10 @@ data class Battery(
     }
 }
 
+/** False for a part that is away. Its level is the last known one then, or 0 without one. */
+val Battery.isCurrent: Boolean
+    get() = status != BatteryStatus.DISCONNECTED && status != BatteryStatus.UNKNOWN
+
 fun Set<Battery>.hasSameState(other: Set<Battery>): Boolean {
     val currentByComponent = associateBy { it.component }
     val otherByComponent = other.associateBy { it.component }

@@ -19,6 +19,7 @@ import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.core.devices.isCurrent
 import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.DeviceBattery
@@ -209,7 +210,7 @@ internal fun Set<Battery>.toDeviceBattery(): DeviceBattery {
 
 /** Null when there is no usable level. Parts that are away are reported with their last level, or 0 without one. */
 private fun Battery.toReading(): BatteryReading? {
-    val stale = status == BatteryStatus.DISCONNECTED || status == BatteryStatus.UNKNOWN
+    val stale = !isCurrent
     if (level !in (if (stale) 1 else 0)..100) return null
     return BatteryReading(
         percent = level,

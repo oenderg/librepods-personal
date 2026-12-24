@@ -23,6 +23,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.graphics.Color
 import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Binder
@@ -75,6 +76,7 @@ import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.Battery
 import me.kavishdevar.librepods.core.devices.BatteryComponent
 import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.ComponentStatus
@@ -83,6 +85,7 @@ import me.kavishdevar.librepods.core.devices.Device
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.format
 import me.kavishdevar.librepods.core.devices.hasSameState
+import me.kavishdevar.librepods.core.devices.isCurrent
 import me.kavishdevar.librepods.core.utils.redactMac
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
@@ -186,6 +189,8 @@ class LibrePodsService: Service() {
     private val widgetConfigRepository by lazy {
         (application as LibrePodsApplication).widgetConfigRepository
     }
+
+    private val savedBatteryLevels by lazy { SavedBatteryLevels(getSharedPreferences(BATTERY_PREFS, MODE_PRIVATE)) }
 
     private val heartRateRepository by lazy {
         (application as LibrePodsApplication).heartRateRepository
@@ -1657,12 +1662,19 @@ class LibrePodsService: Service() {
                             capabilities = cache.capabilities,
                             magicKeys = cache.magicKeys,
                             controlStates = cache.controlStates,
+                            battery = if (settings.cacheDisconnectedComponentBattery) {
+                                savedBatteryLevels.fillIn(device.macAddress, currentState.battery)
+                            } else {
+                                currentState.battery
+                            },
                         ),
                         settings = settings,
                         metadata = metadata
                     )
                 }
 
+                // Shows what is old now
+                updateWidgets()
                 observeAppleState(device)
                 observeAppleEvents(device)
                 observeAppleSettings(device)
@@ -1741,6 +1753,7 @@ class LibrePodsService: Service() {
     fun observeAppleState(device: AppleDevice) {
         serviceCoroutineScope.launch {
             var previousState = device.state.value
+            savedBatteryLevels.save(device.macAddress, previousState.battery)
 
             device.state.collect { state ->
                 val deviceSettings = device.settings.value
@@ -1850,6 +1863,8 @@ class LibrePodsService: Service() {
                     }
                 }
 
+                if (!state.battery.hasSameState(previousState.battery)) savedBatteryLevels.save(device.macAddress, state.battery)
+
                 if (!state.battery.hasSameState(previousState.battery) &&
                     device.connectionState.value == ConnectionState.CONNECTED
                 ) {
@@ -1926,9 +1941,7 @@ class LibrePodsService: Service() {
 
                         if (islandWindow.isVisible) {
                             Log.d(TAG, "updating island window")
-                            computeDisplayBatteryLevel(state.battery)?.let { level ->
-                                islandWindow.updateBattery(level)
-                            }
+                            islandWindow.updateBattery(state.battery.lowestAirPod() ?: 0)
                         }
 
                         if (proximityCardWindow.isVisible) proximityCardWindow.updateBatteries(state.battery)
@@ -2176,17 +2189,6 @@ class LibrePodsService: Service() {
         }
     }
 
-    private fun computeDisplayBatteryLevel(
-        batteries: Set<me.kavishdevar.librepods.core.devices.Battery>
-    ): Int? {
-        val buds = batteries.filter {
-            (it.component == BatteryComponent.LEFT || it.component == BatteryComponent.RIGHT) && it.level > 0
-        }
-        val activeBuds = buds.filter { it.status != BatteryStatus.DISCONNECTED }
-        val candidates = activeBuds.ifEmpty { buds }
-        return candidates.minOfOrNull { it.level }
-    }
-
     private fun isTurnedOn(overlay: String) = getSharedPreferences("settings", MODE_PRIVATE).getBoolean(overlay, true)
 
     fun showIsland(
@@ -2219,7 +2221,8 @@ class LibrePodsService: Service() {
 
                     Log.i(TAG, "Showing island for device ${device.macAddress.toRedactedString()}")
 
-                    val batteryPercentage = computeDisplayBatteryLevel(state.battery) ?: 0
+                    // 0 leaves it out
+                    val batteryPercentage = state.battery.lowestAirPod() ?: 0
 
                     islandWindow.show(
                         name = metadata.name,
@@ -2290,7 +2293,7 @@ class LibrePodsService: Service() {
                         NotificationCompat.Builder(this, "device_${device.macAddress}")
                             .setSmallIcon(R.drawable.ic_airpods)
                             .setContentTitle(device.metadata.value.name)
-                            .setContentText(device.state.value.battery.joinToString(" ") { "${it.component.name[0]}: ${it.level}%" })
+                            .setContentText(device.state.value.battery.currentLevels())
                             .setContentIntent(pendingIntent)
                             .setCategory(Notification.CATEGORY_STATUS)
                             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -2428,6 +2431,14 @@ class LibrePodsService: Service() {
         }
     }
 
+    /** A level that isn't current is dimmed and has no ring. */
+    private fun RemoteViews.showLevel(textId: Int, ringId: Int, battery: Battery?) {
+        val isCurrent = battery?.isCurrent == true
+        setTextViewText(textId, battery?.takeIf { isCurrent || it.level > 0 }?.let { "${it.level}%" } ?: "")
+        setTextColor(textId, if (isCurrent) Color.WHITE else Color.argb(0x66, 0xFF, 0xFF, 0xFF))
+        setProgressBar(ringId, 100, if (isCurrent) battery.level else 0, false)
+    }
+
     fun updateWidgets() {
         // TODO: Room
         val widgetMobileBatteryEnabled = getSharedPreferences(
@@ -2449,8 +2460,9 @@ class LibrePodsService: Service() {
             it.setOnClickPendingIntent(R.id.battery_widget, openActivityIntent)
 
             // TODO: device-specific widgets
-            val device =
-                devices.value.values.firstOrNull { it is AppleDevice && it.state.value.battery.any { it.level > 0 } } as? AppleDevice
+            val pairs = devices.value.values.filterIsInstance<AppleDevice>()
+            val device = pairs.firstOrNull { pair -> pair.state.value.battery.any { it.isCurrent && it.level > 0 } }
+                ?: pairs.firstOrNull { pair -> pair.state.value.battery.any { it.level > 0 } }
 
             Log.d(TAG, "picked device: ${device?.macAddress?.toRedactedString()} for widget update")
 
@@ -2461,34 +2473,19 @@ class LibrePodsService: Service() {
             val caseBattery =
                 device?.state?.value?.battery?.find { it.component == BatteryComponent.CASE }
 
-            it.setTextViewText(R.id.left_battery_widget, leftBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.left_battery_progress, 100, leftBattery?.level ?: 0, false
-            )
+            it.showLevel(R.id.left_battery_widget, R.id.left_battery_progress, leftBattery)
             it.setViewVisibility(
                 R.id.left_charging_icon,
                 if (leftBattery?.status == BatteryStatus.CHARGING || leftBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
             )
 
-            it.setTextViewText(R.id.right_battery_widget, rightBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.right_battery_progress, 100, rightBattery?.level ?: 0, false
-            )
+            it.showLevel(R.id.right_battery_widget, R.id.right_battery_progress, rightBattery)
             it.setViewVisibility(
                 R.id.right_charging_icon,
                 if (rightBattery?.status == BatteryStatus.CHARGING || rightBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
             )
 
-            it.setTextViewText(R.id.case_battery_widget, caseBattery?.let {
-                "${it.level}%"
-            } ?: "")
-            it.setProgressBar(
-                R.id.case_battery_progress, 100, caseBattery?.level ?: 0, false
-            )
+            it.showLevel(R.id.case_battery_widget, R.id.case_battery_progress, caseBattery)
             it.setViewVisibility(
                 R.id.case_charging_icon,
                 if (caseBattery?.status == BatteryStatus.CHARGING || caseBattery?.status == BatteryStatus.OPTIMIZED_CHARGING) View.VISIBLE else View.GONE
