@@ -210,8 +210,8 @@ internal fun SettingChange.savedIn(saved: AppleSettings): AppleSettings? = when 
 }
 
 /**
- * The AirPods keep these, but never report them. LibrePods's own copy can be gone after a disconnect. It isn't known
- * whether they report SMART_ROUTING_MODE; if they do, the reported value counts.
+ * The AirPods keep these, but don't report them, not even when they connect (AirPods Pro 3). LibrePods's own copy can be
+ * gone after a disconnect. If they do report one, the reported value counts.
  */
 internal val NeverReported = setOf(
     ControlCommandIdentifier.MIC_MODE,
