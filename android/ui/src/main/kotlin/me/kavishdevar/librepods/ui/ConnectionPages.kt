@@ -89,7 +89,7 @@ internal fun AutomaticConnectionsSubPage(state: LibrePodsUiState, device: Device
         val settings = device?.settings ?: return@SubPageScaffold
         val common = state.common.values
 
-        Group(footer = stringResource(R.string.lpui_connection_rule_footer)) {
+        Group {
             ConnectionRule.entries.forEachIndexed { idx, rule ->
                 if (idx > 0) Divider()
                 CheckRow(
@@ -103,13 +103,7 @@ internal fun AutomaticConnectionsSubPage(state: LibrePodsUiState, device: Device
             }
         }
 
-        CouiText(
-            text = stringResource(R.string.lpui_rules_note),
-            kind = CouiTextKind.ItemSummary,
-            color = CouiPageDefaults.themeColors(dark).summary,
-            modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp),
-        )
-        SettingGroup(footer = stringResource(R.string.lpui_rules_footer)) {
+        SettingGroup(title = stringResource(R.string.lpui_connection_rules)) {
             row(SettingSpecs.IncomingCalls) {
                 val rule = settings.incomingCalls
                 val missing = rule?.choice != TakeoverChoice.Never && !state.host.isGranted(AppPermission.Phone)

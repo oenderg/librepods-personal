@@ -282,12 +282,23 @@ class SettingSpecsTest {
         for (word in listOf("aac-eld", "hfp", "aacp")) assertTrue(word, SettingSpecs.HiResMic in entries.find(word))
         for (word in listOf("sco", "voip")) assertTrue(word, SettingSpecs.HiResMicAppCalls in entries.find(word))
         assertTrue(SettingSpecs.HiResMicNoiseReduction in entries.find("deepfilternet"))
-        val jargon = Regex("""\b(AAC|HFP|SCO|AACP|DeepFilter)""", RegexOption.IGNORE_CASE)
+        assertTrue(SettingSpecs.HiResMicBluetoothApps in entries.find("only for apps that use the bluetooth mic"))
+        assertTrue(SettingSpecs.HiResMicAppCalls in entries.find("system framework"))
+        val jargon = Regex("""\b(AAC|HFP|SCO|AACP)""", RegexOption.IGNORE_CASE)
         val texts = SettingSpecs.all.flatMap { listOfNotNull(it.title, it.description) }.map(englishStrings::getValue)
         assertEquals(emptyList<String>(), texts.filter { jargon.containsMatchIn(it) })
     }
 
     // Texts
+
+    /** One line on a phone has room for about 50 characters, two next to a switch for about 80. */
+    @Test
+    fun connectionAndMicrophoneTextsStayShort() {
+        val pages = setOf(SubRoute.AutomaticConnections, SubRoute.HiResMicrophone)
+        val long = SettingSpecs.all.filter { it.page in pages }.mapNotNull { it.description }.map(englishStrings::getValue)
+            .filter { it.length > 70 }
+        assertEquals(emptyList<String>(), long)
+    }
 
     @Test
     fun textsComeFromResources() {

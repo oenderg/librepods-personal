@@ -385,7 +385,7 @@ class SettingRowsTest {
         }
         assertEquals(before, rules)
         assertEquals(0, changes)
-        assertEquals(1, rowsWith(R.string.lpui_rules_note))
+        assertEquals(1, rowsWith(R.string.lpui_connection_rules))
     }
 
     @Test
@@ -515,7 +515,7 @@ class SettingRowsTest {
         open(SubRoute.HiResMicrophone)
         switch(SettingSpecs.HiResMicAppCalls).assertIsNotEnabled()
         assertTrue(hasRow(SettingSpecs.HiResMicAppCalls.title, R.string.lpui_needs_system_hook))
-        assertTrue(hasRow(SettingSpecs.HiResMicBluetoothApps.title, R.string.lpui_hi_res_mic_bluetooth_apps_needs_hook))
+        assertTrue(hasRow(SettingSpecs.HiResMicBluetoothApps.title, R.string.lpui_needs_bluetooth_hook))
         // On, it keeps every app from getting the mic. So it can still be turned off, but not on again.
         switch(SettingSpecs.HiResMicBluetoothApps).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()

@@ -318,7 +318,6 @@ object SettingSpecs {
         key = "hi_res_mic_max_wait",
         title = R.string.lpui_hi_res_mic_max_wait,
         page = SubRoute.HiResMicrophone,
-        description = R.string.lpui_hi_res_mic_max_wait_description,
         keywords = R.string.lpui_hi_res_mic_max_wait_keywords,
         section = R.string.lpui_recording_start_and_end,
         needsConnection = false,
