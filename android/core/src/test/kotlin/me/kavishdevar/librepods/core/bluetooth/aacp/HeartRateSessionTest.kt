@@ -99,6 +99,16 @@ class HeartRateSessionTest {
         assertTrue(wire.raw.isEmpty())
     }
 
+    @Test fun aStartAsksForTheSensorServicesUntilTheyAreKnown() {
+        val wire = Wire()
+        wire.session().use { session ->
+            session.requestDescriptors()
+            session.setEnabled(true)
+            assertTrue(wire.settingsSent.await(5, TimeUnit.SECONDS))
+            assertEquals("Nobody answered the first time", 2, wire.descriptorRequests)
+        }
+    }
+
     @Test fun framesSurviveEveryReadBoundaryAndSkipOversizedLengths() {
         val record = RTBuddyPacket.create(SensorDataWxBuddyPayload(sample(19))).rawPacket
         for (split in 1 until record.size) {

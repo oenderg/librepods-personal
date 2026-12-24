@@ -16,7 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Heart rate streaming for one AACP connection.
  *
- * Start: open services 0 and 4, send HRM_STATE on (control 0x30 = 1), then a SensorDataWX
+ * Start: open services 0 and 4, ask for the sensor services if they aren't known yet, send HRM_STATE on (control 0x30 = 1), then a SensorDataWX
  * service setting (log type 2, report 1, interval) to HEARTRATE_COMMAND and HEARTRATE. When the
  * buds announced their own heart rate service, that number is used instead of the legacy ones.
  * If no valid sample arrives for 12 s the stream is stopped and started once more before giving up.
@@ -102,6 +102,13 @@ internal class HeartRateSession(
                         if (!active() || !sendRaw(packet)) return@launch
                         delay(pause)
                     }
+                    if (synchronized(this@HeartRateSession) { reports.heartRateService } == null) {
+                        // While another device has the AirPods, they leave this unanswered, so ask again. The answer
+                        // starts over with the announced number: the legacy ones may do nothing.
+                        if (!active()) return@launch
+                        requestAllDescriptors()
+                        delay(DESCRIPTOR_PAUSE_MS)
+                    }
                     if (!active() || !sendRaw(HRM_ON)) return@launch
                     val micros = interval().inWholeMicroseconds.coerceIn(MIN_INTERVAL_US, MAX_INTERVAL_US).toInt()
                     for (service in synchronized(this@HeartRateSession) { services() }) {
@@ -151,6 +158,9 @@ internal class HeartRateSession(
         private const val TAG = "HeartRateSession"
         private const val ATTEMPTS = 2
         private const val WATCHDOG_MS = 12_000L
+
+        /** The answer usually takes 130 ms. */
+        private const val DESCRIPTOR_PAUSE_MS = 500L
         private const val HEART_LOG_TYPE = 2
         private const val HEARTRATE = 19
         private const val HEARTRATE_COMMAND = 84
