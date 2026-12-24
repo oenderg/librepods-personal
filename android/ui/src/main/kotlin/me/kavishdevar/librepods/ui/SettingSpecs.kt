@@ -50,6 +50,7 @@ object SettingSpecs {
         @StringRes keywords: Int? = null,
         @StringRes title: Int = route.title,
         badge: SettingBadge? = null,
+        needsConnection: Boolean = route.tab == MainTab.AirPods,
         demoOnly: Boolean = false,
         notReady: Boolean = false,
         supportedBy: (DeviceUiState) -> Boolean = { true },
@@ -60,6 +61,7 @@ object SettingSpecs {
         keywords = keywords,
         badge = badge,
         opens = route,
+        needsConnection = needsConnection,
         demoOnly = demoOnly,
         notReady = notReady,
         supportedBy = supportedBy,
@@ -93,6 +95,7 @@ object SettingSpecs {
         key = "audio_and_routing",
         route = SubRoute.AudioAndRouting,
         keywords = R.string.lpui_audio_and_routing_keywords,
+        needsConnection = false,
         badge = SettingBadge(IosRed) { AppIcons.volume(badge = true) },
     )
     val HearingHealth = link(
@@ -176,7 +179,7 @@ object SettingSpecs {
         key = "connect_to_this_phone",
         route = SubRoute.AutomaticConnections,
         keywords = R.string.lpui_connect_to_this_phone_keywords,
-        demoOnly = true,
+        needsConnection = false,
     )
     val Equalizer = link(
         key = "equalizer",
@@ -188,6 +191,7 @@ object SettingSpecs {
         key = "microphone",
         route = SubRoute.Microphone,
         keywords = R.string.lpui_microphone_keywords,
+        needsConnection = false,
         supportedBy = { it.settings.microphone != null },
     )
     val PauseFallingAsleep = setting(
@@ -213,46 +217,120 @@ object SettingSpecs {
         supportedBy = { it.listeningMode?.offSettingSupported == true },
     )
 
-    // Connect to This Phone
+    // Connect to This Phone. LibrePods keeps all of these itself.
 
-    val PhoneCallRouting = setting(
-        key = "phone_call_routing",
-        title = R.string.lpui_phone_call_routing,
-        page = SubRoute.AutomaticConnections,
-        description = R.string.lpui_phone_call_routing_description,
-        demoOnly = true,
+    val IncomingCalls = link(
+        key = "incoming_calls",
+        route = SubRoute.IncomingCalls,
+        keywords = R.string.lpui_incoming_calls_keywords,
+        needsConnection = false,
+        supportedBy = { it.settings.incomingCalls != null },
     )
-    val MediaAudioRouting = setting(
-        key = "media_audio_routing",
-        title = R.string.lpui_media_audio_routing,
-        page = SubRoute.AutomaticConnections,
-        description = R.string.lpui_media_audio_routing_description,
-        demoOnly = true,
+    val MediaPlayback = link(
+        key = "media_playback",
+        route = SubRoute.MediaPlayback,
+        keywords = R.string.lpui_media_keywords,
+        needsConnection = false,
+        supportedBy = { it.settings.media != null },
     )
-    val OnlyConnectByRules = setting(
-        key = "only_connect_by_rules",
-        title = R.string.lpui_only_connect_by_rules,
+    val ConnectWhenFree = setting(
+        key = "connect_when_free",
+        title = R.string.lpui_connect_when_free,
         page = SubRoute.AutomaticConnections,
-        description = R.string.lpui_only_connect_by_rules_description,
-        demoOnly = true,
+        description = R.string.lpui_connect_when_free_description,
+        keywords = R.string.lpui_connect_when_free_keywords,
+        needsConnection = false,
+        supportedBy = { it.settings.connectWhenFree != null },
+    )
+    val RulesWhenBluetoothTurnsOn = setting(
+        key = "rules_when_bluetooth_turns_on",
+        title = R.string.lpui_rules_when_bluetooth_turns_on,
+        page = SubRoute.AutomaticConnections,
+        description = R.string.lpui_rules_when_bluetooth_turns_on_description,
+        keywords = R.string.lpui_rules_when_bluetooth_turns_on_keywords,
+        needsConnection = false,
     )
 
     // Microphone
 
+    val HiResMicrophone = link(
+        key = "hi_res_microphone",
+        route = SubRoute.HiResMicrophone,
+        keywords = R.string.lpui_hi_res_mic_keywords,
+        needsConnection = false,
+    )
+
+    // Hi-Res Microphone. LibrePods keeps all of these itself.
+
     val HiResMic = setting(
         key = "hi_res_mic",
         title = R.string.lpui_hi_res_mic,
-        page = SubRoute.Microphone,
+        page = SubRoute.HiResMicrophone,
         description = R.string.lpui_hi_res_mic_description,
         keywords = R.string.lpui_hi_res_mic_keywords,
-        demoOnly = true,
+        needsConnection = false,
     )
     val HiResMicBluetoothApps = setting(
         key = "hi_res_mic_bluetooth_apps",
         title = R.string.lpui_hi_res_mic_bluetooth_apps,
-        page = SubRoute.Microphone,
+        page = SubRoute.HiResMicrophone,
         description = R.string.lpui_hi_res_mic_bluetooth_apps_description,
-        demoOnly = true,
+        keywords = R.string.lpui_hi_res_mic_bluetooth_apps_keywords,
+        needsConnection = false,
+    )
+    val HiResMicAppCalls = setting(
+        key = "hi_res_mic_app_calls",
+        title = R.string.lpui_hi_res_mic_app_calls,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_app_calls_description,
+        keywords = R.string.lpui_hi_res_mic_app_calls_keywords,
+        needsConnection = false,
+    )
+    val HiResMicNoiseReduction = setting(
+        key = "hi_res_mic_noise_reduction",
+        title = R.string.lpui_hi_res_mic_noise_reduction,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_noise_reduction_description,
+        keywords = R.string.lpui_hi_res_mic_noise_reduction_keywords,
+        needsConnection = false,
+    )
+    val HiResMicSilentStart = setting(
+        key = "hi_res_mic_silent_start",
+        title = R.string.lpui_hi_res_mic_silent_start,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_silent_start_description,
+        keywords = R.string.lpui_hi_res_mic_silent_start_keywords,
+        section = R.string.lpui_recording_start_and_end,
+        needsConnection = false,
+    )
+    val HiResMicWaitForQuiet = setting(
+        key = "hi_res_mic_wait_for_quiet",
+        title = R.string.lpui_hi_res_mic_wait_for_quiet,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_wait_for_quiet_description,
+        keywords = R.string.lpui_hi_res_mic_wait_for_quiet_keywords,
+        section = R.string.lpui_recording_start_and_end,
+        needsConnection = false,
+    )
+    val HiResMicMaxWait = setting(
+        key = "hi_res_mic_max_wait",
+        title = R.string.lpui_hi_res_mic_max_wait,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_max_wait_description,
+        keywords = R.string.lpui_hi_res_mic_max_wait_keywords,
+        section = R.string.lpui_recording_start_and_end,
+        needsConnection = false,
+        reveal = Reveal(by = { HiResMicWaitForQuiet }, shown = { state, _ -> state.common.values.hiResMic.waitForQuiet }),
+    )
+    val HiResMicKeepOn = setting(
+        key = "hi_res_mic_keep_on",
+        title = R.string.lpui_hi_res_mic_keep_on,
+        page = SubRoute.HiResMicrophone,
+        description = R.string.lpui_hi_res_mic_keep_on_description,
+        keywords = R.string.lpui_hi_res_mic_keep_on_keywords,
+        section = R.string.lpui_recording_start_and_end,
+        needsConnection = false,
+        reveal = Reveal(by = { HiResMicWaitForQuiet }, shown = { state, _ -> !state.common.values.hiResMic.waitForQuiet }),
     )
 
     // Hearing Health
@@ -741,7 +819,7 @@ object SettingSpecs {
     internal val suggested = listOf(
         Equalizer,
         ConversationAwareness,
-        HiResMic,
+        HiResMicrophone,
         En352Protection,
         VolumeSwipe,
         QuickSettingsTile,

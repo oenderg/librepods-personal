@@ -142,7 +142,6 @@ internal fun SearchSubPage(
     device: DeviceUiState?,
     dark: Boolean,
 ) {
-    val isConnected = device?.connected == true
     val settings = remember(state, device) {
         (SettingSpecs.all + state.host.demoTools?.settings.orEmpty()).filter { it.isAvailable(state.host, device) }
     }
@@ -196,7 +195,7 @@ internal fun SearchSubPage(
 
     fun submitFirstResult() {
         if (flashingKey != null) return
-        val first = results.firstOrNull { !it.setting.needsConnection || isConnected } ?: return
+        val first = results.firstOrNull { !it.setting.isBlocked(device) } ?: return
         scope.launch {
             flashingKey = first.setting.key
             view.couiTick()
@@ -369,7 +368,7 @@ internal fun SearchSubPage(
                 ) {
                     results.forEachIndexed { idx, entry ->
                         if (idx > 0) Divider()
-                        val blocked = entry.setting.needsConnection && !isConnected
+                        val blocked = entry.setting.isBlocked(device)
                         val flashAlpha by animateFloatAsState(
                             targetValue = if (flashingKey == entry.setting.key) (if (dark) 0.24f else 0.16f) else 0f,
                             animationSpec = tween(durationMillis = 70),

@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -87,7 +89,10 @@ internal fun SettingGroup(title: String? = null, footer: String? = null, build: 
 fun SettingSlot(setting: SettingSpec, dark: Boolean, content: @Composable () -> Unit) {
     if (!isAvailable(setting)) return
     // Search opens the page behind a link instead of pointing at the link
-    if (setting.opens != null && setting.isReady) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
+    val isLink = setting.opens != null && setting.isReady
+    CompositionLocalProvider(LocalPageEnabled provides (LocalPageEnabled.current || !setting.needsConnection)) {
+        if (isLink) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
+    }
 }
 
 @Composable
@@ -97,6 +102,8 @@ internal fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     dark: Boolean,
     subtitle: String? = setting.subtitle(),
+    /** Shows [subtitle] in red. */
+    isWarning: Boolean = false,
     enabled: Boolean = true,
 ) {
     val ready = setting.isReady
@@ -110,11 +117,33 @@ internal fun SwitchRow(
             onCheckedChange = { switch.tap(onCheckedChange, ask = { permission?.let(host::request) }) },
             dark = dark,
             subtitle = if (permission != null && switch.isMissing) stringResource(permission.hint) else subtitle,
-            isWarning = switch.isMissing,
+            isWarning = isWarning || switch.isMissing,
             enabled = enabled && ready,
         )
     }
 }
+
+/**
+ * A switch for something that the phone doesn't allow while [missing] says what is needed. It can't be turned on then,
+ * but still off.
+ */
+@Composable
+internal fun NeedingSwitchRow(
+    setting: SettingSpec,
+    checked: Boolean,
+    @StringRes missing: Int?,
+    onCheckedChange: (Boolean) -> Unit,
+    dark: Boolean,
+    enabled: Boolean = true,
+) = SwitchRow(
+    setting = setting,
+    checked = checked,
+    onCheckedChange = onCheckedChange,
+    dark = dark,
+    subtitle = if (missing != null) stringResource(missing) else setting.subtitle(),
+    isWarning = missing != null && checked && enabled,
+    enabled = enabled && (missing == null || checked),
+)
 
 @Composable
 internal fun <T : Any> DropdownRow(
@@ -151,6 +180,9 @@ internal fun NavRow(
     dark: Boolean,
     title: String = stringResource(setting.title),
     value: String? = null,
+    subtitle: String? = setting.subtitle(),
+    /** Shows [subtitle] in red. */
+    isWarning: Boolean = false,
     showChevron: Boolean = true,
     copyValue: String? = null,
     enabled: Boolean = true,
@@ -163,7 +195,8 @@ internal fun NavRow(
             title = title,
             dark = dark,
             value = value.takeIf { ready },
-            subtitle = setting.subtitle(),
+            subtitle = subtitle,
+            isWarning = isWarning,
             leadingBadge = setting.badge?.let { badge -> { SquircleIconBadge(badge.icon(), badge.color) } },
             showChevron = showChevron,
             copyValue = copyValue,

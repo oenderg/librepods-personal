@@ -127,8 +127,11 @@ internal fun SubRouteHost(
     when (route) {
         SubRoute.AudioAndRouting -> AudioAndRoutingSubPage(state, device, actions, dark)
         SubRoute.Equalizer -> EqualizerSubPage(state, device, actions, dark)
-        SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, dark)
+        SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, device, actions, dark)
+        SubRoute.IncomingCalls -> IncomingCallsSubPage(state, device, actions, dark)
+        SubRoute.MediaPlayback -> MediaPlaybackSubPage(state, device, actions, dark)
         SubRoute.Microphone -> MicrophoneSubPage(state, device, actions, dark)
+        SubRoute.HiResMicrophone -> HiResMicrophoneSubPage(state, dark)
         SubRoute.HearingHealth -> HearingHealthSubPage(state, device, dark)
         SubRoute.HearingProtection -> HearingProtectionSubPage(state, device, actions, dark)
         SubRoute.HearingAssistance -> HearingAssistanceSubPage(state, dark)
@@ -205,7 +208,7 @@ private fun AudioAndRoutingSubPage(state: LibrePodsUiState, device: DeviceUiStat
             }
             row(SettingSpecs.DisconnectWhenNotWearing) {
                 val missing = when {
-                    !settings.canDisconnectAudio -> R.string.lpui_disconnect_when_not_wearing_needs_root_module
+                    !settings.canDisconnectAudio -> R.string.lpui_needs_root_module
                     settings.earDetection == false -> R.string.lpui_disconnect_when_not_wearing_needs_ear_detection
                     else -> null
                 }
@@ -221,7 +224,7 @@ private fun AudioAndRoutingSubPage(state: LibrePodsUiState, device: DeviceUiStat
             row(SettingSpecs.ConnectToThisPhone) {
                 NavRow(
                     setting = SettingSpecs.ConnectToThisPhone,
-                    value = stringResource(state.smartRoutingMode.shortLabel),
+                    value = settings.connectionRule?.let { stringResource(it.shortLabel) },
                     dark = dark,
                 )
             }
@@ -971,46 +974,7 @@ private fun AppleStyleEqualizerCard(
         }
     }
 
-@Composable
-private fun AutomaticConnectionsSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(SubRoute.AutomaticConnections, dark, onBack = { state.pop() }) {
-        Group {
-            ConnectionRule.entries.forEachIndexed { idx, rule ->
-                if (idx > 0) Divider()
-                CheckRow(
-                    title = stringResource(rule.label),
-                    selected = state.smartRoutingMode == rule,
-                    dark = dark,
-                    onClick = { state.smartRoutingMode = rule },
-                )
-            }
-        }
-        Group(title = stringResource(R.string.lpui_smart_routing_rules)) {
-            SwitchRow(
-                setting = SettingSpecs.PhoneCallRouting,
-                checked = state.smartRoutingPhoneCalls,
-                onCheckedChange = { state.smartRoutingPhoneCalls = it },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.MediaAudioRouting,
-                checked = state.smartRoutingMediaAudio,
-                onCheckedChange = { state.smartRoutingMediaAudio = it },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.OnlyConnectByRules,
-                checked = state.smartRoutingHoldBootReconnect,
-                onCheckedChange = { state.smartRoutingHoldBootReconnect = it },
-                dark = dark,
-            )
-        }
-    }
-}
-
-/** Matches IMG_0339 — Microphone + LibrePods Hi-Res Mic */
+/** Matches IMG_0339 — Microphone */
 @Composable
 private fun MicrophoneSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     SubPageScaffold(SubRoute.Microphone, dark, onBack = { state.pop() }) {
@@ -1028,22 +992,12 @@ private fun MicrophoneSubPage(state: LibrePodsUiState, device: DeviceUiState?, a
             }
         }
 
-        SettingGroup(title = stringResource(R.string.lpui_librepods_hi_res_microphone)) {
-            row(SettingSpecs.HiResMic) {
-                SwitchRow(
-                    setting = SettingSpecs.HiResMic,
-                    checked = state.hiResMicEnabled,
-                    onCheckedChange = { state.hiResMicEnabled = it },
+        SettingGroup {
+            row(SettingSpecs.HiResMicrophone) {
+                NavRow(
+                    setting = SettingSpecs.HiResMicrophone,
+                    value = stringResource(if (state.common.values.isHiResMicOn) R.string.lpui_on else R.string.lpui_off),
                     dark = dark,
-                )
-            }
-            row(SettingSpecs.HiResMicBluetoothApps) {
-                SwitchRow(
-                    setting = SettingSpecs.HiResMicBluetoothApps,
-                    checked = state.hiResMicOnlyBtApps,
-                    onCheckedChange = { state.hiResMicOnlyBtApps = it },
-                    dark = dark,
-                    enabled = state.hiResMicEnabled,
                 )
             }
         }

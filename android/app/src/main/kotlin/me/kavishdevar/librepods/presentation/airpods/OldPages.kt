@@ -11,21 +11,16 @@ import me.kavishdevar.librepods.ui.SubRoute
 
 /** LibrePods's old pages, for what the shared pages can't do with real AirPods yet. */
 internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes val subtitle: Int? = null) {
-    Connections(R.string.prox_connect_settings),
-    AutomaticConnection(R.string.automatically_connect, R.string.on_the_previous_airpods_page),
-    HiResMicrophone(R.string.hi_res_microphone_options),
     HearingAid(R.string.hearing_aid),
     HeadGestureTest(R.string.test_head_gestures, R.string.test_head_gestures_description),
     HeartRate(R.string.heart_rate),
     Everything(R.string.previous_airpods_page, R.string.previous_airpods_page_description);
 
     fun screen(macAddress: MacAddress): Screen = when (this) {
-        Connections -> Screen.ProxConnectSettings(macAddress)
-        HiResMicrophone -> Screen.MicrophoneSettings(macAddress)
         HearingAid -> Screen.HearingAid(macAddress)
         HeadGestureTest -> Screen.HeadTracking(macAddress)
         HeartRate -> Screen.HeartRate(macAddress)
-        AutomaticConnection, Everything -> Screen.AppleScreen(macAddress)
+        Everything -> Screen.AppleScreen(macAddress)
     }
 }
 
@@ -38,9 +33,6 @@ internal fun oldPagesFor(
     hearingAidAvailable: Boolean,
 ): List<OldPageGroup> = when (page) {
     MainTab.AirPods -> listOf(OldPageGroup(null, listOf(OldPage.Everything)))
-    SubRoute.AudioAndRouting ->
-        listOf(OldPageGroup(null, listOf(OldPage.Connections, OldPage.AutomaticConnection)))
-    SubRoute.Microphone -> listOf(OldPageGroup(null, listOf(OldPage.HiResMicrophone)))
     SubRoute.HearingHealth -> listOf(
         OldPageGroup(
             title = null,
@@ -65,7 +57,11 @@ internal fun oldPagesFor(
 internal val ConnectedPages = setOf(
     SubRoute.AudioAndRouting,
     SubRoute.Equalizer,
+    SubRoute.AutomaticConnections,
+    SubRoute.IncomingCalls,
+    SubRoute.MediaPlayback,
     SubRoute.Microphone,
+    SubRoute.HiResMicrophone,
     SubRoute.HearingHealth,
     SubRoute.HearingProtection,
     SubRoute.ControlsAndGestures,

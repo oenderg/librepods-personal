@@ -15,8 +15,7 @@ class SettingSpecsTest {
     private val libRePods = FakeHost(
         rows = { page ->
             when (page) {
-                MainTab.AirPods, SubRoute.AudioAndRouting, SubRoute.Microphone, SubRoute.HearingHealth,
-                SubRoute.ControlsAndGestures, SubRoute.PrivacyAndSensors,
+                MainTab.AirPods, SubRoute.HearingHealth, SubRoute.ControlsAndGestures, SubRoute.PrivacyAndSensors,
                 -> listOf(HostRowGroup(null, listOf(HostRow(0) {})))
                 else -> null
             }
@@ -106,8 +105,6 @@ class SettingSpecsTest {
         assertEquals(
             setOf(
                 "media_volume",
-                "connect_to_this_phone", "phone_call_routing", "media_audio_routing", "only_connect_by_rules",
-                "hi_res_mic", "hi_res_mic_bluetooth_apps",
                 "hearing_assistance", "heart_rate",
                 "ui_experiments", "show_hero_switcher", "always_custom_airpods_tab_icon", "tabler_airpods_solid_tips",
                 "always_custom_devices_tab_icon", "show_volume_slider",
@@ -174,9 +171,7 @@ class SettingSpecsTest {
                 SettingSpecs.Battery,
                 SettingSpecs.DeviceName,
                 SettingSpecs.ConnectToThisPhone,
-                SettingSpecs.PhoneCallRouting,
-                SettingSpecs.MediaAudioRouting,
-                SettingSpecs.OnlyConnectByRules,
+                SettingSpecs.RulesWhenBluetoothTurnsOn,
                 SettingSpecs.HearingAssistance,
                 SettingSpecs.ChargingNotifications,
             ),
@@ -190,13 +185,35 @@ class SettingSpecsTest {
     fun awayAirPodsKeepTheirSettings() {
         val away = fullDevice.copy(connection = DeviceConnectionState.Offline)
         assertEquals(offered(demo, fullDevice), offered(demo, away))
-        // Without any AirPods, only what is read from them is missing
+        assertEquals(offered(demo, fullDevice), offered(demo, null))
+    }
+
+    @Test
+    fun onlyWhatLibrePodsKeepsWorksWhileTheAirPodsAreAway() {
+        val away = fullDevice.copy(connection = DeviceConnectionState.Nearby)
+        val ofAirPods = SettingSpecs.all.filter { it.page.tab == MainTab.AirPods }
         assertEquals(
-            setOf(SettingSpecs.SerialNumber, SettingSpecs.FirmwareVersion),
-            offered(demo, fullDevice) - offered(demo, null),
+            setOf(
+                "serial_number", "firmware_version", "audio_and_routing",
+                "connect_to_this_phone", "incoming_calls", "media_playback", "connect_when_free", "rules_when_bluetooth_turns_on",
+                "microphone", "hi_res_microphone", "hi_res_mic", "hi_res_mic_bluetooth_apps", "hi_res_mic_app_calls",
+                "hi_res_mic_noise_reduction", "hi_res_mic_silent_start", "hi_res_mic_wait_for_quiet", "hi_res_mic_max_wait",
+                "hi_res_mic_keep_on",
+            ),
+            keys(ofAirPods.filterNot { it.isBlocked(away) }.toSet()),
         )
-        val usableWhileAway = SettingSpecs.all.filter { !it.needsConnection && it.page.tab == MainTab.AirPods }
-        assertEquals(listOf(SettingSpecs.SerialNumber, SettingSpecs.FirmwareVersion), usableWhileAway)
+        assertEquals("All need a pair", emptyList<SettingSpec>(), ofAirPods.filterNot { it.isBlocked(null) })
+        assertEquals(emptyList<SettingSpec>(), ofAirPods.filter { it.isBlocked(fullDevice) })
+        assertFalse(SettingSpecs.IconPack.isBlocked(null))
+    }
+
+    @Test
+    fun everyPageOnTheWayIsUsableToo() {
+        SettingSpecs.all.filter { !it.needsConnection }.forEach { setting ->
+            setting.page.path.filterIsInstance<SubRoute>().forEach { page ->
+                assertFalse("${setting.key} is behind $page", SettingSpecs.opening(page)!!.needsConnection)
+            }
+        }
     }
 
     // Search
@@ -217,7 +234,7 @@ class SettingSpecsTest {
         val paths = entries().associate { it.setting to it.breadcrumb }
         assertEquals("AirPods", paths[SettingSpecs.AudioAndRouting])
         assertEquals("AirPods › About", paths[SettingSpecs.DeviceName])
-        assertEquals("AirPods › Audio & Routing › Microphone", paths[SettingSpecs.HiResMic])
+        assertEquals("AirPods › Audio & Routing › Microphone › Hi-Res Microphone", paths[SettingSpecs.HiResMic])
         assertEquals("Settings › Appearance", paths[SettingSpecs.DarkStyle])
     }
 
@@ -251,6 +268,18 @@ class SettingSpecsTest {
     fun suggestionsExist() {
         SettingSpecs.suggested.forEach { assertNotNull(it) }
         assertTrue(SettingSpecs.all.containsAll(SettingSpecs.suggested))
+    }
+
+    @Test
+    fun technicalAndEarlierNamesAreFound() {
+        val entries = entries()
+        assertTrue(SettingSpecs.RulesWhenBluetoothTurnsOn in entries.find("only connect by these rules"))
+        for (word in listOf("aac-eld", "hfp", "aacp")) assertTrue(word, SettingSpecs.HiResMic in entries.find(word))
+        for (word in listOf("sco", "voip")) assertTrue(word, SettingSpecs.HiResMicAppCalls in entries.find(word))
+        assertTrue(SettingSpecs.HiResMicNoiseReduction in entries.find("deepfilternet"))
+        val jargon = Regex("""\b(AAC|HFP|SCO|AACP|DeepFilter)""", RegexOption.IGNORE_CASE)
+        val texts = SettingSpecs.all.flatMap { listOfNotNull(it.title, it.description) }.map(englishStrings::getValue)
+        assertEquals(emptyList<String>(), texts.filter { jargon.containsMatchIn(it) })
     }
 
     // Texts

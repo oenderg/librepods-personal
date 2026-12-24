@@ -44,6 +44,7 @@ import me.kavishdevar.librepods.presentation.airpods.RememberedControls
 import me.kavishdevar.librepods.presentation.airpods.ShownAirPods
 import me.kavishdevar.librepods.presentation.airpods.oldPagesFor
 import me.kavishdevar.librepods.presentation.navigation.Screen
+import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.LibrePodsNotificationListener
 import me.kavishdevar.librepods.services.LibrePodsService
@@ -59,8 +60,10 @@ import me.kavishdevar.librepods.ui.OpenPage
 import me.kavishdevar.librepods.ui.Page
 import java.lang.ref.WeakReference
 import kotlin.time.Duration.Companion.milliseconds
+import me.kavishdevar.librepods.ui.PhoneAccess
 import me.kavishdevar.librepods.ui.SubRoute
 import me.kavishdevar.librepods.ui.aboutLinks
+import me.kavishdevar.librepods.utils.XposedServiceHolder
 import me.kavishdevar.librepods.utils.XposedState
 import me.kavishdevar.librepods.utils.bypassDeviceCheck
 import me.kavishdevar.librepods.utils.isSupported
@@ -116,6 +119,12 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         onHookChanged = { Toast.makeText(app, R.string.found_offset_restart_bluetooth, Toast.LENGTH_SHORT).show() },
     )
 
+    private val commonSettings = LibrePodsCommonSettings(
+        micPrefs = app.getSharedPreferences(HiResMicManager.PREFS, Context.MODE_PRIVATE),
+        modulePrefs = XposedRemotePrefProvider.create(),
+        access = ::phoneAccess,
+    )
+
     val airPods = AllAirPods(
         links = LibrePodsService.running
             .flatMapLatest { it?.devices ?: flowOf(emptyMap()) }
@@ -136,7 +145,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
     )
 
-    val state = LibrePodsUiState(prefs = uiPrefs, host = Host(), app = appSettings)
+    val state = LibrePodsUiState(prefs = uiPrefs, host = Host(), app = appSettings, common = commonSettings)
 
     init {
         app.registerActivityLifecycleCallbacks(FrontActivity())
@@ -155,9 +164,18 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         scope.launch { lookAgain() }
     }
 
+    private fun phoneAccess() = PhoneAccess(
+        // What HiResMicManager needs to hand its audio to other apps
+        audioRouting = app.checkSelfPermission("android.permission.MODIFY_AUDIO_ROUTING") == PackageManager.PERMISSION_GRANTED,
+        bluetoothHook = XposedState.isAvailable && XposedState.bluetoothScopeEnabled,
+        // "system" is System Framework
+        systemHook = runCatching { XposedServiceHolder.service?.scope?.contains("system") }.getOrNull() == true,
+    )
+
     /** Whether something is missing before AirPods can be used. Starts the service if nothing is. */
     private fun lookAgain() {
         appSettings.refresh()
+        commonSettings.refresh()
         permissions.refresh()
         notice.value = findNotice()
         LibrePodsService.instance?.listenForCalls()

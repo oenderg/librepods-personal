@@ -65,9 +65,13 @@ internal fun SettingSpec.isAvailable(host: LibrePodsUiHost, device: DeviceUiStat
 private fun SettingSpec.isOffered(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
     if (demoOnly && host.demoTools == null || !offeredBy(host)) return false
     // Without any AirPods the model is unknown: search lists the setting, but asks to connect them
-    if (device == null) return needsConnection || page.tab != MainTab.AirPods
+    if (device == null) return true
     return supportedBy(device) && (opens == null || !isReady || host.hasContent(opens, device))
 }
+
+/** True if AirPods have to be connected first. A setting that works while they are away still needs a pair. */
+internal fun SettingSpec.isBlocked(device: DeviceUiState?): Boolean =
+    if (device == null) page.tab == MainTab.AirPods else needsConnection && !device.connected
 
 /** False if the page would be empty with this device. */
 private fun LibrePodsUiHost.hasContent(page: SubRoute, device: DeviceUiState?): Boolean {

@@ -95,5 +95,9 @@ internal val fullDevice = DeviceUiState(
         swipeWait = SwipeWait.Default,
         optimizedChargeLimit = true,
         en352 = false,
+        connectionRule = ConnectionRule.Automatically,
+        connectWhenFree = true,
+        incomingCalls = TakeoverChoice.WhenPlaying.rule,
+        media = TakeoverChoice.WhenIdle.rule,
     ),
 )

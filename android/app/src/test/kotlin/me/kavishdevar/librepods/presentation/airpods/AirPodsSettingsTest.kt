@@ -10,6 +10,7 @@ import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.ui.ConnectionRule
 import me.kavishdevar.librepods.ui.DeviceSettings
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.MicrophoneMode
@@ -18,6 +19,8 @@ import me.kavishdevar.librepods.ui.PressGesture
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
+import me.kavishdevar.librepods.ui.TakeoverChoice
+import me.kavishdevar.librepods.ui.TakeoverRule
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,6 +105,76 @@ class AirPodsSettingsTest {
         assertSends(SettingChange.Microphone(MicrophoneMode.AlwaysLeft), ControlCommandIdentifier.MIC_MODE, 2)
         MicrophoneMode.entries.forEach { assertEquals(it, after(SettingChange.Microphone(it)).microphone) }
         assertEquals(MicrophoneMode.Automatic, settings().microphone)
+    }
+
+    // Connect to This Phone
+
+    @Test
+    fun connectionRuleIsUnknownUntilSomeoneSaysIt() {
+        assertSends(SettingChange.Connection(ConnectionRule.Automatically), ControlCommandIdentifier.SMART_ROUTING_MODE, 1)
+        assertSends(SettingChange.Connection(ConnectionRule.WhenLastConnected), ControlCommandIdentifier.SMART_ROUTING_MODE, 2)
+        ConnectionRule.entries.forEach { assertEquals(it, after(SettingChange.Connection(it)).connectionRule) }
+        assertNull(settings().connectionRule)
+        assertNull(settings(controls(ControlCommandIdentifier.SMART_ROUTING_MODE to byteArrayOf(0))).connectionRule)
+        assertNull(SettingChange.Connection(ConnectionRule.Automatically).savedIn(AppleSettings()))
+    }
+
+    private val rules = listOf(false, true).let { values ->
+        values.flatMap { free -> values.flatMap { idle -> values.map { playing -> TakeoverRule(free, idle, playing) } } }
+    }
+
+    private fun saved(calls: TakeoverRule, media: TakeoverRule) = AppleSettings(
+        connectOnPhoneWhenAccessoryDisconnected = calls.whenFree,
+        connectOnPhoneWhenAccessoryIdle = calls.whenIdle,
+        connectOnPhoneWhenAccessoryMusic = calls.whenPlaying,
+        connectOnMediaWhenAccessoryDisconnected = media.whenFree,
+        connectOnMediaWhenAccessoryIdle = media.whenIdle,
+        connectOnMediaWhenAccessoryMusic = media.whenPlaying,
+    )
+
+    @Test
+    fun allCombinationsOfTheRulesAreRead() {
+        for (calls in rules) for (media in rules) {
+            val read = settings(saved = saved(calls, media))
+            assertEquals(calls, read.incomingCalls)
+            assertEquals(media, read.media)
+        }
+    }
+
+    @Test
+    fun aChoiceWritesItsThreeValuesAndLeavesTheOthers() {
+        for (choice in TakeoverChoice.entries) for (other in rules) for (before in rules) {
+            val calls = SettingChange.IncomingCalls(choice)
+            assertNull(calls.toControlChange())
+            assertEquals(saved(choice.rule, other), calls.savedIn(saved(before, other)))
+            val media = SettingChange.Media(choice)
+            assertNull(media.toControlChange())
+            assertEquals(saved(other, choice.rule), media.savedIn(saved(other, before)))
+        }
+    }
+
+    @Test
+    fun customStaysWhenSomethingElseChanges() {
+        for (custom in rules.filter { it.choice == null }) {
+            val before = saved(custom, custom)
+            val changes = listOf(
+                SettingChange.ConnectWhenFree(false), SettingChange.HeadGestures(false), SettingChange.EarDetection(false),
+                SettingChange.DisconnectWhenNotWearing(false),
+            )
+            for (change in changes) {
+                val read = settings(saved = change.savedIn(before)!!)
+                assertEquals(custom to custom, read.incomingCalls to read.media)
+            }
+        }
+    }
+
+    @Test
+    fun theDefaultsAreChoices() {
+        assertEquals(TakeoverChoice.WhenPlaying, settings().incomingCalls?.choice)
+        assertEquals(TakeoverChoice.WhenIdle, settings().media?.choice)
+        assertEquals(true, settings().connectWhenFree)
+        assertNull(SettingChange.ConnectWhenFree(false).toControlChange())
+        assertEquals(false, after(SettingChange.ConnectWhenFree(false)).connectWhenFree)
     }
 
     // Controls & Gestures
@@ -225,6 +298,7 @@ class AirPodsSettingsTest {
             controls(
                 ControlCommandIdentifier.LISTENING_MODE_CONFIGS to byteArrayOf(0x0E),
                 ControlCommandIdentifier.MIC_MODE to byteArrayOf(2),
+                ControlCommandIdentifier.SMART_ROUTING_MODE to byteArrayOf(2),
                 ControlCommandIdentifier.CHIME_VOLUME to byteArrayOf(50, 0x50),
             ),
         )
@@ -232,6 +306,7 @@ class AirPodsSettingsTest {
         assertEquals(NeverReported, restored.keys)
         assertEquals(ListeningMode.entries.toSet() - ListeningMode.Off, settings(restored).holdModes)
         assertEquals(MicrophoneMode.AlwaysLeft, settings(restored).microphone)
+        assertEquals(ConnectionRule.WhenLastConnected, settings(restored).connectionRule)
         assertTrue(RememberedControls(prefs, MacAddress("00:00:00:00:00:02")).values.isEmpty())
     }
 

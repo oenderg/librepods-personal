@@ -133,6 +133,14 @@ data class DeviceSettings(
     val swipeWait: SwipeWait? = null,
     val optimizedChargeLimit: Boolean? = null,
     val en352: Boolean? = null,
+    /** The AirPods keep it. Null while nobody knows it. */
+    val connectionRule: ConnectionRule? = null,
+    /** Connect as soon as they are nearby and no other device has them. */
+    val connectWhenFree: Boolean? = null,
+    /** What happens when this phone rings. */
+    val incomingCalls: TakeoverRule? = null,
+    /** What happens when media starts on this phone. */
+    val media: TakeoverRule? = null,
 ) {
     fun with(change: SettingChange): DeviceSettings = when (change) {
         is SettingChange.EarDetection -> copy(earDetection = change.on)
@@ -151,6 +159,10 @@ data class DeviceSettings(
         is SettingChange.Wait -> copy(swipeWait = change.wait)
         is SettingChange.OptimizedChargeLimit -> copy(optimizedChargeLimit = change.on)
         is SettingChange.En352 -> copy(en352 = change.on)
+        is SettingChange.Connection -> copy(connectionRule = change.rule)
+        is SettingChange.ConnectWhenFree -> copy(connectWhenFree = change.on)
+        is SettingChange.IncomingCalls -> copy(incomingCalls = change.choice.rule)
+        is SettingChange.Media -> copy(media = change.choice.rule)
     }
 }
 
@@ -176,6 +188,10 @@ sealed interface SettingChange {
     data class Wait(val wait: SwipeWait) : SettingChange
     data class OptimizedChargeLimit(val on: Boolean) : SettingChange
     data class En352(val on: Boolean) : SettingChange
+    data class Connection(val rule: ConnectionRule) : SettingChange
+    data class ConnectWhenFree(val on: Boolean) : SettingChange
+    data class IncomingCalls(val choice: TakeoverChoice) : SettingChange
+    data class Media(val choice: TakeoverChoice) : SettingChange
 }
 
 /** The selection after a tap on [mode], or null if that would leave only one. */

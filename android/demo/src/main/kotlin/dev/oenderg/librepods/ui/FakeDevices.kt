@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryPart
 import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.ConnectionRule
 import me.kavishdevar.librepods.ui.DeviceActions
 import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceConnectionState
@@ -29,6 +30,7 @@ import me.kavishdevar.librepods.ui.PressGesture
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
+import me.kavishdevar.librepods.ui.TakeoverChoice
 
 /** Simulated AirPods. Nothing is saved: every start begins with the same three devices. */
 internal class FakeDevices(
@@ -195,6 +197,10 @@ private val BasicSettings = DeviceSettings(
     oneAirPodAnc = true,
     toneVolume = 38f,
     optimizedChargeLimit = true,
+    connectionRule = ConnectionRule.Automatically,
+    connectWhenFree = true,
+    incomingCalls = TakeoverChoice.WhenPlaying.rule,
+    media = TakeoverChoice.WhenIdle.rule,
 )
 
 private val ProSettings = BasicSettings.copy(

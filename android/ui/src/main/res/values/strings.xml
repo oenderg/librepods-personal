@@ -171,7 +171,7 @@
     <string name="lpui_automatic_ear_detection_keywords">in ear, ear sensor, auto pause, wear detection</string>
     <string name="lpui_disconnect_when_not_wearing">Disconnect When Not Wearing</string>
     <string name="lpui_disconnect_when_not_wearing_needs_ear_detection">Needs Automatic Ear Detection</string>
-    <string name="lpui_disconnect_when_not_wearing_needs_root_module">Needs the LibrePods root module</string>
+    <string name="lpui_needs_root_module">Needs the LibrePods root module</string>
     <string name="lpui_disconnect_when_not_wearing_keywords">take out, both out, release audio, wear detection</string>
     <string name="lpui_sound">Sound</string>
     <string name="lpui_playback_and_case">Playback &amp; Case</string>
@@ -185,17 +185,42 @@
 
     <!-- Connect to This Phone -->
     <string name="lpui_connect_to_this_phone">Connect to This Phone</string>
-    <string name="lpui_connect_to_this_phone_keywords">smart routing, proxconnect, auto switch, multipoint, handover</string>
+    <string name="lpui_connect_to_this_phone_keywords">smart routing, proxconnect, auto switch, automatic connection, multipoint, handover</string>
     <string name="lpui_connect_automatically">Automatically</string>
     <string name="lpui_connect_when_last_connected">When Last Connected to This Phone</string>
     <string name="lpui_connect_when_last_connected_short">When Last Connected</string>
-    <string name="lpui_smart_routing_rules">Smart Routing Rules</string>
-    <string name="lpui_phone_call_routing">Phone Call Routing</string>
-    <string name="lpui_phone_call_routing_description">Switch AirPods to this phone for incoming calls</string>
-    <string name="lpui_media_audio_routing">Media Audio Routing</string>
-    <string name="lpui_media_audio_routing_description">Claim audio when media starts playing on this phone</string>
-    <string name="lpui_only_connect_by_rules">Only Connect by These Rules</string>
-    <string name="lpui_only_connect_by_rules_description">Hold system Bluetooth-on auto-connect (Xposed)</string>
+    <string name="lpui_connection_rule_footer">Your AirPods keep this setting and connect by it on their own. The rules below are separate from it.</string>
+    <string name="lpui_rules_note">LibrePods uses these rules while your AirPods aren\'t connected to this phone.</string>
+    <string name="lpui_rules_footer">Incoming Calls and Media need an AirPod in your ear, and never take your AirPods from a call on another device. While your AirPods are connected to both this phone and another device, starting media here still takes them over, even with Media on Never.</string>
+    <string name="lpui_incoming_calls">Incoming Calls</string>
+    <string name="lpui_incoming_calls_keywords">phone call rules, ringing, answer</string>
+    <string name="lpui_incoming_calls_choices">Connect When This Phone Rings</string>
+    <string name="lpui_incoming_calls_footer">Only for regular phone calls, not for calls in apps or calls you start.</string>
+    <string name="lpui_calls_need_phone">Needs phone permission to notice calls</string>
+    <string name="lpui_allow_phone_permission">Allow Phone Permission</string>
+    <string name="lpui_media">Media</string>
+    <string name="lpui_media_keywords">media audio rules, music, video, playback, takeover</string>
+    <string name="lpui_media_choices">Connect When Media Starts on This Phone</string>
+    <string name="lpui_media_footer">AirPods that are already connected to this phone are taken over either way.</string>
+    <string name="lpui_takeover_never">Never</string>
+    <!-- "They" are the AirPods. Each choice includes the ones above it. -->
+    <string name="lpui_takeover_when_free">When they\'re not connected to anything</string>
+    <string name="lpui_takeover_when_free_short">When Free</string>
+    <string name="lpui_takeover_when_idle">Also when another device has them but isn\'t playing</string>
+    <string name="lpui_takeover_when_idle_short">Unless Playing</string>
+    <string name="lpui_takeover_when_playing">Also while another device is playing</string>
+    <string name="lpui_takeover_when_playing_short">Even While Playing</string>
+    <!-- Descriptions of "Custom" -->
+    <string name="lpui_takeover_custom_free_or_playing">When they\'re not connected to anything or another device is playing, but not when it has them without playing</string>
+    <string name="lpui_takeover_custom_idle_or_playing">Only when another device has them, playing or not</string>
+    <string name="lpui_takeover_custom_idle">Only when another device has them but isn\'t playing</string>
+    <string name="lpui_takeover_custom_playing">Only while another device is playing</string>
+    <string name="lpui_connect_when_free">Connect When No Other Device Is Connected</string>
+    <string name="lpui_connect_when_free_description">As soon as your AirPods are nearby, even with Incoming Calls and Media on Never</string>
+    <string name="lpui_connect_when_free_keywords">always connect, auto connect, nearby</string>
+    <string name="lpui_rules_when_bluetooth_turns_on">Use These Rules When Bluetooth Turns On</string>
+    <string name="lpui_rules_when_bluetooth_turns_on_description">Android normally reconnects your AirPods right after Bluetooth turns on, such as after a restart, even while another device uses them. On: only if the rules here allow it. Applies to all your AirPods.</string>
+    <string name="lpui_rules_when_bluetooth_turns_on_keywords">only connect by these rules, reboot, restart, reconnect, boot, xposed, lsposed</string>
 
     <!-- Equalizer -->
     <string name="lpui_equalizer">Equalizer</string>
@@ -216,12 +241,39 @@
     <string name="lpui_microphone_always_left_short">Always Left</string>
     <string name="lpui_microphone_always_right">Always Right AirPod</string>
     <string name="lpui_microphone_always_right_short">Always Right</string>
-    <string name="lpui_librepods_hi_res_microphone">LibrePods Hi-Res Microphone</string>
-    <string name="lpui_hi_res_mic">Hi-Res AAC-ELD Microphone</string>
-    <string name="lpui_hi_res_mic_description">Use 48 kHz AACP mic stream instead of low-bitrate HFP</string>
-    <string name="lpui_hi_res_mic_keywords">hires, aac-eld, 48khz, hfp, bluetooth mic, voice quality</string>
-    <string name="lpui_hi_res_mic_bluetooth_apps">Only for Bluetooth-Mic Apps</string>
-    <string name="lpui_hi_res_mic_bluetooth_apps_description">Keep phone mic for apps that don\'t request SCO</string>
+    <string name="lpui_hi_res_microphone">Hi-Res Microphone</string>
+
+    <!-- Hi-Res Microphone -->
+    <string name="lpui_applies_to_all_airpods">Applies to all your AirPods.</string>
+    <string name="lpui_hi_res_mic">Use Hi-Res Microphone</string>
+    <string name="lpui_hi_res_mic_description">Apps that record get your AirPods\' microphone in high quality</string>
+    <string name="lpui_hi_res_mic_keywords">hires, aac-eld, 48khz, hfp, aacp, bluetooth mic, voice quality, recording</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps">Only for Apps That Use the Bluetooth Mic</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps_description">On: for apps that ask for it, such as voice assistants. Others, like the camera, keep the phone\'s microphone. Off: for every app that records.</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps_keywords">sco, gemini, assistant, camera, phone mic</string>
+    <string name="lpui_hi_res_mic_bluetooth_apps_needs_hook">Needs LSPosed, turned on for Bluetooth. Without it, LibrePods can\'t tell which apps ask for the Bluetooth mic.</string>
+    <string name="lpui_hi_res_mic_app_calls">App Calls (Experimental)</string>
+    <string name="lpui_hi_res_mic_app_calls_description">Calls in apps like WhatsApp, Telegram or Discord keep music quality and use this microphone. Phone calls aren\'t affected. Needs LSPosed, turned on for System Framework.</string>
+    <string name="lpui_hi_res_mic_app_calls_keywords">voip, sco, whatsapp, telegram, discord, internet calls</string>
+    <string name="lpui_hi_res_mic_noise_reduction">Noise Reduction</string>
+    <string name="lpui_hi_res_mic_noise_reduction_description">Removes background noise such as other people, fans or traffic. Adds a very short delay.</string>
+    <string name="lpui_hi_res_mic_noise_reduction_keywords">deepfilternet, noise suppression, background noise</string>
+    <string name="lpui_recording_start_and_end">Recording Start and End</string>
+    <string name="lpui_hi_res_mic_silent_start">Don\'t Switch Mics While Recording</string>
+    <string name="lpui_hi_res_mic_silent_start_description">The first moment is silent while your AirPods\' microphone starts. Off: the phone\'s microphone covers it, and you hear the switch.</string>
+    <string name="lpui_hi_res_mic_silent_start_unused">Not used while \"Only for Apps That Use the Bluetooth Mic\" is on</string>
+    <string name="lpui_hi_res_mic_silent_start_keywords">start on the airpods mic, silent start, voice message</string>
+    <string name="lpui_hi_res_mic_wait_for_quiet">Wait Until Other Audio Stops</string>
+    <string name="lpui_hi_res_mic_wait_for_quiet_description">Turning the microphone off briefly interrupts what\'s playing on your AirPods. On: it stays on after a recording until nothing plays, so an assistant\'s answer isn\'t cut.</string>
+    <string name="lpui_hi_res_mic_wait_for_quiet_keywords">quiet, assistant reply, interruption</string>
+    <string name="lpui_hi_res_mic_max_wait">Stop Anyway After</string>
+    <string name="lpui_hi_res_mic_max_wait_description">If something is still playing by then, such as music</string>
+    <string name="lpui_hi_res_mic_max_wait_keywords">quiet, timeout, longest wait</string>
+    <string name="lpui_hi_res_mic_keep_on">Keep the Mic On After Recording</string>
+    <string name="lpui_hi_res_mic_keep_on_description">The next recording then starts without waiting for it</string>
+    <string name="lpui_hi_res_mic_keep_on_keywords">linger, delay</string>
+    <!-- A short time, such as "10 s" -->
+    <string name="lpui_seconds">%1$d s</string>
 
     <!-- Hearing Health -->
     <string name="lpui_hearing_health">Hearing Health</string>
@@ -350,7 +402,6 @@
     <string name="lpui_advanced">Advanced</string>
     <string name="lpui_act_as_apple_device">Act as an Apple Device</string>
     <string name="lpui_act_as_apple_device_description">For Hearing Aid and other features that check for one. Restart Bluetooth after a change.</string>
-    <string name="lpui_act_as_apple_device_unavailable">Needs LSPosed, turned on for Bluetooth</string>
     <string name="lpui_act_as_apple_device_keywords">xposed, lsposed, vendor id, bluetooth scope</string>
     <string name="lpui_debug_mode">Debug Mode</string>
     <string name="lpui_debug_mode_description">Expose protocol diagnostics and experimental controls</string>
@@ -363,6 +414,8 @@
     <string name="lpui_new_design_keywords">old design, previous design, classic, redesign</string>
 
     <!-- Hints below a switch whose permission is missing. Tapping the switch asks for it. -->
+    <string name="lpui_needs_bluetooth_hook">Needs LSPosed, turned on for Bluetooth</string>
+    <string name="lpui_needs_system_hook">Needs LSPosed, turned on for System Framework. Restart your phone afterwards.</string>
     <string name="lpui_needs_phone">Needs phone permission. Tap to allow.</string>
     <string name="lpui_needs_notifications">Needs notification permission. Tap to allow.</string>
     <string name="lpui_needs_display_over_apps">Needs to display over other apps. Tap to allow.</string>

@@ -6,6 +6,7 @@ import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.ui.ConnectionRule
 import me.kavishdevar.librepods.ui.DeviceSettings
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.MicrophoneMode
@@ -14,6 +15,7 @@ import me.kavishdevar.librepods.ui.PressGesture
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
+import me.kavishdevar.librepods.ui.TakeoverRule
 import kotlin.math.roundToInt
 
 /*
@@ -77,6 +79,22 @@ internal fun deviceSettings(
         },
         optimizedChargeLimit = controls.isOn(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE),
         en352 = premium(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, BaseCapability.PPE),
+        connectionRule = when (controls.byte(ControlCommandIdentifier.SMART_ROUTING_MODE)?.toInt()) {
+            1 -> ConnectionRule.Automatically
+            2 -> ConnectionRule.WhenLastConnected
+            else -> null
+        },
+        connectWhenFree = saved.alwaysConnectWhenAccessoryDisconnected,
+        incomingCalls = TakeoverRule(
+            whenFree = saved.connectOnPhoneWhenAccessoryDisconnected,
+            whenIdle = saved.connectOnPhoneWhenAccessoryIdle,
+            whenPlaying = saved.connectOnPhoneWhenAccessoryMusic,
+        ),
+        media = TakeoverRule(
+            whenFree = saved.connectOnMediaWhenAccessoryDisconnected,
+            whenIdle = saved.connectOnMediaWhenAccessoryIdle,
+            whenPlaying = saved.connectOnMediaWhenAccessoryMusic,
+        ),
     )
 }
 
@@ -164,8 +182,12 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
     )
     is SettingChange.OptimizedChargeLimit -> ControlChange(ControlCommandIdentifier.DYNAMIC_END_OF_CHARGE, on)
     is SettingChange.En352 -> ControlChange(ControlCommandIdentifier.PPE_TOGGLE_CONFIG, on)
+    is SettingChange.Connection ->
+        ControlChange(ControlCommandIdentifier.SMART_ROUTING_MODE, on = rule == ConnectionRule.Automatically)
     // Only LibrePods uses these
-    is SettingChange.DisconnectWhenNotWearing, is SettingChange.HeadGestures -> null
+    is SettingChange.DisconnectWhenNotWearing, is SettingChange.HeadGestures,
+    is SettingChange.ConnectWhenFree, is SettingChange.IncomingCalls, is SettingChange.Media,
+    -> null
 }
 
 /** What LibrePods has to remember about it, or null if only the AirPods do. */
@@ -173,11 +195,29 @@ internal fun SettingChange.savedIn(saved: AppleSettings): AppleSettings? = when 
     is SettingChange.EarDetection -> saved.copy(earDetectionEnabled = on)
     is SettingChange.DisconnectWhenNotWearing -> saved.copy(disconnectWhenNotWearing = on)
     is SettingChange.HeadGestures -> saved.copy(headGesturesEnabled = on)
+    is SettingChange.ConnectWhenFree -> saved.copy(alwaysConnectWhenAccessoryDisconnected = on)
+    is SettingChange.IncomingCalls -> saved.copy(
+        connectOnPhoneWhenAccessoryDisconnected = choice.rule.whenFree,
+        connectOnPhoneWhenAccessoryIdle = choice.rule.whenIdle,
+        connectOnPhoneWhenAccessoryMusic = choice.rule.whenPlaying,
+    )
+    is SettingChange.Media -> saved.copy(
+        connectOnMediaWhenAccessoryDisconnected = choice.rule.whenFree,
+        connectOnMediaWhenAccessoryIdle = choice.rule.whenIdle,
+        connectOnMediaWhenAccessoryMusic = choice.rule.whenPlaying,
+    )
     else -> null
 }
 
-/** The AirPods keep these, but never report them. LibrePods's own copy can be gone after a disconnect. */
-internal val NeverReported = setOf(ControlCommandIdentifier.MIC_MODE, ControlCommandIdentifier.LISTENING_MODE_CONFIGS)
+/**
+ * The AirPods keep these, but never report them. LibrePods's own copy can be gone after a disconnect. It isn't known
+ * whether they report SMART_ROUTING_MODE; if they do, the reported value counts.
+ */
+internal val NeverReported = setOf(
+    ControlCommandIdentifier.MIC_MODE,
+    ControlCommandIdentifier.LISTENING_MODE_CONFIGS,
+    ControlCommandIdentifier.SMART_ROUTING_MODE,
+)
 
 /** The [NeverReported] values that were sent last. Not in the Room database, whose version would have to change. */
 internal class RememberedControls(private val prefs: SharedPreferences, private val macAddress: MacAddress) {

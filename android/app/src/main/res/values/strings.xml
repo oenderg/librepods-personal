@@ -488,6 +488,4 @@
     <string name="new_design_description">The redesigned app. Pages it doesn\'t have yet still open the old ones.</string>
     <string name="previous_airpods_page">Previous AirPods Page</string>
     <string name="previous_airpods_page_description">Everything the new page doesn\'t have yet</string>
-    <string name="on_the_previous_airpods_page">On the previous AirPods page</string>
-    <string name="hi_res_microphone_options">Hi-Res Microphone Options</string>
 </resources>

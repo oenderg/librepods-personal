@@ -247,9 +247,10 @@ internal fun AirPodsTab(
         }
     }
 
-    // Group 1 — Core iOS 27 AirPods Settings subpages (Simple rule: greyed out when disconnected)
+    // Group 1 — Core iOS 27 AirPods Settings subpages. Greyed out when disconnected, except the one with settings
+    // that LibrePods keeps itself.
     SettingGroup {
-        row(SettingSpecs.AudioAndRouting) { NavRow(SettingSpecs.AudioAndRouting, dark, enabled = isConnected) }
+        row(SettingSpecs.AudioAndRouting) { NavRow(SettingSpecs.AudioAndRouting, dark) }
         row(SettingSpecs.HearingHealth) { NavRow(SettingSpecs.HearingHealth, dark, enabled = isConnected) }
         row(SettingSpecs.ControlsAndGestures) { NavRow(SettingSpecs.ControlsAndGestures, dark, enabled = isConnected) }
         row(SettingSpecs.Accessibility) { NavRow(SettingSpecs.Accessibility, dark, enabled = isConnected) }

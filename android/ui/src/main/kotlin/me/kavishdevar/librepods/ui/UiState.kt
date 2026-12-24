@@ -186,6 +186,7 @@ class LibrePodsUiState(
     private val prefs: SharedPreferences,
     internal val host: LibrePodsUiHost,
     val app: AppSettingsStore = SimulatedAppSettings(prefs),
+    val common: CommonSettingsStore = SimulatedCommonSettings(),
 ) {
     // Startup tab remembers last open between Devices (0) and AirPods (1)
     private val initialMainTab = when (prefs.getInt("last_main_tab", MainTab.AirPods.index)) {
@@ -585,12 +586,6 @@ class LibrePodsUiState(
     var mediaVolume by mutableFloatStateOf(0.58f)
 
     // Audio & Routing (IMG_0334)
-    var smartRoutingMode by mutableStateOf(ConnectionRule.Automatically)
-    var smartRoutingHoldBootReconnect by mutableStateOf(true)
-    var smartRoutingPhoneCalls by mutableStateOf(true)
-    var smartRoutingMediaAudio by mutableStateOf(true)
-    var hiResMicEnabled by mutableStateOf(true)
-    var hiResMicOnlyBtApps by mutableStateOf(true)
     var chargingCaseSounds by mutableStateOf(true)
 
     // Hearing Health (IMG_0335–0337, IMG_0358–0359)

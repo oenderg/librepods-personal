@@ -179,7 +179,7 @@ internal fun Context.copyTextToClipboard(label: String, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-/** False on a page whose AirPods are away: everything on it is greyed out then. */
+/** False on a page whose AirPods are away: everything on it is greyed out then, except what doesn't need them. */
 internal val LocalPageEnabled = staticCompositionLocalOf { true }
 
 /** Greys out something that can't do that itself, and keeps touches from it. */
@@ -196,6 +196,8 @@ fun NavRow(
     dark: Boolean,
     value: String? = null,
     subtitle: String? = null,
+    /** Shows [subtitle] in red. */
+    isWarning: Boolean = false,
     leadingBadge: (@Composable () -> Unit)? = null,
     showChevron: Boolean = true,
     copyValue: String? = null,
@@ -205,6 +207,7 @@ fun NavRow(
     @Suppress("NAME_SHADOWING")
     val enabled = enabled && LocalPageEnabled.current
     val pageColors = CouiPageDefaults.themeColors(dark)
+    val summaryColor = if (isWarning) IosRed else pageColors.summary
     val view = LocalView.current
     val context = LocalContext.current
     var showCopied by remember(title, copyValue) { mutableStateOf(false) }
@@ -314,7 +317,7 @@ fun NavRow(
                     CouiText(
                         text = subtitle,
                         kind = CouiTextKind.ItemSummary,
-                        color = pageColors.summary.copy(alpha = pageColors.summary.alpha * contentAlpha),
+                        color = summaryColor.copy(alpha = summaryColor.alpha * contentAlpha),
                     )
                 }
             }
@@ -346,7 +349,7 @@ fun NavRow(
                     CouiText(
                         text = subtitle,
                         kind = CouiTextKind.ItemSummary,
-                        color = pageColors.summary.copy(alpha = pageColors.summary.alpha * contentAlpha),
+                        color = summaryColor.copy(alpha = summaryColor.alpha * contentAlpha),
                     )
                 }
             } else {
@@ -719,6 +722,8 @@ internal fun SubPageScaffold(
     page: SubRoute,
     dark: Boolean,
     onBack: () -> Unit,
+    /** True if nothing here comes from the AirPods. Single settings have [SettingSpec.needsConnection]. */
+    usableWhileAway: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -754,7 +759,7 @@ internal fun SubPageScaffold(
                 .padding(bottom = 36.dp),
         ) {
             val scope = LocalSettingScope.current
-            val enabled = page.tab != MainTab.AirPods || scope.device?.connected == true
+            val enabled = usableWhileAway || page.tab != MainTab.AirPods || scope.device?.connected == true
             CompositionLocalProvider(LocalPageEnabled provides enabled) {
                 content()
                 HostRows(scope.state.host.hostRows(page, scope.device.takeIf { page.tab == MainTab.AirPods }), dark)

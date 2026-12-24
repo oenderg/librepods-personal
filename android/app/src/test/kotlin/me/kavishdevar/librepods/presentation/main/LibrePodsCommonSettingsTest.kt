@@ -1,0 +1,101 @@
+package me.kavishdevar.librepods.presentation.main
+
+import me.kavishdevar.librepods.FakePreferences
+import me.kavishdevar.librepods.data.xposed.XposedRemotePref
+import me.kavishdevar.librepods.ui.CommonSettings
+import me.kavishdevar.librepods.ui.HiResMicSettings
+import me.kavishdevar.librepods.ui.PhoneAccess
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class LibrePodsCommonSettingsTest {
+    private class ModulePrefs(vararg saved: Pair<String, Boolean>) : XposedRemotePref {
+        val values = mutableMapOf(*saved)
+        var writes = 0
+        override fun isAvailable() = true
+        override fun getBoolean(key: String, def: Boolean) = values[key] ?: def
+        override fun putBoolean(key: String, value: Boolean) {
+            values[key] = value
+            writes++
+        }
+    }
+
+    private var access = PhoneAccess()
+    private val module = ModulePrefs()
+
+    private fun settings(prefs: FakePreferences, module: ModulePrefs = this.module) =
+        LibrePodsCommonSettings(prefs, module) { access }
+
+    @Test
+    fun nothingSavedMeansTheDefaultsOfTheMicManager() {
+        val prefs = FakePreferences()
+        val expected = HiResMicSettings(
+            enabled = false,
+            onlyBluetoothApps = true,
+            appCalls = false,
+            noiseReduction = false,
+            silentStart = true,
+            waitForQuiet = true,
+            maxWaitSeconds = 10,
+            keepOnSeconds = 0,
+        )
+        assertEquals(CommonSettings(rulesWhenBluetoothTurnsOn = false, hiResMic = expected), settings(prefs).values)
+        // Reading writes nothing
+        assertEquals(emptyList<String>(), prefs.writes)
+        assertEquals(0, module.writes)
+    }
+
+    @Test
+    fun readsWhatTheOldPagesSaved() {
+        val prefs = FakePreferences(
+            "enabled" to true, "only_bt_apps" to false, "voip" to true, "noise_reduction" to true, "silent_start" to false,
+            "wait_for_quiet" to false, "quiet_max_s" to 25, "linger_s" to 7,
+        )
+        val settings = settings(prefs, ModulePrefs("hold_bt_autoconnect" to true))
+        assertEquals(CommonSettings(true, HiResMicSettings(true, false, true, true, false, false, 25, 7)), settings.values)
+        assertEquals("A value between two steps stays", emptyList<String>(), prefs.writes)
+    }
+
+    @Test
+    fun aChangeWritesOnlyItsOwnValue() {
+        val changes: List<Triple<(HiResMicSettings) -> HiResMicSettings, String, Any>> = listOf(
+            Triple({ it.copy(enabled = true) }, "enabled", true),
+            Triple({ it.copy(onlyBluetoothApps = false) }, "only_bt_apps", false),
+            Triple({ it.copy(appCalls = true) }, "voip", true),
+            Triple({ it.copy(noiseReduction = true) }, "noise_reduction", true),
+            Triple({ it.copy(silentStart = false) }, "silent_start", false),
+            Triple({ it.copy(waitForQuiet = false) }, "wait_for_quiet", false),
+            Triple({ it.copy(maxWaitSeconds = 45) }, "quiet_max_s", 45),
+            Triple({ it.copy(keepOnSeconds = 5) }, "linger_s", 5),
+        )
+        for ((change, key, value) in changes) {
+            val prefs = FakePreferences()
+            val settings = settings(prefs)
+            val expected = change(settings.values.hiResMic)
+            settings.update { it.copy(hiResMic = change(it.hiResMic)) }
+            assertEquals(mapOf<String, Any>(key to value), prefs.values)
+            assertEquals(key, expected, settings.values.hiResMic)
+        }
+        assertEquals(0, module.writes)
+    }
+
+    @Test
+    fun theBluetoothRuleGoesToTheModule() {
+        val prefs = FakePreferences()
+        val settings = settings(prefs)
+        settings.update { it.copy(rulesWhenBluetoothTurnsOn = true) }
+        assertEquals(mapOf("hold_bt_autoconnect" to true), module.values)
+        assertEquals(true, settings.values.rulesWhenBluetoothTurnsOn)
+        assertEquals(emptyList<String>(), prefs.writes)
+    }
+
+    @Test
+    fun accessIsLookedUpAgain() {
+        val settings = settings(FakePreferences())
+        access = PhoneAccess(audioRouting = false, bluetoothHook = false, systemHook = false)
+        settings.refresh()
+        assertEquals(access, settings.values.access)
+        settings.update { it.copy(access = PhoneAccess()) }
+        assertEquals(access, settings.values.access)
+    }
+}

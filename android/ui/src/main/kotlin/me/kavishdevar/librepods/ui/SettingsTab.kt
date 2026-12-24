@@ -138,7 +138,7 @@ internal fun SettingsTab(
             checked = app.actAsAppleDevice && app.canActAsAppleDevice,
             onCheckedChange = { on -> change { copy(actAsAppleDevice = on) } },
             dark = dark,
-            subtitle = if (app.canActAsAppleDevice) SettingSpecs.ActAsAppleDevice.subtitle() else stringResource(R.string.lpui_act_as_apple_device_unavailable),
+            subtitle = if (app.canActAsAppleDevice) SettingSpecs.ActAsAppleDevice.subtitle() else stringResource(R.string.lpui_needs_bluetooth_hook),
             enabled = app.canActAsAppleDevice,
         )
         Divider()

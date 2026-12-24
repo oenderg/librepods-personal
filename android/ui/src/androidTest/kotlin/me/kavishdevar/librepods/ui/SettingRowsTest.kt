@@ -13,12 +13,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,6 +95,10 @@ class SettingRowsTest {
                     swipeWait = SwipeWait.Default,
                     optimizedChargeLimit = true,
                     en352 = false,
+                    connectionRule = ConnectionRule.Automatically,
+                    connectWhenFree = true,
+                    incomingCalls = TakeoverChoice.WhenPlaying.rule,
+                    media = TakeoverChoice.WhenIdle.rule,
                 ),
             ),
         ),
@@ -116,6 +122,7 @@ class SettingRowsTest {
         }
     }
 
+    private val common = SimulatedCommonSettings()
     private var changes = 0
     private var granted by mutableStateOf(true)
     private val asked = mutableListOf<AppPermission>()
@@ -135,7 +142,7 @@ class SettingRowsTest {
         compose.setContent {
             context = LocalContext.current
             if (!::state.isInitialized) {
-                state = LibrePodsUiState(context.getSharedPreferences("SettingRowsTest", Context.MODE_PRIVATE), host)
+                state = LibrePodsUiState(context.getSharedPreferences("SettingRowsTest", Context.MODE_PRIVATE), host, common = common)
             }
             when (val current = page) {
                 is MainTab -> LibrePodsMainScreen(state, { devices }, actions)
@@ -179,15 +186,31 @@ class SettingRowsTest {
             state.app.update { it.copy(tileBehavior = QsTileBehavior.CycleSelected) }
             state.toggleAlwaysCustomAirPodsTabIcon(true)
         }
-        assertEquals(emptyList<String>(), SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key })
+        // Either this one or the longest wait is shown, never both
+        assertEquals(
+            listOf(SettingSpecs.HiResMicKeepOn.key),
+            SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key },
+        )
 
         // Its page can't be opened until it's ready
-        val reachable = SettingSpecs.all.filter { it.page != SettingSpecs.TransparencyCustomization.opens }
+        val reachable = SettingSpecs.all.filter {
+            it.page != SettingSpecs.TransparencyCustomization.opens && it != SettingSpecs.HiResMicKeepOn
+        }
         val missing = reachable.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
             settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
         }
         assertEquals(emptyList<String>(), missing.map { it.key })
+
+        changeMic { it.copy(waitForQuiet = false) }
+        open(SubRoute.HiResMicrophone)
+        assertTrue(lightsUp(SettingSpecs.HiResMicKeepOn))
+        assertEquals(0, rowsWith(R.string.lpui_hi_res_mic_max_wait))
+    }
+
+    private fun changeMic(change: (HiResMicSettings) -> HiResMicSettings) {
+        compose.runOnUiThread { common.update { it.copy(hiResMic = change(it.hiResMic)) } }
+        compose.waitForIdle()
     }
 
     @Test
@@ -236,7 +259,7 @@ class SettingRowsTest {
         open(SubRoute.AudioAndRouting)
         val title = R.string.lpui_disconnect_when_not_wearing
         val earDetection = R.string.lpui_disconnect_when_not_wearing_needs_ear_detection
-        val rootModule = R.string.lpui_disconnect_when_not_wearing_needs_root_module
+        val rootModule = R.string.lpui_needs_root_module
         assertFalse(hasRow(title, earDetection) || hasRow(title, rootModule))
         compose.runOnUiThread { change(SettingChange.EarDetection(false)) }
         compose.waitForIdle()
@@ -269,6 +292,180 @@ class SettingRowsTest {
         SettingSpecs.all.map { it.page }.distinct().forEach { open(it) }
         assertEquals(before, devices)
         assertEquals(0, changes)
+        assertEquals(SimulatedCommonSettings().values, common.values)
+    }
+
+    private fun tap(text: Int) {
+        compose.onNode(hasText(context.getString(text)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    private fun setDevice(change: (DeviceUiState) -> DeviceUiState) {
+        compose.runOnUiThread { devices = DevicesUiState(listOf(change(devices.devices.single()))) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun customStaysUntilAChoiceIsPicked() {
+        val custom = TakeoverRule(whenFree = false, whenIdle = true, whenPlaying = false)
+        showPages()
+        for (route in listOf(SubRoute.IncomingCalls, SubRoute.MediaPlayback)) {
+            setDevice { it.copy(settings = it.settings.copy(incomingCalls = custom, media = custom)) }
+            changes = 0
+            open(SubRoute.AutomaticConnections)
+            assertEquals("Both rows say so", 2, rowsWith(R.string.lpui_custom))
+            open(route)
+            assertEquals(1, rowsWith(R.string.lpui_takeover_custom_idle))
+            // It only says what is saved
+            compose.onNode(hasText(context.getString(R.string.lpui_custom)) and hasClickAction())
+                .performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(0, changes)
+            assertEquals(custom, devices.devices.single().settings.incomingCalls)
+            assertEquals(custom, devices.devices.single().settings.media)
+
+            tap(R.string.lpui_takeover_when_idle)
+            assertEquals(1, changes)
+            assertEquals(0, rowsWith(R.string.lpui_custom))
+            val picked = devices.devices.single().settings
+            val rule = TakeoverChoice.WhenIdle.rule
+            assertEquals(if (route == SubRoute.IncomingCalls) rule to custom else custom to rule, picked.incomingCalls to picked.media)
+            // Picking it again sends nothing
+            tap(R.string.lpui_takeover_when_idle)
+            assertEquals(1, changes)
+        }
+    }
+
+    @Test
+    fun anUnknownConnectionRuleHasNoCheckmark() {
+        showPages()
+        setDevice { it.copy(settings = it.settings.copy(connectionRule = null)) }
+        open(SubRoute.AutomaticConnections)
+        fun checkmarks() = compose.onAllNodes(hasContentDescription(context.getString(R.string.lpui_selected)), useUnmergedTree = true)
+            .fetchSemanticsNodes().size
+        assertEquals(0, checkmarks())
+        tap(R.string.lpui_connect_when_last_connected)
+        assertEquals(1, checkmarks())
+        assertEquals(ConnectionRule.WhenLastConnected, devices.devices.single().settings.connectionRule)
+    }
+
+    @Test
+    fun librePodsOwnSettingsWorkWhileTheAirPodsAreAway() {
+        showPages()
+        setDevice { it.copy(connection = DeviceConnectionState.Offline) }
+        fun isUsable(text: Int) = compose.onAllNodes(hasText(context.getString(text)) and hasClickAction() and isEnabled())
+            .fetchSemanticsNodes().isNotEmpty()
+
+        open(MainTab.AirPods)
+        assertTrue(opens(SettingSpecs.AudioAndRouting))
+        assertFalse(opens(SettingSpecs.Accessibility))
+        open(SubRoute.AudioAndRouting)
+        assertTrue(opens(SettingSpecs.ConnectToThisPhone))
+        assertTrue(opens(SettingSpecs.Microphone))
+        assertFalse(opens(SettingSpecs.Equalizer))
+        switch(SettingSpecs.PersonalizedVolume).assertIsNotEnabled()
+
+        open(SubRoute.AutomaticConnections)
+        ConnectionRule.entries.forEach { assertFalse(isUsable(it.label)) }
+        assertTrue(opens(SettingSpecs.IncomingCalls))
+        assertTrue(opens(SettingSpecs.MediaPlayback))
+        switch(SettingSpecs.ConnectWhenFree).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        switch(SettingSpecs.RulesWhenBluetoothTurnsOn).assertIsEnabled()
+        open(SubRoute.MediaPlayback)
+        tap(R.string.lpui_takeover_never)
+        val settings = devices.devices.single().settings
+        assertEquals(false to TakeoverChoice.Never, settings.connectWhenFree to settings.media?.choice)
+
+        open(SubRoute.Microphone)
+        MicrophoneMode.entries.forEach { assertFalse(isUsable(it.label)) }
+        assertTrue(opens(SettingSpecs.HiResMicrophone))
+        open(SubRoute.HiResMicrophone)
+        switch(SettingSpecs.HiResMicNoiseReduction).assertIsEnabled()
+    }
+
+    @Test
+    fun hiResSwitchGreysOutTheRestAndKeepsIt() {
+        showPages()
+        open(SubRoute.HiResMicrophone)
+        val others = listOf(
+            SettingSpecs.HiResMicBluetoothApps, SettingSpecs.HiResMicAppCalls, SettingSpecs.HiResMicNoiseReduction,
+            SettingSpecs.HiResMicSilentStart, SettingSpecs.HiResMicWaitForQuiet,
+        )
+        changeMic { HiResMicSettings(enabled = true, onlyBluetoothApps = false, appCalls = true) }
+        others.forEach { switch(it).assertIsEnabled() }
+        val before = common.values.hiResMic
+        switch(SettingSpecs.HiResMic).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        others.forEach { switch(it).assertIsNotEnabled() }
+        switch(SettingSpecs.HiResMicAppCalls).assertIsOn()
+        assertEquals(before.copy(enabled = false), common.values.hiResMic)
+
+        changeMic { it.copy(enabled = true, onlyBluetoothApps = true) }
+        switch(SettingSpecs.HiResMicSilentStart).assertIsNotEnabled().assertIsOn()
+        assertTrue(hasRow(R.string.lpui_hi_res_mic_silent_start, R.string.lpui_hi_res_mic_silent_start_unused))
+    }
+
+    @Test
+    fun hiResSaysWhatThePhoneIsMissing() {
+        val none = PhoneAccess(audioRouting = true, bluetoothHook = false, systemHook = false)
+        val values = CommonSettings(hiResMic = HiResMicSettings(enabled = true), access = none)
+        var current by mutableStateOf(values)
+        val fake = object : CommonSettingsStore {
+            override val values get() = current
+            override fun update(change: (CommonSettings) -> CommonSettings) {
+                current = change(current)
+            }
+        }
+        context = InstrumentationRegistry.getInstrumentation().targetContext
+        state = LibrePodsUiState(context.getSharedPreferences("SettingRowsTest", Context.MODE_PRIVATE), host, common = fake)
+        showPages()
+
+        open(SubRoute.AutomaticConnections)
+        switch(SettingSpecs.RulesWhenBluetoothTurnsOn).assertIsNotEnabled()
+        assertTrue(hasRow(SettingSpecs.RulesWhenBluetoothTurnsOn.title, R.string.lpui_needs_bluetooth_hook))
+
+        open(SubRoute.HiResMicrophone)
+        switch(SettingSpecs.HiResMicAppCalls).assertIsNotEnabled()
+        assertTrue(hasRow(SettingSpecs.HiResMicAppCalls.title, R.string.lpui_needs_system_hook))
+        assertTrue(hasRow(SettingSpecs.HiResMicBluetoothApps.title, R.string.lpui_hi_res_mic_bluetooth_apps_needs_hook))
+        // On, it keeps every app from getting the mic. So it can still be turned off, but not on again.
+        switch(SettingSpecs.HiResMicBluetoothApps).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        switch(SettingSpecs.HiResMicBluetoothApps).assertIsNotEnabled().assertIsOff()
+
+        compose.runOnUiThread { current = values.copy(access = PhoneAccess(audioRouting = false)) }
+        compose.waitForIdle()
+        assertTrue(hasRow(SettingSpecs.HiResMic.title, R.string.lpui_needs_root_module))
+        switch(SettingSpecs.HiResMicNoiseReduction).assertIsNotEnabled()
+        switch(SettingSpecs.HiResMic).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        switch(SettingSpecs.HiResMic).assertIsNotEnabled().assertIsOff()
+    }
+
+    @Test
+    fun incomingCallsAskForThePhonePermission() {
+        granted = false
+        showPages()
+        open(SubRoute.AutomaticConnections)
+        assertEquals(1, rowsWith(R.string.lpui_calls_need_phone))
+        open(SubRoute.IncomingCalls)
+        tap(R.string.lpui_allow_phone_permission)
+        assertEquals(listOf(AppPermission.Phone), asked)
+        setDevice { it.copy(settings = it.settings.copy(incomingCalls = TakeoverChoice.Never.rule)) }
+        open(SubRoute.AutomaticConnections)
+        assertEquals("Nothing to notice", 0, rowsWith(R.string.lpui_calls_need_phone))
+        compose.runOnUiThread { granted = true }
+        open(SubRoute.IncomingCalls)
+        assertEquals(0, rowsWith(R.string.lpui_allow_phone_permission))
+    }
+
+    @Test
+    fun connectButtonSaysWhetherTheAirPodsAreNearby() {
+        showPages()
+        setDevice { it.copy(connection = DeviceConnectionState.Nearby) }
+        open(MainTab.AirPods)
+        assertEquals(0, rowsWith(R.string.lpui_try_to_connect))
+        setDevice { it.copy(connection = DeviceConnectionState.Offline) }
+        compose.onNode(hasText(context.getString(R.string.lpui_try_to_connect)) and hasClickAction()).assertIsEnabled()
     }
 
     private fun switch(setting: SettingSpec) =
