@@ -22,6 +22,9 @@ data class AppleState(
 
     val owns: Boolean = true,
 
+    /** What the AirPods themselves said about [owns] on this connection. Null until they do. */
+    val reportedOwner: Boolean? = null,
+
     val state: AccessoryState = AccessoryState.Unknown, // from BLE
     val caseLidOpen: Boolean = false,
     val lastDisconnected: Long = -1L,
@@ -63,3 +66,31 @@ data class AppleState(
 
     val aacpPackets: AACPPacketLog = AACPPacketLog(),
 ): DeviceState
+
+/** Whether the AirPods send sensor values to this phone. */
+enum class SensorAccess {
+    /** Just connected: the AirPods haven't listed their devices yet, which takes them half a second. */
+    NotYet,
+    Yes,
+
+    /** Another device is connected too, and nobody said who owns the AirPods. They rarely answer then. */
+    Unlikely,
+
+    /** Another device owns them. */
+    No,
+}
+
+/**
+ * They serve one device at a time. From two weeks of logs with AirPods Pro 3, answered sensor messages: 87 of 98 with
+ * this phone alone, 18 of 18 as the reported owner next to another device, 0 of 6 as not the owner, and 8 of 128 without
+ * a report. Before the list of devices it was 6 of 56.
+ */
+val AppleState.sensorAccess: SensorAccess
+    get() = when {
+        connectedDevices.isEmpty() -> SensorAccess.NotYet
+        // Whatever was reported before the other device left
+        connectedDevices.size == 1 -> SensorAccess.Yes
+        reportedOwner == true -> SensorAccess.Yes
+        reportedOwner == false -> SensorAccess.No
+        else -> SensorAccess.Unlikely
+    }

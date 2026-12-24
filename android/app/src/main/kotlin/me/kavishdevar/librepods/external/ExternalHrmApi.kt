@@ -26,6 +26,7 @@ import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
+import me.kavishdevar.librepods.core.devices.sensorAccess
 import me.kavishdevar.librepods.services.AirPodsPreferences
 
 /** Wire constants of the external heart rate control API. See docs/EXTERNAL_HRM_API.md. */
@@ -93,6 +94,7 @@ internal object ExternalHrm {
         override val isConnected get() = device.connectionState.value == ConnectionState.CONNECTED
         override val hrmState get() = device.state.value.hrmState
         override val isWorn get() = device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
+        override val access get() = device.state.value.sensorAccess
         override fun startHr() = device.startHr()
         override fun stopHr() = device.stopHr()
     }

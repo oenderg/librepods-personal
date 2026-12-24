@@ -117,14 +117,17 @@ internal class FakeDevices(
         it.copy(settings = it.settings.with(change))
     }
 
-    /** Resting, a bit different every second. */
+    /** Resting, a bit different every second. Now and then another device has the AirPods for a moment. */
     override fun heartRate(deviceId: String): Flow<LiveHeartRate?> = flow {
-        emit(LiveHeartRate.Waiting)
-        delay(2.seconds)
-        var step = 0
         while (true) {
-            emit(LiveHeartRate.Value(72 + (4 * sin(step++ / 3.0)).roundToInt()))
-            delay(1.seconds)
+            emit(LiveHeartRate.Waiting)
+            delay(2.seconds)
+            repeat(20) { step ->
+                emit(LiveHeartRate.Value(72 + (4 * sin(step / 3.0)).roundToInt()))
+                delay(1.seconds)
+            }
+            emit(LiveHeartRate.OtherDevice)
+            delay(6.seconds)
         }
     }
 

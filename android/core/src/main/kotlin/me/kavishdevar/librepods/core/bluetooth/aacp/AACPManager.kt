@@ -433,7 +433,7 @@ class AACPManager(private val device: AppleDevice) {
         // Forget who had the audio, so the new channel's report counts as a change and the service acts on it.
         val defaults = AppleState()
         device.updateState {
-            it.copy(owns = defaults.owns, audioSource = defaults.audioSource, connectedDevices = defaults.connectedDevices)
+            it.copy(owns = defaults.owns, reportedOwner = null, audioSource = defaults.audioSource, connectedDevices = defaults.connectedDevices)
         }
         if (!connect()) {
             Log.w(TAG, "Couldn't reopen the control link")
@@ -608,7 +608,8 @@ class AACPManager(private val device: AppleDevice) {
                     val owns = controlCommand.value[0] == 0x01.toByte()
                     device.updateState {
                         it.copy(
-                            owns = owns
+                            owns = owns,
+                            reportedOwner = owns
                         )
                     }
                     Log.i(TAG, "Owns connection: $owns")
@@ -1378,6 +1379,7 @@ class AACPManager(private val device: AppleDevice) {
                     )
                 }.toSet(),
                 connectedDevices = emptyList(),
+                reportedOwner = null,
                 controlStates = emptyMap(),
                 aacpPackets = AACPPacketLog(),
                 headTrackingState = BuddyState.INACTIVE,

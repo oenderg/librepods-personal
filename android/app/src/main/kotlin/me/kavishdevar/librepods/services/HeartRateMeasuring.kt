@@ -35,6 +35,7 @@ import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.ComponentStatus
+import me.kavishdevar.librepods.core.devices.sensorAccess
 import me.kavishdevar.librepods.external.ExternalHrm
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.minutes
@@ -117,8 +118,9 @@ internal class HeartRateMeasuring(
         scope.launch {
             combine(
                 device.connectionState,
-                device.state.map { state -> state.hrmState to state.componentState.any { it.status == ComponentStatus.IN_EAR } }
-                    .distinctUntilChanged(),
+                device.state.map { state ->
+                    Triple(state.hrmState, state.componentState.any { it.status == ComponentStatus.IN_EAR }, state.sensorAccess)
+                }.distinctUntilChanged(),
                 ::Pair,
             ).collect { signals.trySend(Unit) }
         }

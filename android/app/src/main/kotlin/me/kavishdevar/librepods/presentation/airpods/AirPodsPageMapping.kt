@@ -21,7 +21,9 @@ import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.core.devices.SensorAccess
 import me.kavishdevar.librepods.core.devices.isCurrent
+import me.kavishdevar.librepods.core.devices.sensorAccess
 import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.DeviceBattery
@@ -228,6 +230,9 @@ private fun Battery.toReading(): BatteryReading? {
 
 internal fun AppleState.toLiveHeartRate(): LiveHeartRate {
     if (componentState.none { it.status == ComponentStatus.IN_EAR }) return LiveHeartRate.NotInEar
+    if (sensorAccess == SensorAccess.No) return LiveHeartRate.OtherDevice
+    // Something that is still running may bring values
+    if (sensorAccess == SensorAccess.Unlikely && hrmState == BuddyState.INACTIVE) return LiveHeartRate.OtherDevice
     val sample = currentHeartRate?.takeIf { hrmState == BuddyState.ACTIVE } ?: return LiveHeartRate.Waiting
     return LiveHeartRate.Value(sample.bpm)
 }

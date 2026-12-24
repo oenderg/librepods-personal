@@ -334,6 +334,14 @@ private fun HeartRateNotInEarDark() =
 
 @Preview
 @Composable
+private fun HeartRateOtherDeviceLight() = HeartRatePreview(dark = false, MeasureOn, LiveHeartRate.OtherDevice)
+
+@Preview
+@Composable
+private fun HeartRateOtherDeviceDark() = HeartRatePreview(dark = true, MeasureOn, LiveHeartRate.OtherDevice)
+
+@Preview
+@Composable
 private fun HeartRateAwayLight() = HeartRatePreview(dark = false, MeasureOn, connected = false)
 
 @Preview

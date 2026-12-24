@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ConnectedDevice
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
@@ -129,6 +130,16 @@ class AllAirPodsTest {
         // It started over: the last value isn't live anymore
         change { it.copy(hrmState = BuddyState.WAITING) }
         assertEquals(listOf(LiveHeartRate.NotInEar, LiveHeartRate.Waiting, LiveHeartRate.Value(72), LiveHeartRate.Waiting), seen)
+        seen.clear()
+        // Another device connects while it measures, then nothing comes, then the phone gets them back and loses them
+        val two = listOf("00:00:00:00:00:0A", "00:00:00:00:00:0B").map { ConnectedDevice(MacAddress(it), 0, 0, null) }
+        change { it.copy(connectedDevices = two) }
+        assertEquals(emptyList<LiveHeartRate?>(), seen)
+        change { it.copy(hrmState = BuddyState.INACTIVE, currentHeartRate = null) }
+        change { it.copy(reportedOwner = true) }
+        change { it.copy(reportedOwner = false) }
+        change { it.copy(connectedDevices = two.take(1)) }
+        assertEquals(listOf(LiveHeartRate.OtherDevice, LiveHeartRate.Waiting, LiveHeartRate.OtherDevice, LiveHeartRate.Waiting), seen)
         page.cancel()
         runCurrent()
         assertEquals(0, measuring)

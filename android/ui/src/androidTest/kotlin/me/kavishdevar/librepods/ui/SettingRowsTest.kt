@@ -28,7 +28,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,8 +131,7 @@ class SettingRowsTest {
         override fun heartRate(deviceId: String) = flow<LiveHeartRate?> {
             measuring++
             try {
-                emit(LiveHeartRate.Value(72))
-                awaitCancellation()
+                live.collect { emit(it) }
             } finally {
                 measuring--
             }
@@ -144,6 +143,8 @@ class SettingRowsTest {
 
     private val common = SimulatedCommonSettings()
     private var changes = 0
+
+    private val live = MutableStateFlow<LiveHeartRate>(LiveHeartRate.Value(72))
 
     /** How often the page collects the live value right now. */
     private var measuring = 0
@@ -551,6 +552,20 @@ class SettingRowsTest {
         assertEquals(1, rowsWith(R.string.lpui_every_5_minutes))
         assertEquals(before.copy(measure = false), common.values.heartRate)
         assertEquals(0, changes)
+    }
+
+    @Test
+    fun thePageSaysWhenAnotherDeviceHasTheAirPods() {
+        live.value = LiveHeartRate.OtherDevice
+        showPages()
+        open(SubRoute.PrivacyAndSensors)
+        changeHeartRate { it.copy(measure = true) }
+        assertEquals(1, rowsWith(R.string.lpui_heart_rate_other_device))
+        assertEquals(0, rowsWith(R.string.lpui_heart_rate_waiting))
+        live.value = LiveHeartRate.Waiting
+        compose.waitForIdle()
+        assertEquals(0, rowsWith(R.string.lpui_heart_rate_other_device))
+        assertEquals(1, rowsWith(R.string.lpui_heart_rate_waiting))
     }
 
     @Test

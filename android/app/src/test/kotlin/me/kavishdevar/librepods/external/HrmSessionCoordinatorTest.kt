@@ -19,6 +19,7 @@
 package me.kavishdevar.librepods.external
 
 import me.kavishdevar.librepods.core.data.apple.BuddyState
+import me.kavishdevar.librepods.core.devices.SensorAccess
 import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.ui.HeartRateBackground
 import org.junit.Assert.assertEquals
@@ -31,6 +32,7 @@ private class FakeTarget(
     override var isConnected: Boolean = true,
     override var hrmState: BuddyState = BuddyState.INACTIVE,
     override var isWorn: Boolean = true,
+    override var access: SensorAccess = SensorAccess.Yes,
 ) : HrmTarget {
     override val id: Any get() = this
     var starts = 0
@@ -522,5 +524,124 @@ class HrmSessionCoordinatorTest {
         c.values(t, 5)
         assertEquals(2, t.starts)
         assertEquals(started + 5 * MINUTE, now + c.update()!!.inMs)
+    }
+
+    // Another device has the AirPods
+
+    @Test
+    fun nothingStartsWhileAnotherDeviceHasThem() {
+        for (access in listOf(SensorAccess.No, SensorAccess.Unlikely, SensorAccess.NotYet)) {
+            val wishes = listOf<Pair<AirPodsPreferences, (HrmSessionCoordinator) -> Unit>>(
+                HOLDS_NOTHING to { it.setPageVisible(true) },
+                HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always) to { it.update() },
+                HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Every5Minutes) to { it.update() },
+                HOLDS_NOTHING.copy(allowAppsToMeasure = true) to { it.request(gymmane) },
+            )
+            wishes.forEachIndexed { index, (saved, wish) ->
+                preferences = saved
+                val t = FakeTarget(access = access)
+                val c = coordinator(t)
+                wish(c)
+                now += 20 * MINUTE
+                assertNull("$access $index: nothing to wake up for", c.update())
+                assertEquals("$access $index", 0, t.starts)
+                t.access = SensorAccess.Yes
+                c.update()
+                assertEquals("$access $index: right away", 1, t.starts)
+            }
+        }
+    }
+
+    @Test
+    fun aRequestIsKeptWhileAnotherDeviceHasThem() {
+        val t = FakeTarget(access = SensorAccess.No)
+        val c = coordinator(t)
+        val snap = c.request(gymmane)
+        assertEquals(setOf(gymmane), snap.owners)
+        assertEquals(ExternalHrmState.INACTIVE, snap.state)
+        assertFalse(snap.externalSession)
+    }
+
+    @Test
+    fun measuringStopsWhenAnotherDeviceTakesThem() {
+        preferences = HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always)
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 3)
+        t.access = SensorAccess.No
+        assertNull(c.update())
+        assertEquals(1, t.stops)
+        // Taking them back doesn't wait for an earlier failure
+        t.access = SensorAccess.Yes
+        c.update()
+        assertEquals(2, t.starts)
+    }
+
+    @Test
+    fun whatStillRunsIsLeftAloneUntilItEnds() {
+        preferences = HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always)
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 3)
+        // Another device connected, but nobody said that it owns the AirPods
+        t.access = SensorAccess.Unlikely
+        c.update()
+        c.values(t, 3)
+        assertEquals(0, t.stops)
+        t.hrmState = BuddyState.INACTIVE
+        assertNull(c.update())
+        now += 20 * MINUTE
+        c.update()
+        assertEquals(1, t.starts)
+    }
+
+    @Test
+    fun oneRoundWhenThePhoneGetsThemBack() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 5)
+        t.access = SensorAccess.No
+        assertNull(c.update())
+        // Four rounds would have been due
+        now += 21 * MINUTE
+        assertNull(c.update())
+        t.access = SensorAccess.Yes
+        c.update()
+        val started = now
+        c.values(t, 5)
+        assertEquals(2, t.starts)
+        assertEquals(started + 5 * MINUTE, now + c.update()!!.inMs)
+
+        // Not due yet: nothing right away
+        t.access = SensorAccess.No
+        c.update()
+        t.access = SensorAccess.Yes
+        assertEquals(started + 5 * MINUTE, now + c.update()!!.inMs)
+        assertEquals(2, t.starts)
+    }
+
+    @Test
+    fun aRoundThatWasInterruptedIsMadeUpOnce() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 2)
+        t.access = SensorAccess.No
+        c.update()
+        assertEquals(1, t.stops)
+        now += MINUTE
+        t.access = SensorAccess.Yes
+        c.update()
+        c.values(t, 5)
+        assertEquals(2, t.starts)
+        assertEquals(2, t.stops)
+        now += MINUTE
+        c.update()
+        assertEquals(2, t.starts)
     }
 }

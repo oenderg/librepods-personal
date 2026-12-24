@@ -35,6 +35,9 @@ sealed interface LiveHeartRate {
     /** The sensors need skin. */
     data object NotInEar : LiveHeartRate
 
+    /** The AirPods only send values to the device that has them. */
+    data object OtherDevice : LiveHeartRate
+
     /** No value yet. */
     data object Waiting : LiveHeartRate
     data class Value(val beatsPerMinute: Int) : LiveHeartRate
@@ -157,6 +160,7 @@ private fun LiveHeartRateRow(live: LiveHeartRate?, isConnected: Boolean, dark: B
                     when {
                         !isConnected -> R.string.lpui_heart_rate_not_connected
                         live == LiveHeartRate.NotInEar -> R.string.lpui_heart_rate_not_in_ear
+                        live == LiveHeartRate.OtherDevice -> R.string.lpui_heart_rate_other_device
                         else -> R.string.lpui_heart_rate_waiting
                     },
                 ),

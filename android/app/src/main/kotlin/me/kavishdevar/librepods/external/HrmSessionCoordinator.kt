@@ -19,6 +19,7 @@
 package me.kavishdevar.librepods.external
 
 import me.kavishdevar.librepods.core.data.apple.BuddyState
+import me.kavishdevar.librepods.core.devices.SensorAccess
 import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.ui.HeartRateBackground
 
@@ -34,6 +35,9 @@ interface HrmTarget {
 
     /** At least one AirPod is in an ear. */
     val isWorn: Boolean
+
+    /** Whether they send values to this phone, or to another device. */
+    val access: SensorAccess
     fun startHr(): Boolean
     fun stopHr(): Boolean
 }
@@ -74,6 +78,8 @@ data class ExternalHrmSnapshot(
  *  - Requests made while no device is connected are remembered and applied on (re)connection. They
  *    also survive LibrePodsService restarting.
  *  - Each owner gets one deadline, set when it first asks. Asking again does not push it back.
+ *  - Nothing is started while another device has the AirPods, since no reading would come. It starts right
+ *    away once this phone has them again, with one round at most. Taking them over isn't up to this.
  *  - If monitoring ends by itself (no reading came, or LibrePods reopened its channel), it is started
  *    again after a pause that grows with every failure. A round just waits for the next one.
  */
@@ -101,6 +107,7 @@ internal class HrmSessionCoordinator(
 
     private var measuredTarget: Any? = null
     private var wasWorn = false
+    private var couldStart = false
     private var isRunning = false
     private var startedAt = 0L
     private var hasValue = false
@@ -235,24 +242,30 @@ internal class HrmSessionCoordinator(
 
         val preferences = preferences()
         val others = wishesWithoutRound(target, preferences)
-        updateRound(now, hasEnded, others, canRun = preferences.measureHeartRate &&
-            preferences.heartRateBackground == HeartRateBackground.Every5Minutes && target.isWorn)
+        val canStart = target.access == SensorAccess.Yes
+        val isTaken = target.access == SensorAccess.No
+        val hasRounds = preferences.measureHeartRate &&
+            preferences.heartRateBackground == HeartRateBackground.Every5Minutes && target.isWorn
+        updateRound(now, hasEnded, others, canRun = hasRounds && !isTaken, canStart)
         val current = if (round != null) others + Wish.Round else others
         val isPutIn = target.isWorn && !wasWorn
         wasWorn = target.isWorn
-        if (isPutIn || (current - wishes).isNotEmpty()) {
+        val isBack = canStart && !couldStart
+        if (couldStart && (isTaken || target.access == SensorAccess.Unlikely)) log("another device has the AirPods")
+        couldStart = canStart
+        if (isPutIn || isBack || (current - wishes).isNotEmpty()) {
             // An earlier failure says nothing about now
             failures = 0
             retryAt = 0
         }
         wishes = current
 
-        if (wishes.isEmpty()) {
+        if (wishes.isEmpty() || isTaken) {
             if (isRunning && target.stopHr()) {
                 isRunning = false
                 log("stopped after ${clockMs() - startedAt} ms")
             }
-        } else if (!isRunning && now >= retryAt) {
+        } else if (!isRunning && canStart && now >= retryAt) {
             if (target.startHr()) {
                 isRunning = true
                 startedAt = now
@@ -262,8 +275,7 @@ internal class HrmSessionCoordinator(
                 fail(now)
             }
         }
-        return next(now, canRun = preferences.heartRateBackground == HeartRateBackground.Every5Minutes &&
-            preferences.measureHeartRate && target.isWorn)
+        return next(now, hasRounds, canStart, isTaken)
     }
 
     private fun fail(now: Long) {
@@ -281,12 +293,12 @@ internal class HrmSessionCoordinator(
         }
     }
 
-    private fun updateRound(now: Long, hasEnded: Boolean, others: Set<Wish>, canRun: Boolean) {
+    private fun updateRound(now: Long, hasEnded: Boolean, others: Set<Wish>, canRun: Boolean, canStart: Boolean) {
         val current = round
         if (!canRun) {
             round = null
         } else if (current == null) {
-            if (now >= nextRoundAt && others.isEmpty()) round = Round(now)
+            if (canStart && now >= nextRoundAt && others.isEmpty()) round = Round(now)
         } else if (current.values >= ROUND_VALUES || hasEnded || now - current.startedAt >= ROUND_LIMIT_MS) {
             log("round over with ${current.values} values after ${now - current.startedAt} ms")
             round = null
@@ -294,13 +306,15 @@ internal class HrmSessionCoordinator(
         }
     }
 
-    private fun next(now: Long, canRun: Boolean): Next? {
+    private fun next(now: Long, hasRounds: Boolean, canStart: Boolean, isTaken: Boolean): Next? {
         val current = round
         return when {
-            wishes.isEmpty() && isRunning -> Next(STOP_RETRY_MS, wakesPhone = false)
+            (wishes.isEmpty() || isTaken) && isRunning -> Next(STOP_RETRY_MS, wakesPhone = false)
+            // A change of the device ends the wait
+            !isRunning && !canStart -> null
             wishes.isNotEmpty() && !isRunning -> Next((retryAt - now).coerceAtLeast(0L), wakesPhone = false)
             current != null -> Next((current.startedAt + ROUND_LIMIT_MS - now).coerceAtLeast(0L), wakesPhone = false)
-            canRun && wishes.isEmpty() -> Next((nextRoundAt - now).coerceAtLeast(0L), wakesPhone = true)
+            hasRounds && wishes.isEmpty() -> Next((nextRoundAt - now).coerceAtLeast(0L), wakesPhone = true)
             else -> null
         }
     }
