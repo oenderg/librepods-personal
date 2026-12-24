@@ -44,7 +44,6 @@ internal object MaterialSymbols {
     const val Layers = 0xE53B
     const val Info = 0xE88E
     const val Check = 0xE668
-    const val Bolt = 0xEA0B
     const val PlayArrow = 0xE037
 
     // Fixed variable-font axes; only the fill changes (selected tabs)

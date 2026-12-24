@@ -588,10 +588,10 @@ internal fun CompactBatteryChip(
         Text(text = reading.label, fontSize = 12.sp, color = subColor, fontWeight = FontWeight.Medium)
         if (reading.charging && !stale) {
             Icon(
-                imageVector = AppIcons.bolt(),
+                imageVector = ChargingBolt,
                 contentDescription = stringResource(R.string.lpui_charging),
                 tint = IosGreen,
-                modifier = Modifier.size(13.dp),
+                modifier = Modifier.size(width = 7.dp, height = 10.6.dp),
             )
         }
     }

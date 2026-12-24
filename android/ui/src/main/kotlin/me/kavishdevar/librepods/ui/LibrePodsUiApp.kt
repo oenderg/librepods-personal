@@ -347,18 +347,20 @@ internal fun LibrePodsUiApp(
                             )
                         }
                     }
-                    TopBarButton(
-                        onClick = {
-                            view.couiTick()
-                            state.toggleQuickDarkLight(dark)
-                        },
-                        dark = dark,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.darkLight(dark),
-                            contentDescription = stringResource(R.string.lpui_toggle_light_dark),
-                            modifier = Modifier.size(20.dp),
-                        )
+                    if (state.host.demoTools != null) {
+                        TopBarButton(
+                            onClick = {
+                                view.couiTick()
+                                state.toggleQuickDarkLight(dark)
+                            },
+                            dark = dark,
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.darkLight(dark),
+                                contentDescription = stringResource(R.string.lpui_toggle_light_dark),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }

@@ -131,7 +131,7 @@ private fun DrawScope.drawRing(color: Color, to: Float, tick: Float) {
 }
 
 /** Six straight edges, rounded by the outline around them. */
-private val ChargingBolt: ImageVector by lazy {
+internal val ChargingBolt: ImageVector by lazy {
     ImageVector.Builder("ChargingBolt", 9.dp, 13.7.dp, viewportWidth = 50f, viewportHeight = 76f).apply {
         path(
             fill = SolidColor(Color.Black),

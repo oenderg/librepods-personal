@@ -106,8 +106,8 @@ class SettingSpecsTest {
             setOf(
                 "media_volume",
                 "hearing_assistance", "heart_rate",
-                "ui_experiments", "show_hero_switcher", "always_custom_airpods_tab_icon", "tabler_airpods_solid_tips",
-                "always_custom_devices_tab_icon", "show_volume_slider",
+                "ui_experiments", "show_hero_switcher", "tabler_airpods_solid_tips",
+                "show_volume_slider",
             ),
             keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)),
         )

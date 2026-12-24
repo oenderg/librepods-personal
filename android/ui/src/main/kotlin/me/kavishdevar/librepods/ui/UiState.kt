@@ -83,15 +83,14 @@ enum class DarkPillStyle(val key: String) {
 enum class IconPack(
     val key: String,
     @param:StringRes val label: Int,
-    val supportsOutlineFill: Boolean = false,
 ) {
     MaterialSymbols("material_symbols", R.string.lpui_icon_pack_material_symbols),
-    Keyline("keyline", R.string.lpui_icon_pack_keyline, supportsOutlineFill = true),
-    Phosphor("phosphor", R.string.lpui_icon_pack_phosphor, supportsOutlineFill = true),
-    Remix("remix", R.string.lpui_icon_pack_remix, supportsOutlineFill = true),
-    MingCute("mingcute", R.string.lpui_icon_pack_mingcute, supportsOutlineFill = true),
-    IonIcons("ionicons", R.string.lpui_icon_pack_ionicons, supportsOutlineFill = true),
-    Tabler("tabler", R.string.lpui_icon_pack_tabler, supportsOutlineFill = true);
+    Keyline("keyline", R.string.lpui_icon_pack_keyline),
+    Phosphor("phosphor", R.string.lpui_icon_pack_phosphor),
+    Remix("remix", R.string.lpui_icon_pack_remix),
+    MingCute("mingcute", R.string.lpui_icon_pack_mingcute),
+    IonIcons("ionicons", R.string.lpui_icon_pack_ionicons),
+    Tabler("tabler", R.string.lpui_icon_pack_tabler);
 
     companion object {
         fun fromKey(key: String?): IconPack = when (key) {
@@ -238,7 +237,7 @@ class LibrePodsUiState(
         host.applyPredictiveBack(context, enabled)
     }
 
-    var showDeviceTileCard by mutableStateOf(prefs.getBoolean("show_device_tile_card", true))
+    var showDeviceTileCard by mutableStateOf(prefs.getBoolean("show_device_tile_card", false))
         private set
 
     fun updateShowDeviceTileCard(enabled: Boolean) {
@@ -396,7 +395,7 @@ class LibrePodsUiState(
         updateSpringOverscroll(false)
         updateShowVolumeSlider(true)
         updateContourGlow(true)
-        updateShowDeviceTileCard(true)
+        updateShowDeviceTileCard(false)
         updateUsePodBatteryIcons(true)
         selectSearchPlacement(SearchPlacement.BottomOrb)
         selectIconPack(IconPack.MaterialSymbols)
@@ -405,7 +404,7 @@ class LibrePodsUiState(
         selectAirPodsTabIconPose(AirPodsTabIconPose.Pair)
         selectAirPodsMaxTabIconStyle(AirPodsMaxTabIconStyle.M6)
         selectAirPodsCaseTabIconStyle(AirPodsCaseTabIconStyle.C1)
-        toggleAlwaysCustomAirPodsTabIcon(false)
+        toggleAlwaysCustomAirPodsTabIcon(true)
         toggleAlwaysCustomDevicesTabIcon(true)
         toggleHideNavBarTitles(false)
         selectPageTransitionStyle(PageTransitionStyle.System)
@@ -553,7 +552,7 @@ class LibrePodsUiState(
     }
 
     var alwaysCustomAirPodsTabIcon by mutableStateOf(
-        prefs.getBoolean("always_custom_airpods_tab_icon", false),
+        prefs.getBoolean("always_custom_airpods_tab_icon", true),
     )
         private set
 

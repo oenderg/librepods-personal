@@ -732,6 +732,20 @@ object SettingSpecs {
         description = R.string.lpui_hide_navbar_titles_description,
         keywords = R.string.lpui_hide_navbar_titles_keywords,
     )
+    val CustomAirPodsIcon = setting(
+        key = "always_custom_airpods_tab_icon",
+        title = R.string.lpui_custom_airpods_icon,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_custom_airpods_icon_description,
+        keywords = R.string.lpui_custom_airpods_icon_keywords,
+    )
+    val CustomDevicesIcon = setting(
+        key = "always_custom_devices_tab_icon",
+        title = R.string.lpui_custom_devices_icon,
+        page = SubRoute.AppAppearance,
+        description = R.string.lpui_custom_devices_icon_description,
+        keywords = R.string.lpui_custom_devices_icon_keywords,
+    )
 
     // Overlays & Live Alerts
 
@@ -795,25 +809,11 @@ object SettingSpecs {
         page = SubRoute.AppUiExperiments,
         keywords = R.string.lpui_hero_switcher_keywords,
     )
-    val CustomAirPodsIcon = setting(
-        key = "always_custom_airpods_tab_icon",
-        title = R.string.lpui_custom_airpods_icon,
-        page = SubRoute.AppUiExperiments,
-        description = R.string.lpui_custom_airpods_icon_description,
-        keywords = R.string.lpui_custom_airpods_icon_keywords,
-    )
     val SolidEarTips = setting(
         key = "tabler_airpods_solid_tips",
         title = R.string.lpui_solid_ear_tips,
         page = SubRoute.AppUiExperiments,
         reveal = Reveal(by = { CustomAirPodsIcon }, shown = { state, _ -> state.airPodsTabIconHasEarTips }),
-    )
-    val CustomDevicesIcon = setting(
-        key = "always_custom_devices_tab_icon",
-        title = R.string.lpui_custom_devices_icon,
-        page = SubRoute.AppUiExperiments,
-        description = R.string.lpui_custom_devices_icon_description,
-        keywords = R.string.lpui_custom_devices_icon_keywords,
     )
 
     /** What search shows before anything is typed. */

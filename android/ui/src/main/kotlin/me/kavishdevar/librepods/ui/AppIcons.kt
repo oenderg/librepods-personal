@@ -19,7 +19,7 @@ internal val LocalTablerAirPodsSolidTips = staticCompositionLocalOf { false }
 internal val LocalAirPodsTabIconPose = staticCompositionLocalOf { AirPodsTabIconPose.Pair }
 internal val LocalAirPodsMaxTabIconStyle = staticCompositionLocalOf { AirPodsMaxTabIconStyle.M6 }
 internal val LocalAirPodsCaseTabIconStyle = staticCompositionLocalOf { AirPodsCaseTabIconStyle.C1 }
-internal val LocalAlwaysCustomAirPodsTabIcon = staticCompositionLocalOf { false }
+internal val LocalAlwaysCustomAirPodsTabIcon = staticCompositionLocalOf { true }
 internal val LocalAlwaysCustomDevicesTabIcon = staticCompositionLocalOf { true }
 
 @Composable
@@ -32,14 +32,14 @@ private fun chrome(
     else -> ExtraIconPacks.get(pack, slot, filled = msFillOverride ?: false)
 }
 
-/** [badge] icons are always filled in Material Symbols, which has no fill setting; bare ones are outlined. */
+/** Material Symbols only fills icons in badges. The other packs fill all of them. */
 @Composable
 private fun content(
     slot: String,
     msCodepoint: Int,
     badge: Boolean = false,
 ): ImageVector = when (val pack = LocalIconPack.current) {
-    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint, filled = badge)
+    IconPack.MaterialSymbols -> MaterialSymbols.vector(msCodepoint, filled = badge && LocalIconPackFilled.current)
     else -> ExtraIconPacks.get(pack, slot, filled = LocalIconPackFilled.current)
 }
 
@@ -252,12 +252,6 @@ internal object AppIcons {
     fun check(): ImageVector = chrome(
         slot = "check",
         msCodepoint = MaterialSymbols.Check,
-    )
-
-    @Composable
-    fun bolt(): ImageVector = content(
-        slot = "bolt",
-        msCodepoint = MaterialSymbols.Bolt,
     )
 
     val MaterialBolt: ImageVector by lazy {

@@ -99,14 +99,7 @@ internal fun SettingsTab(
         )
     }
 
-    // Live Outline / Fill toggle for the extra icon packs
-    AnimatedVisibility(
-        visible = state.iconPack.supportsOutlineFill,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-    ) {
-        IconPackStyleGroup(state = state, dark = dark)
-    }
+    IconPackStyleGroup(state = state, dark = dark)
 
     // Interaction
     Group(title = stringResource(R.string.lpui_interaction)) {
@@ -417,6 +410,20 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 dark = dark,
             )
             Divider()
+            SwitchRow(
+                setting = SettingSpecs.CustomAirPodsIcon,
+                checked = state.alwaysCustomAirPodsTabIcon,
+                onCheckedChange = { state.toggleAlwaysCustomAirPodsTabIcon(it) },
+                dark = dark,
+            )
+            Divider()
+            SwitchRow(
+                setting = SettingSpecs.CustomDevicesIcon,
+                checked = state.alwaysCustomDevicesTabIcon,
+                onCheckedChange = { state.toggleAlwaysCustomDevicesTabIcon(it) },
+                dark = dark,
+            )
+            Divider()
             IconPackDropdownRow(
                 selected = state.iconPack,
                 dark = dark,
@@ -424,13 +431,7 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
             )
         }
 
-        AnimatedVisibility(
-            visible = state.iconPack.supportsOutlineFill,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            IconPackStyleGroup(state = state, dark = dark)
-        }
+        IconPackStyleGroup(state = state, dark = dark)
     }
 }
 

@@ -549,7 +549,6 @@
     <string name="lpui_solid_ear_tips">Solid Ear Tips</string>
     <string name="lpui_solid_ear_tips_on">V6 outline + V4 solid tips (selected)</string>
     <string name="lpui_solid_ear_tips_off">V6 outline + V6 open tips (selected)</string>
-    <string name="lpui_devices_tab_icon">Devices Tab Icon</string>
     <string name="lpui_custom_devices_icon">Always Use Custom Devices Icon</string>
     <string name="lpui_custom_devices_icon_description">Show our Max + Case icon regardless of Icon Pack</string>
     <string name="lpui_custom_devices_icon_keywords">devices tab icon, navbar, max, case</string>
