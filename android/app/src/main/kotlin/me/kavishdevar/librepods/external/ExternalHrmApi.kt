@@ -18,11 +18,15 @@
 
 package me.kavishdevar.librepods.external
 
+import android.os.SystemClock
+import android.util.Log
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
+import me.kavishdevar.librepods.services.AirPodsPreferences
 
 /** Wire constants of the external heart rate control API. See docs/EXTERNAL_HRM_API.md. */
 object ExternalHrmApi {
@@ -36,22 +40,33 @@ object ExternalHrmApi {
     const val KEY_STATE = "state"
     const val KEY_EXTERNAL_SESSION = "external_session"
     const val KEY_HOLDS_REQUEST = "holds_request"
-    const val KEY_USER_STOPPED = "user_stopped"
     const val KEY_ERROR = "error"
 
     const val ERROR_SERVICE_UNAVAILABLE = "librepods_service_unavailable"
     const val ERROR_SESSION_EXPIRED = "session_expired"
+
+    /** The user doesn't let apps measure. Says nothing about the AirPods. */
+    const val ERROR_NOT_ALLOWED = "not_allowed"
 }
 
 /**
  * Process-wide glue between LibrePodsService (which owns the devices) and the bound
- * [HrmControlService] / the Heart Rate screen. The service attaches itself in onCreate.
+ * [HrmControlService] / the heart rate pages. The service attaches itself once it has started up.
  */
-object ExternalHrm {
+internal object ExternalHrm {
     @Volatile
     private var provider: (() -> Iterable<Device<*, *, *>>)? = null
 
-    val coordinator = HrmSessionCoordinator(targetProvider = { currentTarget() })
+    /** Set when the app starts. External apps can ask before LibrePodsService runs. */
+    @Volatile
+    var preferences: () -> AirPodsPreferences = { AirPodsPreferences() }
+
+    val coordinator = HrmSessionCoordinator(
+        targetProvider = { currentTarget() },
+        preferences = { preferences() },
+        clockMs = SystemClock::elapsedRealtime,
+        log = { Log.i("HeartRate", it) },
+    )
 
     val isAttached: Boolean get() = provider != null
 
@@ -74,9 +89,10 @@ object ExternalHrm {
             ?.let(::AppleHrmTarget)
 
     private class AppleHrmTarget(private val device: AppleDevice) : HrmTarget {
+        override val id get() = device
         override val isConnected get() = device.connectionState.value == ConnectionState.CONNECTED
         override val hrmState get() = device.state.value.hrmState
-        override val alertEnabled get() = device.settings.value.hrmAlertEnabled
+        override val isWorn get() = device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
         override fun startHr() = device.startHr()
         override fun stopHr() = device.stopHr()
     }

@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
 import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
@@ -45,6 +47,7 @@ import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
+import me.kavishdevar.librepods.services.AirPodsPreferences
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -193,15 +196,17 @@ class AppleViewModel(
     fun setPostureAlertEnabled(enabled: Boolean) = device.setPostureAlertEnabled(enabled)
     fun setPostureAlertThreshold(threshold: Int) = device.setPostureAlertThreshold(threshold)
 
-    fun startHr(): Boolean {
-        ExternalHrm.coordinator.onManualStart()
-        return device.startHr()
+    // The same as the switch on the new page, but it goes on after leaving
+    fun startHr() = measureHeartRate(true)
+    fun stopHr() = measureHeartRate(false)
+
+    private fun measureHeartRate(on: Boolean) {
+        val prefs = device.context.getSharedPreferences(AirPodsPreferences.FILE, Context.MODE_PRIVATE)
+        val old = AirPodsPreferences.read(prefs)
+        old.copy(measureHeartRate = on).save(prefs, old)
+        viewModelScope.launch(Dispatchers.IO) { ExternalHrm.coordinator.setStartedOnOldPage(on) }
     }
 
-    fun stopHr(): Boolean {
-        ExternalHrm.coordinator.onManualStop()
-        return device.stopHr()
-    }
     fun setHrRange(range: ClosedRange<Long>) {
         _heartRateRange.value = range
     }

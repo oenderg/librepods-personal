@@ -19,17 +19,21 @@
 package me.kavishdevar.librepods.external
 
 import me.kavishdevar.librepods.core.data.apple.BuddyState
+import me.kavishdevar.librepods.services.AirPodsPreferences
+import me.kavishdevar.librepods.ui.HeartRateBackground
 
 /**
  * The device the coordinator drives. Kept as a tiny interface so the session rules can be unit
  * tested without Bluetooth or Android.
  */
 interface HrmTarget {
+    /** Tells one device from another. */
+    val id: Any
     val isConnected: Boolean
     val hrmState: BuddyState
 
-    /** The user's "alert" setting: when on, LibrePods itself keeps monitoring running. */
-    val alertEnabled: Boolean
+    /** At least one AirPod is in an ear. */
+    val isWorn: Boolean
     fun startHr(): Boolean
     fun stopHr(): Boolean
 }
@@ -50,67 +54,94 @@ enum class ExternalHrmState {
 
 data class ExternalHrmSnapshot(
     val state: ExternalHrmState,
-    /** True when LibrePods started monitoring on behalf of external apps and will stop it again. */
+    /** True when LibrePods only measures because external apps asked for it, and will stop afterwards. */
     val externalSession: Boolean,
-    /** True when the user turned monitoring off by hand: requests do not restart it until they turn it on. */
-    val userStopped: Boolean,
     /** Callers (by uid) that currently hold a request. */
     val owners: Set<String>,
 )
 
 /**
- * Decides when external apps may start and stop heart rate monitoring.
+ * The only one that starts and stops heart rate monitoring. It runs while anyone wants it:
+ *  - the heart rate page, while it is visible and an AirPod is in an ear;
+ *  - "Always", while an AirPod is in an ear;
+ *  - "Every 5 Minutes", for a short round at a time, also only with an AirPod in an ear;
+ *  - external apps that hold a request, if the user allows it.
  *
  * Rules:
- *  - A start is only sent when monitoring is off. If it is already running (started by the user from
- *    the Heart Rate screen, or by the "alert" setting) it is left alone and is NOT considered an
- *    external session, so releasing never stops it.
- *  - If the "alert" setting is on, whatever runs is never considered external, even if a request got
- *    there first.
- *  - Monitoring is stopped only when the last owner releases AND this coordinator started it.
+ *  - "Measure Heart Rate" is the general switch: nobody gets anything while it is off.
+ *  - External apps' requests are refused while they aren't allowed. Taking the permission away drops them.
  *  - A caller that holds no request can never stop anything.
  *  - Requests made while no device is connected are remembered and applied on (re)connection. They
  *    also survive LibrePodsService restarting.
- *  - A manual stop by the user wins: requests and reconnections do not restart monitoring until the
- *    user starts it again, or until every request is gone (the next session starts normally).
  *  - Each owner gets one deadline, set when it first asks. Asking again does not push it back.
+ *  - If monitoring ends by itself (no reading came, or LibrePods reopened its channel), it is started
+ *    again after a pause that grows with every failure. A round just waits for the next one.
  */
-class HrmSessionCoordinator(
+internal class HrmSessionCoordinator(
     private val targetProvider: () -> HrmTarget?,
-    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val preferences: () -> AirPodsPreferences,
+    /** Has to count while the phone sleeps. */
+    private val clockMs: () -> Long,
     private val maxSessionMs: Long = DEFAULT_MAX_SESSION_MS,
+    private val log: (String) -> Unit = {},
 ) {
+    private enum class Wish { Page, OldPage, Always, Round, Apps }
+
+    private class Round(val startedAt: Long) {
+        var values = 0
+    }
+
+    /** When [update] wants to be called again, if nothing happens before that. */
+    data class Next(val inMs: Long, val wakesPhone: Boolean)
+
     private val owners = linkedSetOf<String>()
     private val deadlines = HashMap<String, Long>()
-    private var startedByExternal = false
-    private var userStopped = false
+    private var isPageVisible = false
+    private var isStartedOnOldPage = false
 
-    /** Called (while holding the lock, so it must not block) when the user stops monitoring by hand during a request. */
+    private var measuredTarget: Any? = null
+    private var wasWorn = false
+    private var isRunning = false
+    private var startedAt = 0L
+    private var hasValue = false
+    private var failures = 0
+    private var retryAt = 0L
+    private var wishes = emptySet<Wish>()
+
+    private var round: Round? = null
+    private var nextRoundAt = 0L
+
+    /** Called (while holding the lock, so it must not block) when requests were dropped because apps aren't allowed anymore. */
     @Volatile
-    var onUserStopped: (() -> Unit)? = null
+    var onAppsRefused: (() -> Unit)? = null
+
+    /** Called (while holding the lock, so it must not block) after anything that can change when [update] is due. */
+    @Volatile
+    var onChange: (() -> Unit)? = null
+
+    val acceptsApps: Boolean get() = preferences().let { it.measureHeartRate && it.allowAppsToMeasure }
+
+    val isMeasuringForApps: Boolean @Synchronized get() = isRunning && Wish.Apps in wishes
 
     @Synchronized
     fun request(owner: String): ExternalHrmSnapshot {
+        if (!acceptsApps) return snapshot()
         if (owners.add(owner)) deadlines[owner] = clockMs() + maxSessionMs
-        if (!userStopped) ensureRunning()
-        return snapshot()
+        return changed()
     }
 
     @Synchronized
     fun release(owner: String): ExternalHrmSnapshot {
-        if (owners.remove(owner)) {
-            deadlines.remove(owner)
-            onOwnersChanged()
-        }
-        return snapshot()
+        if (!owners.remove(owner)) return snapshot()
+        deadlines.remove(owner)
+        return changed()
     }
 
     @Synchronized
     fun releaseAll(): ExternalHrmSnapshot {
         owners.clear()
         deadlines.clear()
-        onOwnersChanged()
-        return snapshot()
+        return changed()
     }
 
     /** Drops the owners whose deadline has passed and returns them, so they can be told. */
@@ -121,7 +152,7 @@ class HrmSessionCoordinator(
         if (due.isEmpty()) return due
         owners.removeAll(due)
         due.forEach { deadlines.remove(it) }
-        onOwnersChanged()
+        changed()
         return due
     }
 
@@ -130,29 +161,147 @@ class HrmSessionCoordinator(
     fun msUntilNextDeadline(): Long? =
         deadlines.values.minOrNull()?.let { (it - clockMs()).coerceAtLeast(0L) }
 
-    /** Called every time a device reaches the connected state. */
     @Synchronized
-    fun onTargetConnected() {
-        if (owners.isEmpty()) {
-            startedByExternal = false
+    fun setPageVisible(isVisible: Boolean) {
+        isPageVisible = isVisible
+        changed()
+    }
+
+    /** The old Heart Rate page has a button instead: it measures until it's stopped or the AirPods disconnect. */
+    @Synchronized
+    fun setStartedOnOldPage(isStarted: Boolean) {
+        isStartedOnOldPage = isStarted
+        changed()
+    }
+
+    @Synchronized
+    fun onPreferencesChanged() {
+        if (owners.isNotEmpty() && !acceptsApps) {
+            owners.clear()
+            deadlines.clear()
+            onAppsRefused?.invoke()
+        }
+        changed()
+    }
+
+    /** A valid reading arrived. */
+    @Synchronized
+    fun onHeartRate() {
+        if (isRunning && !hasValue) {
+            hasValue = true
+            log("first value after ${clockMs() - startedAt} ms")
+        }
+        val current = round
+        if (current == null) {
+            // Measured anyway, so the next round can wait
+            nextRoundAt = clockMs() + ROUND_INTERVAL_MS
             return
         }
-        if (!userStopped) ensureRunning()
+        current.values++
+        if (current.values >= ROUND_VALUES) changed()
     }
 
-    /** The user took control from the Heart Rate screen: whatever runs is theirs now. */
-    @Synchronized
-    fun onManualStart() {
-        startedByExternal = false
-        userStopped = false
+    private fun changed(): ExternalHrmSnapshot {
+        update()
+        onChange?.invoke()
+        return snapshot()
     }
 
+    /** Starts or stops whatever is due. Call it when the device or one of its states changed, and when [Next] is over. */
     @Synchronized
-    fun onManualStop() {
-        startedByExternal = false
-        if (owners.isNotEmpty()) {
-            userStopped = true
-            onUserStopped?.invoke()
+    fun update(): Next? {
+        val now = clockMs()
+        val target = targetProvider()?.takeIf { it.isConnected }
+        if (target == null || target.id != measuredTarget) {
+            measuredTarget = target?.id
+            isRunning = false
+            failures = 0
+            retryAt = 0
+            round = null
+            wishes = emptySet()
+            if (target == null) isStartedOnOldPage = false
+        }
+        if (target == null) return null
+
+        val state = target.hrmState
+        val hasEnded = isRunning && state == BuddyState.INACTIVE
+        if (hasEnded) {
+            isRunning = false
+            fail(now)
+            log("ended by itself, $failures in a row")
+        }
+        if (state != BuddyState.INACTIVE) isRunning = true
+        if (state == BuddyState.ACTIVE) failures = 0
+
+        val preferences = preferences()
+        val others = wishesWithoutRound(target, preferences)
+        updateRound(now, hasEnded, others, canRun = preferences.measureHeartRate &&
+            preferences.heartRateBackground == HeartRateBackground.Every5Minutes && target.isWorn)
+        val current = if (round != null) others + Wish.Round else others
+        val isPutIn = target.isWorn && !wasWorn
+        wasWorn = target.isWorn
+        if (isPutIn || (current - wishes).isNotEmpty()) {
+            // An earlier failure says nothing about now
+            failures = 0
+            retryAt = 0
+        }
+        wishes = current
+
+        if (wishes.isEmpty()) {
+            if (isRunning && target.stopHr()) {
+                isRunning = false
+                log("stopped after ${clockMs() - startedAt} ms")
+            }
+        } else if (!isRunning && now >= retryAt) {
+            if (target.startHr()) {
+                isRunning = true
+                startedAt = now
+                hasValue = false
+                log("started for ${wishes.joinToString()}")
+            } else {
+                fail(now)
+            }
+        }
+        return next(now, canRun = preferences.heartRateBackground == HeartRateBackground.Every5Minutes &&
+            preferences.measureHeartRate && target.isWorn)
+    }
+
+    private fun fail(now: Long) {
+        retryAt = now + RETRIES_MS[failures.coerceAtMost(RETRIES_MS.lastIndex)]
+        failures++
+    }
+
+    private fun wishesWithoutRound(target: HrmTarget, preferences: AirPodsPreferences): Set<Wish> {
+        if (!preferences.measureHeartRate) return emptySet()
+        return buildSet {
+            if (isPageVisible && target.isWorn) add(Wish.Page)
+            if (isStartedOnOldPage) add(Wish.OldPage)
+            if (preferences.heartRateBackground == HeartRateBackground.Always && target.isWorn) add(Wish.Always)
+            if (owners.isNotEmpty() && acceptsApps) add(Wish.Apps)
+        }
+    }
+
+    private fun updateRound(now: Long, hasEnded: Boolean, others: Set<Wish>, canRun: Boolean) {
+        val current = round
+        if (!canRun) {
+            round = null
+        } else if (current == null) {
+            if (now >= nextRoundAt && others.isEmpty()) round = Round(now)
+        } else if (current.values >= ROUND_VALUES || hasEnded || now - current.startedAt >= ROUND_LIMIT_MS) {
+            log("round over with ${current.values} values after ${now - current.startedAt} ms")
+            round = null
+            nextRoundAt = current.startedAt + ROUND_INTERVAL_MS
+        }
+    }
+
+    private fun next(now: Long, canRun: Boolean): Next? {
+        val current = round
+        return when {
+            wishes.isEmpty() && isRunning -> Next(STOP_RETRY_MS, wakesPhone = false)
+            wishes.isNotEmpty() && !isRunning -> Next((retryAt - now).coerceAtLeast(0L), wakesPhone = false)
+            current != null -> Next((current.startedAt + ROUND_LIMIT_MS - now).coerceAtLeast(0L), wakesPhone = false)
+            canRun && wishes.isEmpty() -> Next((nextRoundAt - now).coerceAtLeast(0L), wakesPhone = true)
+            else -> null
         }
     }
 
@@ -167,43 +316,23 @@ class HrmSessionCoordinator(
                 BuddyState.ACTIVE -> ExternalHrmState.ACTIVE
             }
         }
-        return ExternalHrmSnapshot(state, startedByExternal, userStopped, owners.toSet())
-    }
-
-    private fun onOwnersChanged() {
-        if (owners.isEmpty()) {
-            userStopped = false
-            stopIfOwned()
-        }
-    }
-
-    private fun ensureRunning() {
-        val target = targetProvider() ?: return
-        if (!target.isConnected) return
-        if (target.hrmState == BuddyState.INACTIVE && target.startHr()) {
-            startedByExternal = !target.alertEnabled
-        }
-    }
-
-    private fun stopIfOwned() {
-        if (!startedByExternal) return
-        val target = targetProvider()
-        if (target == null || !target.isConnected || target.hrmState == BuddyState.INACTIVE) {
-            // Nothing left to stop: the device went away (its state resets on disconnect).
-            startedByExternal = false
-            return
-        }
-        if (target.alertEnabled) {
-            // The user's alert setting wants it running.
-            startedByExternal = false
-            return
-        }
-        // If the stop fails the flag is kept so the next release/disconnect can retry.
-        if (target.stopHr()) startedByExternal = false
+        val isExternal = target?.isConnected == true && isRunning && (wishes - Wish.Apps).isEmpty()
+        return ExternalHrmSnapshot(state, isExternal, owners.toSet())
     }
 
     companion object {
         /** Safety net: an external request never lasts longer than this, even if the client stays bound. */
         const val DEFAULT_MAX_SESSION_MS = 8L * 60 * 60 * 1000
+
+        const val ROUND_INTERVAL_MS = 5L * 60 * 1000
+
+        /** Enough for an average that one wrong value doesn't decide. */
+        const val ROUND_VALUES = 5
+
+        /** HeartRateSession tries twice, 12 s each. A round took 14 s in a test with AirPods Pro 3. */
+        const val ROUND_LIMIT_MS = 60_000L
+
+        val RETRIES_MS = listOf(5_000L, 15_000L, 60_000L, 300_000L)
+        const val STOP_RETRY_MS = 5_000L
     }
 }

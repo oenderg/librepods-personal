@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -27,6 +28,8 @@ import me.kavishdevar.librepods.repository.AppleRepository
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
 import me.kavishdevar.librepods.repository.WidgetConfigRepository
+import me.kavishdevar.librepods.external.ExternalHrm
+import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.utils.XposedServiceHolder
 import me.kavishdevar.librepods.utils.XposedState
@@ -61,6 +64,12 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // Kept here: the preferences hold their listeners weakly
+    private val airPodsPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        // It can send to the AirPods
+        scope.launch(Dispatchers.IO) { ExternalHrm.coordinator.onPreferencesChanged() }
+    }
 
     override fun onCreate() {
         System.loadLibrary("hiddenapi")
@@ -100,6 +109,10 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
         GestureFeedback.init(this)
+
+        val airPodsPrefs = getSharedPreferences(AirPodsPreferences.FILE, MODE_PRIVATE)
+        ExternalHrm.preferences = { AirPodsPreferences.read(airPodsPrefs) }
+        airPodsPrefs.registerOnSharedPreferenceChangeListener(airPodsPrefsListener)
 
         super<Application>.onCreate()
 

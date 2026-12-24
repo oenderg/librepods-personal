@@ -2,8 +2,11 @@ package me.kavishdevar.librepods.presentation.main
 
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.data.xposed.XposedRemotePref
+import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.ui.CommonSettings
+import me.kavishdevar.librepods.ui.HeartRateBackground
+import me.kavishdevar.librepods.ui.HeartRateSettings
 import me.kavishdevar.librepods.ui.HiResMicSettings
 import me.kavishdevar.librepods.ui.PhoneAccess
 import org.junit.Assert.assertEquals
@@ -118,6 +121,34 @@ class LibrePodsCommonSettingsTest {
         assertEquals(mapOf("charging_notifications" to true), airPodsPrefs.values)
         assertEquals(true, settings.values.chargingNotifications)
         assertEquals(emptyList<String>(), micPrefs.writes)
+    }
+
+    @Test
+    fun eachHeartRateSettingIsSavedByItself() {
+        assertEquals(HeartRateSettings(), settings(FakePreferences()).values.heartRate)
+        val changes = listOf<Triple<HeartRateSettings, String, Any>>(
+            Triple(HeartRateSettings(measure = true), "measure_heart_rate", true),
+            Triple(HeartRateSettings(background = HeartRateBackground.Every5Minutes), "heart_rate_background", "every_5_minutes"),
+            Triple(HeartRateSettings(healthConnect = false), "save_to_health_connect", false),
+            Triple(HeartRateSettings(allowApps = true), "allow_apps_to_measure", true),
+        )
+        for ((value, key, saved) in changes) {
+            airPodsPrefs.values.clear()
+            settings(FakePreferences()).update { it.copy(heartRate = value) }
+            assertEquals(mapOf(key to saved), airPodsPrefs.values)
+            assertEquals(value, settings(FakePreferences()).values.heartRate)
+        }
+    }
+
+    @Test
+    fun anAlertThatWasOnKeepsMeasuringOnce() {
+        AirPodsPreferences.keepAlertWorking(airPodsPrefs)
+        val moved = AirPodsPreferences(measureHeartRate = true, heartRateBackground = HeartRateBackground.Always)
+        assertEquals(moved, AirPodsPreferences.read(airPodsPrefs))
+        // Turned off by the user since
+        moved.copy(measureHeartRate = false).save(airPodsPrefs, moved)
+        AirPodsPreferences.keepAlertWorking(airPodsPrefs)
+        assertEquals(moved.copy(measureHeartRate = false), AirPodsPreferences.read(airPodsPrefs))
     }
 
     @Test

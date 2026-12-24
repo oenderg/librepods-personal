@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ data class CommonSettings(
     val hiResMic: HiResMicSettings = HiResMicSettings(),
     /** Low battery and fully charged. */
     val chargingNotifications: Boolean = false,
+    val heartRate: HeartRateSettings = HeartRateSettings(),
     val access: PhoneAccess = PhoneAccess(),
 )
 
@@ -43,6 +45,26 @@ data class HiResMicSettings(
     val maxWaitSeconds: Int = 10,
     /** Only counts while [waitForQuiet] is off. */
     val keepOnSeconds: Int = 0,
+)
+
+/** When LibrePods measures while its heart rate page isn't open. */
+enum class HeartRateBackground(val key: String, @param:StringRes val label: Int) {
+    Off("off", R.string.lpui_off),
+    Every5Minutes("every_5_minutes", R.string.lpui_every_5_minutes),
+    Always("always", R.string.lpui_always);
+
+    companion object {
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: Off
+    }
+}
+
+@Immutable
+data class HeartRateSettings(
+    /** The general switch: the others do nothing without it. */
+    val measure: Boolean = false,
+    val background: HeartRateBackground = HeartRateBackground.Off,
+    val healthConnect: Boolean = true,
+    val allowApps: Boolean = false,
 )
 
 /** Keeps the [CommonSettings] of the host app. */

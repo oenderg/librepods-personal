@@ -11,6 +11,7 @@ import me.kavishdevar.librepods.services.HiResMicManager
 import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.ui.CommonSettings
 import me.kavishdevar.librepods.ui.CommonSettingsStore
+import me.kavishdevar.librepods.ui.HeartRateSettings
 import me.kavishdevar.librepods.ui.HiResMicSettings
 import me.kavishdevar.librepods.ui.PhoneAccess
 import me.kavishdevar.librepods.utils.PREF_HOLD_BT_AUTOCONNECT
@@ -56,9 +57,8 @@ internal class LibrePodsCommonSettings(
                 .coerceIn(HiResMicManager.MIN_QUIET_MAX_S, HiResMicManager.MAX_QUIET_MAX_S),
             keepOnSeconds = micPrefs.getInt(HiResMicManager.KEY_LINGER_S, 0).coerceIn(0, HiResMicManager.MAX_LINGER_S),
         ),
-        chargingNotifications = AirPodsPreferences.read(airPodsPrefs).chargingNotifications,
         access = access(),
-    )
+    ).with(AirPodsPreferences.read(airPodsPrefs))
 
     override fun update(change: (CommonSettings) -> CommonSettings) {
         val old = values
@@ -90,4 +90,20 @@ internal class LibrePodsCommonSettings(
     }
 }
 
-private fun CommonSettings.forService() = AirPodsPreferences(chargingNotifications = chargingNotifications)
+private fun CommonSettings.with(saved: AirPodsPreferences) = copy(
+    chargingNotifications = saved.chargingNotifications,
+    heartRate = HeartRateSettings(
+        measure = saved.measureHeartRate,
+        background = saved.heartRateBackground,
+        healthConnect = saved.saveToHealthConnect,
+        allowApps = saved.allowAppsToMeasure,
+    ),
+)
+
+private fun CommonSettings.forService() = AirPodsPreferences(
+    chargingNotifications = chargingNotifications,
+    measureHeartRate = heartRate.measure,
+    heartRateBackground = heartRate.background,
+    saveToHealthConnect = heartRate.healthConnect,
+    allowAppsToMeasure = heartRate.allowApps,
+)

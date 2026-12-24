@@ -35,7 +35,7 @@ private const val TAG = "HrmControlService"
 /**
  * Bound service other apps use to request heart rate monitoring (see docs/EXTERNAL_HRM_API.md).
  *
- * Any app may use it. The caller is identified by the uid Android attaches to each Messenger message,
+ * Any app may use it once the user allows it. The caller is identified by the uid Android attaches to each Messenger message,
  * so several apps never mix up their requests. Because clients bind to this service, Android tells us
  * when the client process dies or unbinds: a crashed client can never leave monitoring running.
  */
@@ -46,18 +46,31 @@ class HrmControlService : Service() {
     private val clients = mutableMapOf<String, Messenger>()
 
     private val watchdog = Runnable {
+        dropExpired()
+        scheduleWatchdog()
+    }
+
+    /** The timer stands still while the phone sleeps, so every message looks as well. */
+    private fun dropExpired() {
         val expired = ExternalHrm.coordinator.expireDue()
         expired.forEach { owner ->
             Log.w(TAG, "Request of $owner hit the safety limit, releasing it")
             unwatch(owner)
             clients.remove(owner)?.let { reply(it, errorBundle(ExternalHrmApi.ERROR_SESSION_EXPIRED)) }
         }
+    }
+
+    /** The user turned it off. Their requests are gone already. */
+    private fun refuseClients() {
+        clients.values.forEach { reply(it, errorBundle(ExternalHrmApi.ERROR_NOT_ALLOWED)) }
+        clients.clear()
+        clearDeathRecipients()
         scheduleWatchdog()
     }
 
     override fun onCreate() {
         super.onCreate()
-        ExternalHrm.coordinator.onUserStopped = { handler.post { notifyClients() } }
+        ExternalHrm.coordinator.onAppsRefused = { handler.post { refuseClients() } }
     }
 
     override fun onBind(intent: Intent?): IBinder? =
@@ -69,7 +82,7 @@ class HrmControlService : Service() {
     }
 
     override fun onDestroy() {
-        ExternalHrm.coordinator.onUserStopped = null
+        ExternalHrm.coordinator.onAppsRefused = null
         dropEverything()
         super.onDestroy()
     }
@@ -82,6 +95,11 @@ class HrmControlService : Service() {
     }
 
     private fun handle(msg: Message) {
+        dropExpired()
+        if (!ExternalHrm.coordinator.acceptsApps) {
+            reply(msg.replyTo, errorBundle(ExternalHrmApi.ERROR_NOT_ALLOWED))
+            return
+        }
         val owner = ownerOf(msg.sendingUid)
         when (msg.what) {
             ExternalHrmApi.MSG_REQUEST_START -> start(owner, msg.replyTo)
@@ -127,10 +145,6 @@ class HrmControlService : Service() {
         ExternalHrm.coordinator.msUntilNextDeadline()?.let { handler.postDelayed(watchdog, it) }
     }
 
-    private fun notifyClients() {
-        clients.forEach { (owner, client) -> reply(client, stateBundle(owner)) }
-    }
-
     private fun watch(owner: String, replyTo: Messenger): Boolean {
         val binder = replyTo.binder
         deathRecipients[owner]?.let { (old, recipient) ->
@@ -172,7 +186,6 @@ class HrmControlService : Service() {
             putString(ExternalHrmApi.KEY_STATE, snapshot.state.name)
             putBoolean(ExternalHrmApi.KEY_EXTERNAL_SESSION, snapshot.externalSession)
             putBoolean(ExternalHrmApi.KEY_HOLDS_REQUEST, owner in snapshot.owners)
-            putBoolean(ExternalHrmApi.KEY_USER_STOPPED, snapshot.userStopped)
         }
     }
 

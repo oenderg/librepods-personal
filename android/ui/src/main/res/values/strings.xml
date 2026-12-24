@@ -381,6 +381,8 @@
     <!-- Privacy & Sensors -->
     <string name="lpui_privacy_and_sensors">Privacy &amp; Sensors</string>
     <string name="lpui_privacy">Privacy</string>
+    <string name="lpui_every_5_minutes">Every 5 Minutes</string>
+    <string name="lpui_always">Always</string>
     <string name="lpui_heart_rate">Heart Rate</string>
     <string name="lpui_heart_rate_description">Allow LibrePods to read optical heart rate sensors on AirPods Pro 3</string>
     <string name="lpui_heart_rate_keywords">bpm, ppg, sensor, optical, pulse, privacy</string>

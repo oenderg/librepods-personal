@@ -19,6 +19,8 @@
 package me.kavishdevar.librepods.external
 
 import me.kavishdevar.librepods.core.data.apple.BuddyState
+import me.kavishdevar.librepods.services.AirPodsPreferences
+import me.kavishdevar.librepods.ui.HeartRateBackground
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,8 +30,9 @@ import org.junit.Test
 private class FakeTarget(
     override var isConnected: Boolean = true,
     override var hrmState: BuddyState = BuddyState.INACTIVE,
-    override var alertEnabled: Boolean = false,
+    override var isWorn: Boolean = true,
 ) : HrmTarget {
+    override val id: Any get() = this
     var starts = 0
     var stops = 0
     var startSucceeds = true
@@ -55,8 +58,16 @@ class HrmSessionCoordinatorTest {
 
     private var now = 0L
 
+    /** Only apps want something, like when the PR's rules were written. */
+    private var preferences = AirPodsPreferences(measureHeartRate = true, allowAppsToMeasure = true)
+
     private fun coordinator(target: FakeTarget?) =
-        HrmSessionCoordinator(targetProvider = { target }, clockMs = { now }, maxSessionMs = HOUR * 8)
+        HrmSessionCoordinator(targetProvider = { target }, preferences = { preferences }, clockMs = { now }, maxSessionMs = HOUR * 8)
+
+    private fun HrmSessionCoordinator.change(change: AirPodsPreferences.() -> AirPodsPreferences) {
+        preferences = preferences.change()
+        onPreferencesChanged()
+    }
 
     @Test
     fun requestStartsMonitoringOnceAndReleaseStopsIt() {
@@ -82,30 +93,6 @@ class HrmSessionCoordinatorTest {
         c.request(gymmane)
         c.request(gymmane)
         assertEquals(1, t.starts)
-    }
-
-    @Test
-    fun aSessionStartedByTheUserIsNeverStoppedByRelease() {
-        val t = FakeTarget(hrmState = BuddyState.ACTIVE)
-        val c = coordinator(t)
-
-        val snap = c.request(gymmane)
-        assertEquals(0, t.starts)
-        assertFalse(snap.externalSession)
-
-        c.release(gymmane)
-        assertEquals(0, t.stops)
-        assertEquals(BuddyState.ACTIVE, t.hrmState)
-    }
-
-    @Test
-    fun userTakingOverDuringAnExternalSessionKeepsItRunning() {
-        val t = FakeTarget()
-        val c = coordinator(t)
-        c.request(gymmane)
-        c.onManualStart()
-        c.release(gymmane)
-        assertEquals(0, t.stops)
     }
 
     @Test
@@ -142,7 +129,7 @@ class HrmSessionCoordinatorTest {
         assertEquals(ExternalHrmState.NO_DEVICE, snap.state)
 
         t.isConnected = true
-        c.onTargetConnected()
+        c.update()
         assertEquals(1, t.starts)
         assertTrue(c.snapshot().externalSession)
     }
@@ -156,8 +143,9 @@ class HrmSessionCoordinatorTest {
         // Bluetooth drops: the device resets its state.
         t.isConnected = false
         t.hrmState = BuddyState.INACTIVE
+        c.update()
         t.isConnected = true
-        c.onTargetConnected()
+        c.update()
 
         assertEquals(2, t.starts)
         assertEquals(BuddyState.WAITING, t.hrmState)
@@ -169,7 +157,7 @@ class HrmSessionCoordinatorTest {
         val c = coordinator(t)
         c.request(gymmane)
         c.release(gymmane)
-        c.onTargetConnected()
+        c.update()
         assertEquals(1, t.starts)
     }
 
@@ -194,130 +182,11 @@ class HrmSessionCoordinatorTest {
     }
 
     @Test
-    fun failedStopIsRetriedByTheNextRelease() {
-        val t = FakeTarget().apply { stopSucceeds = false }
-        val c = coordinator(t)
-        c.request(gymmane)
-        c.release(gymmane)
-        assertEquals(1, t.stops)
-        assertTrue(c.snapshot().externalSession)
-
-        t.stopSucceeds = true
-        c.request(gymmane)
-        c.release(gymmane)
-        assertEquals(2, t.stops)
-        assertFalse(c.snapshot().externalSession)
-    }
-
-    @Test
-    fun releaseAllStopsAnExternalSessionButNotAUserSession() {
-        val external = FakeTarget()
-        coordinator(external).also { it.request(gymmane); it.releaseAll() }
-        assertEquals(1, external.stops)
-
-        val user = FakeTarget(hrmState = BuddyState.WAITING)
-        coordinator(user).also { it.request(gymmane); it.releaseAll() }
-        assertEquals(0, user.stops)
-    }
-
-    @Test
     fun noTargetMeansNoDeviceAndNoCrash() {
         val c = coordinator(null)
         assertEquals(ExternalHrmState.NO_DEVICE, c.request(gymmane).state)
         assertEquals(setOf(gymmane), c.snapshot().owners)
         assertNull(c.releaseAll().owners.firstOrNull())
-    }
-
-    @Test
-    fun aManualStopSticksAcrossReconnectsAndRepeatedRequests() {
-        val t = FakeTarget()
-        val c = coordinator(t)
-        c.request(gymmane)
-        assertEquals(1, t.starts)
-
-        t.hrmState = BuddyState.INACTIVE
-        c.onManualStop()
-        assertTrue(c.snapshot().userStopped)
-
-        c.request(gymmane)
-        c.onTargetConnected()
-        c.request(other)
-        assertEquals(1, t.starts)
-        assertEquals(BuddyState.INACTIVE, t.hrmState)
-    }
-
-    @Test
-    fun theUserStartingAgainLiftsTheManualStop() {
-        val t = FakeTarget()
-        val c = coordinator(t)
-        c.request(gymmane)
-        t.hrmState = BuddyState.INACTIVE
-        c.onManualStop()
-
-        c.onManualStart()
-        assertFalse(c.snapshot().userStopped)
-        c.request(gymmane)
-        assertEquals(2, t.starts)
-    }
-
-    @Test
-    fun theManualStopEndsWhenEveryRequestIsGone() {
-        val t = FakeTarget()
-        val c = coordinator(t)
-        c.request(gymmane)
-        t.hrmState = BuddyState.INACTIVE
-        c.onManualStop()
-        c.release(gymmane)
-        assertFalse(c.snapshot().userStopped)
-
-        c.request(gymmane)
-        assertEquals(2, t.starts)
-    }
-
-    @Test
-    fun aManualStopWithoutAnyRequestChangesNothing() {
-        val c = coordinator(FakeTarget())
-        c.onManualStop()
-        assertFalse(c.snapshot().userStopped)
-    }
-
-    @Test
-    fun theUserStoppingTellsTheService() {
-        val c = coordinator(FakeTarget())
-        var told = 0
-        c.onUserStopped = { told++ }
-        c.onManualStop()
-        assertEquals(0, told)
-        c.request(gymmane)
-        c.onManualStop()
-        assertEquals(1, told)
-    }
-
-    @Test
-    fun monitoringRunByTheAlertSettingIsNeverStoppedByAnApp() {
-        val t = FakeTarget(alertEnabled = true)
-        val c = coordinator(t)
-
-        val snap = c.request(gymmane)
-        assertEquals(1, t.starts)
-        assertFalse(snap.externalSession)
-
-        c.release(gymmane)
-        assertEquals(0, t.stops)
-        assertEquals(BuddyState.WAITING, t.hrmState)
-    }
-
-    @Test
-    fun theAlertSettingTurnedOnDuringASessionKeepsItRunning() {
-        val t = FakeTarget()
-        val c = coordinator(t)
-        c.request(gymmane)
-        assertTrue(c.snapshot().externalSession)
-
-        t.alertEnabled = true
-        c.release(gymmane)
-        assertEquals(0, t.stops)
-        assertFalse(c.snapshot().externalSession)
     }
 
     @Test
@@ -364,7 +233,7 @@ class HrmSessionCoordinatorTest {
     @Test
     fun requestsSurviveTheTargetDisappearingAndComingBack() {
         var target: FakeTarget? = FakeTarget()
-        val c = HrmSessionCoordinator(targetProvider = { target }, clockMs = { now })
+        val c = HrmSessionCoordinator(targetProvider = { target }, preferences = { preferences }, clockMs = { now })
         c.request(gymmane)
 
         target = null
@@ -372,8 +241,286 @@ class HrmSessionCoordinatorTest {
 
         val back = FakeTarget()
         target = back
-        c.onTargetConnected()
+        c.update()
         assertEquals(1, back.starts)
         assertTrue(c.snapshot().externalSession)
+    }
+
+    // One owner for the page, the background and apps
+
+    private val HOLDS_NOTHING = AirPodsPreferences(measureHeartRate = true)
+
+    @Test
+    fun itRunsWhileAnyoneWantsItInEveryCombination() {
+        for (bits in 0 until 128) {
+            fun has(bit: Int) = bits and (1 shl bit) != 0
+            val isOn = has(0)
+            val isPageVisible = has(1)
+            val isAlways = has(2)
+            val hasApp = has(3)
+            val allowsApps = has(4)
+            val isWorn = has(5)
+            val isStartedOnOldPage = has(6)
+            // The app asked while it was still allowed to
+            preferences = AirPodsPreferences(measureHeartRate = true, allowAppsToMeasure = true)
+            val t = FakeTarget(isWorn = isWorn)
+            val c = coordinator(t)
+            if (hasApp) c.request(gymmane)
+            c.setPageVisible(isPageVisible)
+            c.setStartedOnOldPage(isStartedOnOldPage)
+            c.change {
+                AirPodsPreferences(
+                    measureHeartRate = isOn,
+                    allowAppsToMeasure = allowsApps,
+                    heartRateBackground = if (isAlways) HeartRateBackground.Always else HeartRateBackground.Off,
+                )
+            }
+            val expected = isOn && ((isPageVisible || isAlways) && isWorn || hasApp && allowsApps || isStartedOnOldPage)
+            assertEquals("combination $bits", expected, t.hrmState != BuddyState.INACTIVE)
+            c.change { copy(measureHeartRate = false) }
+            assertEquals("combination $bits, off", BuddyState.INACTIVE, t.hrmState)
+        }
+    }
+
+    @Test
+    fun whoeverLeavesDoesNotStopTheOthers() {
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        assertFalse("The page wants it too", c.request(gymmane).externalSession)
+        c.setPageVisible(false)
+        assertTrue(c.snapshot().externalSession)
+        c.change { copy(heartRateBackground = HeartRateBackground.Always) }
+        c.release(gymmane)
+        assertEquals(1, t.starts)
+        assertEquals(0, t.stops)
+        c.change { copy(heartRateBackground = HeartRateBackground.Off) }
+        assertEquals(1, t.stops)
+    }
+
+    @Test
+    fun appsAreRefusedUntilTheyAreAllowed() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget()
+        val c = coordinator(t)
+        assertTrue(c.request(gymmane).owners.isEmpty())
+        assertFalse(c.acceptsApps)
+        // The general switch has to be on as well
+        preferences = AirPodsPreferences(measureHeartRate = false, allowAppsToMeasure = true)
+        assertTrue(c.request(gymmane).owners.isEmpty())
+        assertEquals(0, t.starts)
+    }
+
+    @Test
+    fun takingThePermissionAwayEndsRequestsAndTellsTheService() {
+        for (off in listOf<AirPodsPreferences.() -> AirPodsPreferences>(
+            { copy(allowAppsToMeasure = false) },
+            { copy(measureHeartRate = false) },
+        )) {
+            preferences = AirPodsPreferences(measureHeartRate = true, allowAppsToMeasure = true)
+            val t = FakeTarget()
+            val c = coordinator(t)
+            var told = 0
+            c.onAppsRefused = { told++ }
+            c.onPreferencesChanged()
+            assertEquals("Nobody to tell", 0, told)
+            c.request(gymmane)
+            c.change { copy(chargingNotifications = true) }
+            assertEquals(0, told)
+            c.change(off)
+            assertEquals(1, told)
+            assertEquals(1, t.stops)
+            assertNull(c.msUntilNextDeadline())
+            // It doesn't come back by itself
+            c.change { AirPodsPreferences(measureHeartRate = true, allowAppsToMeasure = true) }
+            assertEquals(1, t.starts)
+        }
+    }
+
+    @Test
+    fun alwaysPausesWithoutAnAirPodInAnEar() {
+        preferences = HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always)
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        t.isWorn = false
+        c.update()
+        assertEquals(BuddyState.INACTIVE, t.hrmState)
+        t.isWorn = true
+        c.update()
+        assertEquals(2, t.starts)
+    }
+
+    @Test
+    fun itStartsAgainWithGrowingPausesWhenItEndsByItself() {
+        preferences = HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always)
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        val pauses = List(6) {
+            // LibrePods reopened its channel, or no value came
+            t.hrmState = BuddyState.INACTIVE
+            val pause = c.update()!!.inMs
+            val starts = t.starts
+            now += pause - 1
+            c.update()
+            assertEquals(starts, t.starts)
+            now += 1
+            c.update()
+            assertEquals(starts + 1, t.starts)
+            pause
+        }
+        assertEquals(listOf(5_000L, 15_000L, 60_000L, 300_000L, 300_000L, 300_000L), pauses)
+        // A value ends the series
+        t.hrmState = BuddyState.ACTIVE
+        c.update()
+        t.hrmState = BuddyState.INACTIVE
+        assertEquals(5_000L, c.update()!!.inMs)
+        // Putting an AirPod in doesn't wait
+        t.isWorn = false
+        c.update()
+        t.isWorn = true
+        val starts = t.starts
+        c.update()
+        assertEquals(starts + 1, t.starts)
+    }
+
+    @Test
+    fun aFailedStopIsTriedAgain() {
+        val t = FakeTarget().apply { stopSucceeds = false }
+        val c = coordinator(t)
+        c.request(gymmane)
+        c.release(gymmane)
+        assertEquals(1, t.stops)
+        now += c.update()!!.inMs
+        t.stopSucceeds = true
+        c.update()
+        assertEquals(BuddyState.INACTIVE, t.hrmState)
+        assertNull(c.update())
+    }
+
+    // Every 5 Minutes
+
+    private val MINUTE = 60_000L
+
+    private fun rounds() {
+        preferences = HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Every5Minutes)
+    }
+
+    private fun HrmSessionCoordinator.values(t: FakeTarget, count: Int) = repeat(count) {
+        t.hrmState = BuddyState.ACTIVE
+        now += 1_000
+        onHeartRate()
+    }
+
+    @Test
+    fun aRoundTakesFiveValuesAndTheNextOneStartsFiveMinutesLater() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        assertEquals(1, t.starts)
+        now += 6_000
+        c.values(t, 4)
+        assertEquals(0, t.stops)
+        c.values(t, 1)
+        assertEquals(1, t.stops)
+        val next = c.update()!!
+        assertTrue(next.wakesPhone)
+        assertEquals(5 * MINUTE, now + next.inMs)
+        now = 5 * MINUTE - 1
+        c.update()
+        assertEquals(1, t.starts)
+        now = 5 * MINUTE
+        c.update()
+        assertEquals(2, t.starts)
+    }
+
+    @Test
+    fun aRoundThatStallsStillFinishes() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 2)
+        // HeartRateSession starts the stream again by itself after 12 s
+        t.hrmState = BuddyState.WAITING
+        now += 18_000
+        c.update()
+        c.values(t, 3)
+        assertEquals(1, t.starts)
+        assertEquals(1, t.stops)
+        assertEquals(5 * MINUTE, now + c.update()!!.inMs)
+    }
+
+    @Test
+    fun aRoundWithoutValuesGivesUpAndWaitsForTheNext() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        now += 27_000
+        t.hrmState = BuddyState.INACTIVE
+        assertEquals(5 * MINUTE, now + c.update()!!.inMs)
+        now = 5 * MINUTE
+        c.update()
+        assertEquals("No pause on top", 2, t.starts)
+        // Neither values nor an end
+        assertEquals(HrmSessionCoordinator.ROUND_LIMIT_MS, c.update()!!.inMs)
+        now += HrmSessionCoordinator.ROUND_LIMIT_MS
+        c.update()
+        assertEquals(1, t.stops)
+        assertEquals(10 * MINUTE, now + c.update()!!.inMs)
+    }
+
+    @Test
+    fun roundsNeedAnAirPodInAnEar() {
+        rounds()
+        val t = FakeTarget(isWorn = false)
+        val c = coordinator(t)
+        assertNull(c.update())
+        now += 20 * MINUTE
+        t.isWorn = true
+        c.update()
+        assertEquals(1, t.starts)
+        c.values(t, 1)
+        t.isWorn = false
+        assertNull(c.update())
+        assertEquals(1, t.stops)
+    }
+
+    @Test
+    fun aRoundWaitsAfterOthersHaveMeasured() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        now += 3 * MINUTE
+        c.values(t, 10)
+        c.setPageVisible(false)
+        assertEquals("No round right after", 1, t.stops)
+        assertEquals(5 * MINUTE, c.update()!!.inMs)
+        // A page that opens during a round takes over
+        now += 5 * MINUTE
+        c.update()
+        c.setPageVisible(true)
+        c.values(t, 8)
+        assertEquals(2, t.starts)
+        assertEquals(1, t.stops)
+    }
+
+    @Test
+    fun aLateAlarmStartsOneRound() {
+        rounds()
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.update()
+        c.values(t, 5)
+        now += 42 * MINUTE
+        c.update()
+        val started = now
+        c.values(t, 5)
+        assertEquals(2, t.starts)
+        assertEquals(started + 5 * MINUTE, now + c.update()!!.inMs)
     }
 }

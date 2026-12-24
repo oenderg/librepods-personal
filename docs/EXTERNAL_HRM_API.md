@@ -7,6 +7,14 @@ carries **no heart rate data**, only start/stop requests and a coarse state.
 
 > Requires the heart rate feature, which currently lives in the `android/rewrite` branch.
 
+## The user has to allow it
+
+Off by default. LibrePods only accepts requests while **Measure Heart Rate** and **Allow Apps to Measure** are both on
+(AirPods → Privacy & Sensors). Until then every message is answered with `error = not_allowed` and nothing else, so a
+caller can't tell whether AirPods are connected either. When the user turns one of them off, running requests end and
+their holders are sent the same error. They don't come back by themselves: ask again later, for example when your app is
+opened.
+
 ## Mechanism
 
 A bound service using a `Messenger`.
@@ -37,30 +45,27 @@ Every message gets one reply (`what = 100`, `MSG_STATE`) with a `Bundle`:
 | Key | Type | Meaning |
 |---|---|---|
 | `state` | String | `INACTIVE`, `NO_DEVICE`, `WAITING`, `ACTIVE` |
-| `external_session` | Boolean | LibrePods started monitoring for external apps and will stop it |
+| `external_session` | Boolean | LibrePods only measures because external apps asked for it, and will stop afterwards |
 | `holds_request` | Boolean | the caller currently holds a request |
-| `user_stopped` | Boolean | the user turned monitoring off by hand; requests do not restart it |
-| `error` | String | instead of the above: `librepods_service_unavailable`, or `session_expired` (your request was dropped) |
+| `error` | String | instead of the above: `not_allowed` (see above), `librepods_service_unavailable`, or `session_expired` (your request was dropped) |
 
 ## Rules
 
-* Any app may use the API. Requests are keyed by the caller's uid (taken from the uid Android attaches to
-  each message), so apps never mix up their requests, and two apps sharing one uid count as one caller.
-* A start is only sent if monitoring is off. If the user (Heart Rate screen) or the "alert" setting already
-  runs it, LibrePods leaves it alone and **never stops it** on release. With the alert setting on, whatever
-  runs is never considered external, even if a request got there first.
-* Several apps may hold requests; monitoring stops when the last one releases.
+* Requests are keyed by the caller's uid (taken from the uid Android attaches to each message), so apps never mix
+  up their requests, and two apps sharing one uid count as one caller.
+* Monitoring runs while anyone wants it: an app that holds a request, the heart rate page, or the user's setting for
+  the background. It stops when nobody does. Releasing never takes it away from someone else.
 * A caller that holds no request cannot stop anything.
-* A manual stop wins. If the user turns monitoring off on the Heart Rate screen while a request is held, it is
-  not restarted by repeated requests or reconnections (`user_stopped` is true, and holders are sent a
-  `MSG_STATE`). It resumes when the user starts it again, and the next session starts normally once every
-  request is gone.
+* If monitoring ends without a reading, for example because no AirPod is in an ear, LibrePods starts it again after a
+  pause of 5 seconds that grows to 5 minutes, and right away when an AirPod is put in. `state` is `INACTIVE` in between.
 * A request made while no compatible AirPods is connected (`NO_DEVICE`) is remembered and applied when the
   device connects; after a Bluetooth drop, or if LibrePods' main service restarts, it is re-applied on
   reconnection.
-* Release happens automatically when the client unbinds or dies.
-* Each caller has one deadline of 8 hours, set when it first asks. Asking again does not move it. When it
-  passes, the request is dropped and the client is sent `MSG_STATE` with `error = session_expired`.
+* **Send `MSG_RELEASE` before you unbind.** Android only tells LibrePods when the *last* client unbinds, so while another
+  app is bound, your request would stay until its deadline. The last unbind and the death of your process release it
+  automatically.
+* Each caller has one deadline of 8 hours, set when it first asks, counted while the phone sleeps too. Asking again
+  does not move it. When it passes, the request is dropped and the client is sent `MSG_STATE` with `error = session_expired`.
 * A client that is already dead when it asks is ignored, so it can never become an owner nobody can release.
 
 ## Client sketch
@@ -77,6 +82,6 @@ service.send(Message.obtain(null, 2).also { it.replyTo = myMessenger })   // rel
 
 * If LibrePods' foreground service is not running, Android may refuse to start it from the background; the
   reply is then `librepods_service_unavailable`. LibrePods normally runs from boot.
-* There is no caller restriction yet: the service is exported without a permission, so any installed app can
-  ask LibrePods to run heart rate monitoring and can read whether AirPods are connected and heart rate is
-  coming in. It can never stop a session it did not start.
+* The permission counts for all apps at once: LibrePods doesn't ask for each one.
+* Health Connect gets a record per minute. While an app holds a request, the record of the current minute is updated
+  about every 12 seconds. The user can turn this off with "Save to Health Connect".
