@@ -214,7 +214,7 @@ private fun AudioAndRoutingSubPage(state: LibrePodsUiState, device: DeviceUiStat
                     checked = settings.disconnectWhenNotWearing == true,
                     onCheckedChange = { change(SettingChange.DisconnectWhenNotWearing(it)) },
                     dark = dark,
-                    subtitle = missing?.let { stringResource(it) } ?: SettingSpecs.DisconnectWhenNotWearing.subtitle(),
+                    subtitle = missing?.let { stringResource(it) },
                     enabled = missing == null,
                 )
             }
@@ -1053,7 +1053,7 @@ private fun MicrophoneSubPage(state: LibrePodsUiState, device: DeviceUiState?, a
 /** Matches IMG_0335 — Hearing Health */
 @Composable
 private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?, dark: Boolean) {
-    val reductionReady = isReady(SettingSpecs.LoudSoundReduction)
+    val reductionReady = SettingSpecs.LoudSoundReduction.isReady
     val protection = when {
         device?.settings?.en352 == true || (reductionReady && state.loudSoundReduction) -> R.string.lpui_on
         reductionReady -> R.string.lpui_off
@@ -1098,7 +1098,7 @@ private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?
 @Composable
 private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     val showEn352Sheet = remember { mutableStateOf(false) }
-    val reductionReady = isReady(SettingSpecs.LoudSoundReduction)
+    val reductionReady = SettingSpecs.LoudSoundReduction.isReady
 
     @Composable
     fun LoudSoundReductionGroup() = SettingGroup(
@@ -1320,8 +1320,8 @@ private fun LabeledSlider(
 /** Matches IMG_0340 — Controls & Gestures */
 @Composable
 private fun ControlsAndGesturesSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
-    val assistantReady = isReady(SettingSpecs.HoldForAssistant)
-    val cameraReady = isReady(SettingSpecs.CameraRemote)
+    val assistantReady = SettingSpecs.HoldForAssistant.isReady
+    val cameraReady = SettingSpecs.CameraRemote.isReady
     SubPageScaffold(SubRoute.ControlsAndGestures, dark, onBack = { state.pop() }) {
         val settings = device?.settings ?: return@SubPageScaffold
 
@@ -1420,7 +1420,7 @@ private fun PressAndHoldSubPage(
     actions: DeviceActions,
     dark: Boolean,
 ) {
-    val assistantReady = isReady(SettingSpecs.HoldForAssistant)
+    val assistantReady = SettingSpecs.HoldForAssistant.isReady
     val action = state.pressHoldAction(isLeft, assistantReady)
     val modes = device?.listeningMode?.holdModes.orEmpty()
     val chosen = device?.settings?.holdModes.orEmpty().intersect(modes.toSet())

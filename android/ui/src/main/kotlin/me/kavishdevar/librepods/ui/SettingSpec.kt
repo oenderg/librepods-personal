@@ -26,7 +26,7 @@ class SettingSpec(
     val needsConnection: Boolean = page.tab == MainTab.AirPods,
     /** True until it does something outside the demo. */
     val demoOnly: Boolean = false,
-    /** True until it works outside the demo. There it's listed, but greyed out with "Not available yet". */
+    /** True until it works with real AirPods. It's listed, but greyed out with "Not available yet". */
     val notReady: Boolean = false,
     /** The switch only shows on with it. */
     val permission: AppPermission? = null,
@@ -44,7 +44,7 @@ class SettingSpec(
         reveal?.shown?.invoke(state, device) ?: true
 
     /** False if it's only listed as not available yet. */
-    internal fun isReady(host: LibrePodsUiHost): Boolean = !notReady || host.demoTools != null
+    internal val isReady: Boolean get() = !notReady
 }
 
 class SettingBadge(val color: Color, val icon: @Composable () -> ImageVector)
@@ -56,7 +56,7 @@ class SettingBadge(val color: Color, val icon: @Composable () -> ImageVector)
 internal fun SettingSpec.isAvailable(host: LibrePodsUiHost, device: DeviceUiState?): Boolean {
     if (page is SubRoute) {
         val link = SettingSpecs.opening(page) ?: return false
-        if (!link.isReady(host) || !link.isAvailable(host, device)) return false
+        if (!link.isReady || !link.isAvailable(host, device)) return false
     }
     return isOffered(host, device)
 }
@@ -66,7 +66,7 @@ private fun SettingSpec.isOffered(host: LibrePodsUiHost, device: DeviceUiState?)
     if (demoOnly && host.demoTools == null || !offeredBy(host)) return false
     // Without any AirPods the model is unknown: search lists the setting, but asks to connect them
     if (device == null) return needsConnection || page.tab != MainTab.AirPods
-    return supportedBy(device) && (opens == null || !isReady(host) || host.hasContent(opens, device))
+    return supportedBy(device) && (opens == null || !isReady || host.hasContent(opens, device))
 }
 
 /** False if the page would be empty with this device. */

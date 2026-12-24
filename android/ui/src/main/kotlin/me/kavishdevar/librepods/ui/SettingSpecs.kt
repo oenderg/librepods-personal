@@ -169,7 +169,6 @@ object SettingSpecs {
         key = "disconnect_when_not_wearing",
         title = R.string.lpui_disconnect_when_not_wearing,
         page = SubRoute.AudioAndRouting,
-        description = R.string.lpui_disconnect_when_not_wearing_description,
         keywords = R.string.lpui_disconnect_when_not_wearing_keywords,
         supportedBy = { it.settings.disconnectWhenNotWearing != null },
     )

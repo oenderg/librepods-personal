@@ -179,7 +179,7 @@ internal fun SearchSubPage(
         keyboardController?.hide()
         val setting = entry.setting.let { if (it.isShown(state, device)) it else it.reveal?.by() ?: it }
         // The page behind a link that isn't ready can't be opened, so it leads to the row
-        val opens = setting.opens.takeIf { setting.isReady(state.host) }
+        val opens = setting.opens.takeIf { setting.isReady }
         val page = opens ?: setting.page
         state.requestHighlight(setting.key.takeIf { opens == null })
         when (page) {
@@ -383,7 +383,7 @@ internal fun SearchSubPage(
                             NavRow(
                                 title = entry.title,
                                 subtitle = when {
-                                    !entry.setting.isReady(state.host) ->
+                                    !entry.setting.isReady ->
                                         stringResource(R.string.lpui_search_not_available_yet, entry.breadcrumb)
                                     blocked -> stringResource(R.string.lpui_search_connect_first, entry.breadcrumb)
                                     else -> entry.breadcrumb

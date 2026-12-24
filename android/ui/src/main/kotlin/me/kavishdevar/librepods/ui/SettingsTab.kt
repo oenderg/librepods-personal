@@ -89,7 +89,7 @@ internal fun SettingsTab(
             setting = SettingSpecs.Overlays,
             value = stringResource(
                 when {
-                    app.liveUpdateChip && isReady(SettingSpecs.LiveUpdateChip) -> R.string.lpui_overlays_live_chip
+                    app.liveUpdateChip && SettingSpecs.LiveUpdateChip.isReady -> R.string.lpui_overlays_live_chip
                     app.island && host.isGranted(AppPermission.DisplayOverApps) -> R.string.lpui_overlays_island
                     app.proximityCard && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
                     else -> R.string.lpui_off

@@ -181,9 +181,11 @@ class SettingRowsTest {
         }
         assertEquals(emptyList<String>(), SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key })
 
-        val missing = SettingSpecs.all.groupBy { it.page }.flatMap { (page, settings) ->
+        // Its page can't be opened until it's ready
+        val reachable = SettingSpecs.all.filter { it.page != SettingSpecs.TransparencyCustomization.opens }
+        val missing = reachable.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
-            settings.filterNot { if (it.opens == null) lightsUp(it) else opens(it) }
+            settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
         }
         assertEquals(emptyList<String>(), missing.map { it.key })
     }
@@ -208,7 +210,7 @@ class SettingRowsTest {
     fun outsideTheDemoUnfinishedSettingsAreGreyedOut() {
         isDemo = false
         showPages()
-        val notReady = SettingSpecs.all.filterNot { it.isReady(host) }
+        val notReady = SettingSpecs.all.filterNot { it.isReady }
         assertEquals(7, notReady.size)
         for (setting in notReady) {
             open(setting.page)

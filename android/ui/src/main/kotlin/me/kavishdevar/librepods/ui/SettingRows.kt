@@ -52,13 +52,9 @@ internal fun isAvailable(setting: SettingSpec): Boolean {
     return available
 }
 
-/** False if the setting is only listed as not available yet. */
-@Composable
-internal fun isReady(setting: SettingSpec): Boolean = setting.isReady(LocalSettingScope.current.state.host)
-
 @Composable
 internal fun SettingSpec.subtitle(): String? =
-    if (isReady(this)) description?.let { stringResource(it) } else stringResource(R.string.lpui_not_available_yet)
+    if (isReady) description?.let { stringResource(it) } else stringResource(R.string.lpui_not_available_yet)
 
 internal class SettingGroupScope {
     internal val rows = mutableListOf<Pair<SettingSpec?, @Composable () -> Unit>>()
@@ -91,7 +87,7 @@ internal fun SettingGroup(title: String? = null, footer: String? = null, build: 
 fun SettingSlot(setting: SettingSpec, dark: Boolean, content: @Composable () -> Unit) {
     if (!isAvailable(setting)) return
     // Search opens the page behind a link instead of pointing at the link
-    if (setting.opens != null && isReady(setting)) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
+    if (setting.opens != null && setting.isReady) content() else HighlightSlot(setting.key, LocalSettingScope.current.state, dark, content)
 }
 
 @Composable
@@ -103,7 +99,7 @@ internal fun SwitchRow(
     subtitle: String? = setting.subtitle(),
     enabled: Boolean = true,
 ) {
-    val ready = isReady(setting)
+    val ready = setting.isReady
     val host = LocalSettingScope.current.state.host
     val permission = setting.permission
     val switch = PermissionSwitch(on = checked && ready, isGranted = permission == null || host.isGranted(permission))
@@ -129,7 +125,7 @@ internal fun <T : Any> DropdownRow(
     dark: Boolean,
     onSelect: (T) -> Unit,
 ) {
-    if (!isReady(setting)) {
+    if (!setting.isReady) {
         SettingSlot(setting, dark) {
             NavRow(title = stringResource(setting.title), dark = dark, subtitle = setting.subtitle(), enabled = false)
         }
@@ -161,7 +157,7 @@ internal fun NavRow(
     onClick: (() -> Unit)? = null,
 ) {
     val scope = LocalSettingScope.current
-    val ready = isReady(setting)
+    val ready = setting.isReady
     SettingSlot(setting, dark) {
         NavRow(
             title = title,

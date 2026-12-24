@@ -96,8 +96,9 @@ class SettingSpecsTest {
     // Availability
 
     @Test
-    fun demoOffersEverything() {
-        assertEquals(SettingSpecs.all.toSet() - SettingSpecs.NewDesign, offered(demo, fullDevice))
+    fun demoOffersEverythingThatCanBeOpened() {
+        val behindUnfinishedPage = SettingSpecs.all.filter { it.page == SettingSpecs.TransparencyCustomization.opens }.toSet()
+        assertEquals(SettingSpecs.all.toSet() - behindUnfinishedPage - SettingSpecs.NewDesign, offered(demo, fullDevice))
     }
 
     @Test
@@ -108,8 +109,6 @@ class SettingSpecsTest {
                 "connect_to_this_phone", "phone_call_routing", "media_audio_routing", "only_connect_by_rules",
                 "hi_res_mic", "hi_res_mic_bluetooth_apps",
                 "hearing_assistance", "heart_rate",
-                "transparency_amplification", "transparency_balance", "transparency_tone",
-                "transparency_ambient_noise_reduction",
                 "ui_experiments", "show_hero_switcher", "always_custom_airpods_tab_icon", "tabler_airpods_solid_tips",
                 "always_custom_devices_tab_icon", "show_volume_slider",
             ),
@@ -119,7 +118,7 @@ class SettingSpecsTest {
 
     @Test
     fun whatIsNotReadyStaysListed() {
-        val notReady = SettingSpecs.all.filterNot { it.isReady(libRePods) }
+        val notReady = SettingSpecs.all.filterNot { it.isReady }
         assertEquals(
             setOf(
                 "charging_case_sounds", "loud_sound_reduction", "transparency_customization", "press_hold_assistant",
@@ -128,7 +127,7 @@ class SettingSpecsTest {
             keys(notReady.toSet()),
         )
         assertTrue(offered(libRePods, fullDevice).containsAll(notReady))
-        assertTrue(SettingSpecs.all.all { it.isReady(demo) })
+        assertTrue(offered(demo, fullDevice).containsAll(notReady))
         // AirPods that can't have them don't list them either
         val noStem = fullDevice.copy(
             info = fullDevice.info.copy(supportsLoudSoundReduction = false),
@@ -136,7 +135,7 @@ class SettingSpecsTest {
         )
         assertEquals(
             setOf("charging_notifications", "live_update_chip"),
-            keys(offered(libRePods, noStem).filterNot { it.isReady(libRePods) }.toSet()),
+            keys(offered(libRePods, noStem).filterNot { it.isReady }.toSet()),
         )
     }
 

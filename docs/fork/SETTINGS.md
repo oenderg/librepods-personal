@@ -51,7 +51,7 @@ These decide both about the row and about search:
 
 - `supportedBy`: whether the AirPods have it, such as `{ it.equalizer != null }`.
 - `demoOnly`: it doesn't do anything real yet. Only the demo has it. Remove this once it's connected in LibrePods.
-- `notReady`: like `demoOnly`, but LibrePods lists it too, greyed out with "Not available yet". Remove this once it works there.
+- `notReady`: it doesn't work yet. LibrePods and the demo list it greyed out with "Not available yet". Remove this once it works in LibrePods.
 - `reveal`: another setting has to be changed first. Use `SettingSpecs.WindReduction.isShown(state)` for the row. Search still lists it, and leads to the other setting while it's hidden.
 - `offeredBy`: whether this app has it at all.
 - An empty page: a row that opens a page with nothing on it is left out. The host's own links to old pages (`hostRows`, at the end of a page) count as something.

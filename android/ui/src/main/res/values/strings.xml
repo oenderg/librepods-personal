@@ -168,7 +168,6 @@
     <string name="lpui_automatic_ear_detection_description">Automatically transfer audio to your AirPods when placed in your ears</string>
     <string name="lpui_automatic_ear_detection_keywords">in ear, ear sensor, auto pause, wear detection</string>
     <string name="lpui_disconnect_when_not_wearing">Disconnect When Not Wearing</string>
-    <string name="lpui_disconnect_when_not_wearing_description">Disconnect audio when you take out both AirPods. Their settings stay available.</string>
     <string name="lpui_disconnect_when_not_wearing_needs_ear_detection">Needs Automatic Ear Detection</string>
     <string name="lpui_disconnect_when_not_wearing_needs_root_module">Needs the LibrePods root module</string>
     <string name="lpui_disconnect_when_not_wearing_keywords">take out, both out, release audio, wear detection</string>
