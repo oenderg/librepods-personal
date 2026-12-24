@@ -299,13 +299,16 @@ interface DeviceActions {
 
 private val MissingBattery = BatteryReading(percent = 0, stale = true)
 
+/** Drawn as an empty ring without a number. */
+internal val BatteryReading.isUnknown: Boolean get() = this === MissingBattery
+
 internal fun BatteryReading?.orMissing(): BatteryReading = this ?: MissingBattery
 
 internal val BatteryReading.number: String
-    get() = if (this === MissingBattery) "–" else "$percent"
+    get() = if (isUnknown) "" else "$percent"
 
 internal val BatteryReading.label: String
-    @Composable get() = if (this === MissingBattery) "–" else percentText(percent)
+    @Composable get() = if (isUnknown) "" else percentText(percent)
 
 @Composable
 internal fun percentText(percent: Int): String = stringResource(R.string.lpui_percent, percent)
@@ -315,12 +318,15 @@ internal val DeviceBattery.podsCombined: Boolean
     get() {
         val left = left.orMissing()
         val right = right.orMissing()
-        return left.charge == right.charge && left.stale == right.stale &&
+        return left.isUnknown == right.isUnknown && left.charge == right.charge && left.stale == right.stale &&
             abs(left.percent - right.percent) <= 5
     }
 
 internal val DeviceBattery.combinedPods: BatteryReading
     get() = listOf(left.orMissing(), right.orMissing()).minBy { it.percent }
+
+/** Whether there is anything to show where unknown parts are left out. */
+internal val DeviceBattery.isKnown: Boolean get() = listOfNotNull(left, right, case, headset).isNotEmpty()
 
 internal fun DeviceBattery.asStale(): DeviceBattery = DeviceBattery(
     left = left?.asStale(),

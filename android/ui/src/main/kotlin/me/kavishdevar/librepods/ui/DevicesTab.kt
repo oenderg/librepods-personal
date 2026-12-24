@@ -357,7 +357,7 @@ private fun DeviceStatusCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
+                if (device.battery.isKnown) Spacer(Modifier.height(4.dp))
                 DeviceCompactBatteryRow(
                     info = device.info,
                     battery = device.battery,
@@ -510,6 +510,7 @@ private fun DeviceStatusCard(
     }
 }
 
+/** Parts without a known level are left out. */
 @Composable
 internal fun DeviceCompactBatteryRow(
     info: DeviceInfo,
@@ -522,7 +523,7 @@ internal fun DeviceCompactBatteryRow(
             CompactBatteryChip(
                 icon = LpDeviceIcons.AirPodsMax,
                 contentDescription = info.name,
-                reading = battery.headset.orMissing(),
+                reading = battery.headset,
                 dark = dark,
                 iconHeight = 14.dp,
             )
@@ -531,7 +532,7 @@ internal fun DeviceCompactBatteryRow(
                 CompactBatteryChip(
                     icon = LpDeviceIcons.AirPodsProPair,
                     contentDescription = stringResource(R.string.lpui_airpods),
-                    reading = battery.combinedPods,
+                    reading = battery.combinedPods.takeUnless { it.isUnknown },
                     dark = dark,
                     iconHeight = 14.dp,
                 )
@@ -539,27 +540,25 @@ internal fun DeviceCompactBatteryRow(
                 CompactBatteryChip(
                     icon = if (usePodIcons) LpDeviceIcons.AirPodsProLeft else LpDeviceIcons.LeftCircleFill,
                     contentDescription = stringResource(R.string.lpui_left),
-                    reading = battery.left.orMissing(),
+                    reading = battery.left,
                     dark = dark,
                     iconHeight = if (usePodIcons) 14.dp else 13.dp,
                 )
                 CompactBatteryChip(
                     icon = if (usePodIcons) LpDeviceIcons.AirPodsProRight else LpDeviceIcons.RightCircleFill,
                     contentDescription = stringResource(R.string.lpui_right),
-                    reading = battery.right.orMissing(),
+                    reading = battery.right,
                     dark = dark,
                     iconHeight = if (usePodIcons) 14.dp else 13.dp,
                 )
             }
-            if (battery.case != null) {
-                CompactBatteryChip(
-                    icon = LpDeviceIcons.AirPodsPro3CaseFill,
-                    contentDescription = stringResource(R.string.lpui_case),
-                    reading = battery.case,
-                    dark = dark,
-                    iconHeight = 12.5.dp,
-                )
-            }
+            CompactBatteryChip(
+                icon = LpDeviceIcons.AirPodsPro3CaseFill,
+                contentDescription = stringResource(R.string.lpui_case),
+                reading = battery.case,
+                dark = dark,
+                iconHeight = 12.5.dp,
+            )
         }
     }
 }
@@ -568,10 +567,11 @@ internal fun DeviceCompactBatteryRow(
 internal fun CompactBatteryChip(
     icon: ImageVector,
     contentDescription: String,
-    reading: BatteryReading,
+    reading: BatteryReading?,
     dark: Boolean,
     iconHeight: androidx.compose.ui.unit.Dp = 13.dp,
 ) {
+    if (reading == null) return
     val stale = reading.stale
     val subColor = when {
         stale -> if (dark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.28f)

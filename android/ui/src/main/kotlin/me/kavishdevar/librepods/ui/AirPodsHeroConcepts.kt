@@ -446,7 +446,7 @@ internal fun Ios26HeroHeader(
     val staleLabelColor = if (dark) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.30f)
     val left = battery.left.orMissing()
     val right = battery.right.orMissing()
-    val case = battery.case
+    val case = battery.case.orMissing()
     val headset = battery.headset.orMissing()
     val podsCombined = battery.podsCombined
     val podGap by animateDpAsState(
@@ -509,7 +509,7 @@ internal fun Ios26HeroHeader(
             // Left + Right AirPods unit (smoothly slides closer when combined, apart when split)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.weight(if (case != null) podsWeight else 1f),
+                modifier = Modifier.weight(podsWeight),
             ) {
                 Box(
                     modifier = Modifier.height(82.dp),
@@ -599,12 +599,14 @@ internal fun Ios26HeroHeader(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = LpDeviceIcons.LeftCircleFill,
-                                        contentDescription = stringResource(R.string.lpui_left),
-                                        tint = leftTxtColor,
-                                        modifier = Modifier.size(14.5.dp),
-                                    )
+                                    if (!left.isUnknown) {
+                                        Icon(
+                                            imageVector = LpDeviceIcons.LeftCircleFill,
+                                            contentDescription = stringResource(R.string.lpui_left),
+                                            tint = leftTxtColor,
+                                            modifier = Modifier.size(14.5.dp),
+                                        )
+                                    }
                                     Text(
                                         text = left.label,
                                         fontSize = 13.sp,
@@ -626,12 +628,14 @@ internal fun Ios26HeroHeader(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = LpDeviceIcons.RightCircleFill,
-                                        contentDescription = stringResource(R.string.lpui_right),
-                                        tint = rightTxtColor,
-                                        modifier = Modifier.size(14.5.dp),
-                                    )
+                                    if (!right.isUnknown) {
+                                        Icon(
+                                            imageVector = LpDeviceIcons.RightCircleFill,
+                                            contentDescription = stringResource(R.string.lpui_right),
+                                            tint = rightTxtColor,
+                                            modifier = Modifier.size(14.5.dp),
+                                        )
+                                    }
                                     Text(
                                         text = right.label,
                                         fontSize = 13.sp,
@@ -646,51 +650,51 @@ internal fun Ios26HeroHeader(
             }
 
             // Charging Case 
-            if (case != null) {
-                val caseTxtColor by animateColorAsState(
-                    targetValue = if (case.stale) staleLabelColor else labelColor,
-                    label = "caseLbl",
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .batteryTap(BatteryPart.Case, onBatteryTap),
+            val caseTxtColor by animateColorAsState(
+                targetValue = if (case.stale) staleLabelColor else labelColor,
+                label = "caseLbl",
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .weight(1f)
+                    .batteryTap(BatteryPart.Case, onBatteryTap),
+            ) {
+                Box(
+                    modifier = Modifier.height(82.dp),
+                    contentAlignment = Alignment.BottomCenter,
                 ) {
-                    Box(
+                    Image(
+                        painter = painterResource(info.images.case),
+                        contentDescription = stringResource(R.string.lpui_charging_case),
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.height(82.dp),
-                        contentAlignment = Alignment.BottomCenter,
-                    ) {
-                        Image(
-                            painter = painterResource(info.images.case),
-                            contentDescription = stringResource(R.string.lpui_charging_case),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.height(82.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    BatteryRing(
-                        reading = case,
-                        dark = dark,
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
+                }
+                Spacer(Modifier.height(12.dp))
+                BatteryRing(
+                    reading = case,
+                    dark = dark,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!case.isUnknown) {
                         Icon(
                             imageVector = LpDeviceIcons.AirPodsPro3CaseFill,
                             contentDescription = stringResource(R.string.lpui_case),
                             tint = caseTxtColor,
                             modifier = Modifier.size(width = 17.5.dp, height = 13.5.dp),
                         )
-                        Text(
-                            text = case.label,
-                            fontSize = 13.sp,
-                            color = caseTxtColor,
-                            fontWeight = FontWeight.Medium,
-                        )
                     }
+                    Text(
+                        text = case.label,
+                        fontSize = 13.sp,
+                        color = caseTxtColor,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
             }
@@ -721,7 +725,7 @@ internal fun KaseHeroCard(
 ) {
     val left = battery.left.orMissing()
     val right = battery.right.orMissing()
-    val case = battery.case
+    val case = battery.case.orMissing()
     val headset = battery.headset.orMissing()
     val content: @Composable () -> Unit = {
         Column(
@@ -751,7 +755,7 @@ internal fun KaseHeroCard(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.height(106.dp),
                     )
-                    if (case != null) {
+                    if (!info.overEar) {
                         Image(
                             painter = painterResource(info.images.case),
                             contentDescription = stringResource(R.string.lpui_charging_case),
@@ -789,14 +793,12 @@ internal fun KaseHeroCard(
                         dark = dark,
                         modifier = Modifier.batteryTap(BatteryPart.Right, onBatteryTap),
                     )
-                    if (case != null) {
-                        KaseBatteryRing(
-                            label = stringResource(R.string.lpui_case),
-                            reading = case,
-                            dark = dark,
-                            modifier = Modifier.batteryTap(BatteryPart.Case, onBatteryTap),
-                        )
-                    }
+                    KaseBatteryRing(
+                        label = stringResource(R.string.lpui_case),
+                        reading = case,
+                        dark = dark,
+                        modifier = Modifier.batteryTap(BatteryPart.Case, onBatteryTap),
+                    )
                 }
             }
         }
@@ -850,15 +852,17 @@ private fun KaseBatteryRing(
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
-                drawArc(
-                    color = arcColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
+                if (percent > 0) {
+                    drawArc(
+                        color = arcColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -868,13 +872,15 @@ private fun KaseBatteryRing(
                         fontWeight = FontWeight.Bold,
                         color = textColor,
                     )
-                    Text(
-                        text = "%",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = subTextColor,
-                        modifier = Modifier.padding(bottom = 2.dp, start = 1.dp),
-                    )
+                    if (!reading.isUnknown) {
+                        Text(
+                            text = "%",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = subTextColor,
+                            modifier = Modifier.padding(bottom = 2.dp, start = 1.dp),
+                        )
+                    }
                 }
                 if (charging && !stale) {
                     Icon(
@@ -887,7 +893,7 @@ private fun KaseBatteryRing(
             }
         }
         Text(
-            text = label,
+            text = if (reading.isUnknown) "" else label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = subTextColor,
@@ -908,7 +914,7 @@ internal fun StudioHeroCard(
 ) {
     val left = battery.left.orMissing()
     val right = battery.right.orMissing()
-    val case = battery.case
+    val case = battery.case.orMissing()
     val headset = battery.headset.orMissing()
     val pageColors = CouiPageDefaults.themeColors(dark)
     val green = if (dark) Color(0xFF30D158) else IosGreen
@@ -956,7 +962,7 @@ internal fun StudioHeroCard(
                 }
             }
 
-            if (case != null) {
+            if (!info.overEar) {
                 Divider()
 
                 val caseBarColor = when {
@@ -1075,15 +1081,17 @@ private fun BudInRingStat(
                     size = arcSize,
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
-                drawArc(
-                    color = green,
-                    startAngle = -90f,
-                    sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
+                if (percent > 0) {
+                    drawArc(
+                        color = green,
+                        startAngle = -90f,
+                        sweepAngle = 360f * (percent.coerceIn(0, 100) / 100f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
             }
             Image(
                 painter = painterResource(drawableRes),
@@ -1096,12 +1104,14 @@ private fun BudInRingStat(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = sideIcon,
-                contentDescription = contentDescription,
-                tint = labelColor,
-                modifier = Modifier.size(15.dp),
-            )
+            if (!reading.isUnknown) {
+                Icon(
+                    imageVector = sideIcon,
+                    contentDescription = contentDescription,
+                    tint = labelColor,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
             if (charging && !stale) {
                 Icon(
                     imageVector = AppIcons.MaterialBolt,

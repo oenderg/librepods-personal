@@ -368,6 +368,7 @@
     <string name="lpui_longest">Longest</string>
 
     <!-- Battery -->
+    <string name="lpui_battery_level_unknown">Battery level unknown</string>
     <string name="lpui_battery">Battery</string>
     <string name="lpui_battery_footer">AirPods batteries, like all rechargeable batteries, have a limited lifespan and may eventually need to be serviced or recycled.</string>
     <string name="lpui_optimized_charge_limit">Optimized Charge Limit</string>

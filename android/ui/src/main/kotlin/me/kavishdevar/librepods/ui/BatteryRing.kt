@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
@@ -90,8 +92,11 @@ internal fun BatteryRing(
     )
 
     val diameter = 36.dp
+    val unknown = stringResource(R.string.lpui_battery_level_unknown)
     Box(
-        modifier = Modifier.size(diameter),
+        modifier = Modifier
+            .size(diameter)
+            .then(if (reading.isUnknown) Modifier.semantics { contentDescription = unknown } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(diameter)) {

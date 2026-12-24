@@ -85,11 +85,17 @@ class DeviceUiStateTest {
     }
 
     @Test
-    fun missingBatteryIsShownAsUnknown() {
+    fun anUnknownLevelHasNoNumberAndItsOwnRing() {
         val onePod = DeviceBattery(left = BatteryReading(4))
         assertFalse(onePod.podsCombined)
-        assertEquals("–", onePod.right.orMissing().number)
-        assertEquals("–", DeviceBattery().combinedPods.number)
+        assertEquals("", onePod.right.orMissing().number)
+        assertFalse(onePod.left.orMissing().isUnknown)
+        // Close to 0% and just as old, but known
+        assertFalse(DeviceBattery(left = BatteryReading(3, stale = true)).podsCombined)
+        assertTrue(DeviceBattery().podsCombined)
+        assertTrue(DeviceBattery().combinedPods.isUnknown)
+        assertFalse(DeviceBattery().isKnown)
+        assertTrue(DeviceBattery(case = BatteryReading(3, stale = true)).isKnown)
     }
 
     @Test

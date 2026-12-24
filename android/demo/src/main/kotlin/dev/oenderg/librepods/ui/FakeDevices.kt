@@ -164,6 +164,7 @@ private val LeftLooks = listOf(
     charging(96),
     BatteryReading(16), // low battery red
     BatteryReading(82, stale = true),
+    null, // not known yet
 )
 
 private val RightLooks = listOf(
@@ -172,6 +173,7 @@ private val RightLooks = listOf(
     optimized(78), // shares one ring with the left pod at 76% on optimized charging
     charging(97), // shares one ring with the left pod at 96% charging
     BatteryReading(84, stale = true), // shares one ring with the left pod at 82% stale
+    null, // not known yet
 )
 
 private val CaseLooks = listOf(
@@ -181,6 +183,7 @@ private val CaseLooks = listOf(
     BatteryReading(62),
     BatteryReading(15),
     BatteryReading(74, stale = true), // lid closed
+    null, // not known yet
 )
 
 private val InitialListening = ListeningModeState(mode = ListeningMode.Adaptive, adaptiveLevel = 0.55f)
