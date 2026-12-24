@@ -26,10 +26,11 @@ class LibrePodsCommonSettingsTest {
 
     private var access = PhoneAccess()
     private val module = ModulePrefs()
+    private var hasHealthConnect = true
     private val airPodsPrefs = FakePreferences()
 
     private fun settings(prefs: FakePreferences, module: ModulePrefs = this.module) =
-        LibrePodsCommonSettings(prefs, airPodsPrefs, module) { access }
+        LibrePodsCommonSettings(prefs, airPodsPrefs, module, { access }, { hasHealthConnect })
 
     @Test
     fun nothingSavedMeansTheDefaultsOfTheMicManager() {
@@ -138,6 +139,24 @@ class LibrePodsCommonSettingsTest {
             assertEquals(mapOf(key to saved), airPodsPrefs.values)
             assertEquals(value, settings(FakePreferences()).values.heartRate)
         }
+    }
+
+    @Test
+    fun savingToHealthConnectIsOnOnceItIsAllowed() {
+        hasHealthConnect = false
+        val settings = settings(FakePreferences())
+        assertEquals(false, settings.values.heartRate.healthConnect)
+        hasHealthConnect = true
+        settings.refresh()
+        assertEquals(true, settings.values.heartRate.healthConnect)
+        settings.update { it.copy(heartRate = it.heartRate.copy(measure = true)) }
+        assertEquals("Not decided by that", setOf("measure_heart_rate"), airPodsPrefs.values.keys)
+        settings.update { it.copy(heartRate = it.heartRate.copy(healthConnect = false)) }
+        assertEquals(false, settings.values.heartRate.healthConnect)
+        // Turned on without the permission: it asks, and stays on
+        hasHealthConnect = false
+        settings.update { it.copy(heartRate = it.heartRate.copy(healthConnect = true)) }
+        assertEquals(true, settings.values.heartRate.healthConnect)
     }
 
     @Test

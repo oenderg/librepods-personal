@@ -152,6 +152,7 @@ internal fun <T : Any> DropdownRow(
     options: List<T>,
     labelFor: @Composable (T) -> String,
     dark: Boolean,
+    enabled: Boolean = true,
     onSelect: (T) -> Unit,
 ) {
     if (!setting.isReady) {
@@ -168,6 +169,7 @@ internal fun <T : Any> DropdownRow(
             labelFor = labelFor,
             dark = dark,
             subtitle = setting.description?.let { stringResource(it) },
+            enabled = enabled,
             onSelect = onSelect,
         )
     }

@@ -413,11 +413,10 @@ class AirPodsPageMappingTest {
     }
 
     @Test
-    fun aPageThatIsNotConnectedHasOneOldPage() {
+    fun everyPageWorksWithRealAirPods() {
         val pages = SettingSpecs.all.filter { !it.demoOnly && !it.notReady }.mapNotNull { it.opens }
             .filter { route -> generateSequence<Page>(route) { it.parent }.last() == MainTab.AirPods }
-        assertEquals(listOf(SubRoute.PrivacyAndSensors), pages.filter { it !in ConnectedPages })
-        assertEquals(listOf(OldPage.HeartRate), oldPages(SubRoute.PrivacyAndSensors, AirPodsModel.AIRPODS_PRO_3))
+        assertEquals(emptyList<SubRoute>(), pages.filter { it !in ConnectedPages })
     }
 
     @Test

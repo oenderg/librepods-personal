@@ -599,7 +599,4 @@ class LibrePodsUiState(
     var leftPressHoldAction by mutableStateOf(PressHoldAction.ListeningMode)
     var rightPressHoldAction by mutableStateOf(PressHoldAction.ListeningMode)
     var cameraRemoteAction by mutableStateOf(CameraRemoteAction.PressOnce)
-
-    // Battery & Privacy (IMG_0347, IMG_0349)
-    var heartRateSensorEnabled by mutableStateOf(true)
 }

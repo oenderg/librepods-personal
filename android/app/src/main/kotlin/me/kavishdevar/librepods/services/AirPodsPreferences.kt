@@ -34,11 +34,12 @@ internal data class AirPodsPreferences(
         private const val SAVE_TO_HEALTH_CONNECT = "save_to_health_connect"
         private const val ALLOW_APPS_TO_MEASURE = "allow_apps_to_measure"
 
-        fun read(prefs: SharedPreferences) = AirPodsPreferences(
+        /** [saveToHealthConnect] counts until the user has decided. */
+        fun read(prefs: SharedPreferences, saveToHealthConnect: Boolean = true) = AirPodsPreferences(
             chargingNotifications = prefs.getBoolean(CHARGING_NOTIFICATIONS, false),
             measureHeartRate = prefs.getBoolean(MEASURE_HEART_RATE, false),
             heartRateBackground = HeartRateBackground.fromKey(prefs.getString(HEART_RATE_BACKGROUND, null)),
-            saveToHealthConnect = prefs.getBoolean(SAVE_TO_HEALTH_CONNECT, true),
+            saveToHealthConnect = prefs.getBoolean(SAVE_TO_HEALTH_CONNECT, saveToHealthConnect),
             allowAppsToMeasure = prefs.getBoolean(ALLOW_APPS_TO_MEASURE, false),
         )
 

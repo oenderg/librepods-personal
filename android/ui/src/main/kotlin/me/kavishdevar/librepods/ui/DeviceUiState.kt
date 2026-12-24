@@ -6,6 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /*
  * Everything the shared screens know about AirPods. The host app builds these from its own source
@@ -141,6 +143,10 @@ data class DeviceSettings(
     val incomingCalls: TakeoverRule? = null,
     /** What happens when media starts on this phone. */
     val media: TakeoverRule? = null,
+    /** Notify about a high heart rate. */
+    val heartRateAlert: Boolean? = null,
+    /** When [heartRateAlert] notifies, see [HeartRateLimitRange]. */
+    val heartRateLimit: Int? = null,
 ) {
     fun with(change: SettingChange): DeviceSettings = when (change) {
         is SettingChange.EarDetection -> copy(earDetection = change.on)
@@ -163,6 +169,8 @@ data class DeviceSettings(
         is SettingChange.ConnectWhenFree -> copy(connectWhenFree = change.on)
         is SettingChange.IncomingCalls -> copy(incomingCalls = change.choice.rule)
         is SettingChange.Media -> copy(media = change.choice.rule)
+        is SettingChange.HeartRateAlert -> copy(heartRateAlert = change.on)
+        is SettingChange.HeartRateLimit -> copy(heartRateLimit = change.beatsPerMinute)
     }
 }
 
@@ -192,6 +200,8 @@ sealed interface SettingChange {
     data class ConnectWhenFree(val on: Boolean) : SettingChange
     data class IncomingCalls(val choice: TakeoverChoice) : SettingChange
     data class Media(val choice: TakeoverChoice) : SettingChange
+    data class HeartRateAlert(val on: Boolean) : SettingChange
+    data class HeartRateLimit(val beatsPerMinute: Int) : SettingChange
 }
 
 /** The selection after a tap on [mode], or null if that would leave only one. */
@@ -292,6 +302,9 @@ interface DeviceActions {
     /** Called for every step while a band is dragged. */
     fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float)
     fun change(deviceId: String, change: SettingChange)
+
+    /** The AirPods measure while this is collected, if [HeartRateSettings.measure] is on. Null while nothing is known. */
+    fun heartRate(deviceId: String): Flow<LiveHeartRate?> = emptyFlow()
 
     /** The button of [notice]. */
     fun resolve(notice: DeviceNotice) = Unit

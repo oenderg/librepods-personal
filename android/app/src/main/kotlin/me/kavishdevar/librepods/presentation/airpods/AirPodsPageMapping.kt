@@ -7,6 +7,7 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.packet.CustomEqPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.CustomEq
+import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.devices.AirPodsModel
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleMetadata
@@ -16,6 +17,7 @@ import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.Battery
 import me.kavishdevar.librepods.core.devices.BatteryComponent
 import me.kavishdevar.librepods.core.devices.BatteryStatus
+import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.PacketDestination
@@ -32,6 +34,7 @@ import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
 import kotlin.math.roundToInt
 import me.kavishdevar.librepods.core.R as coreR
+import me.kavishdevar.librepods.ui.LiveHeartRate
 
 /*
  * Turns what LibrePods knows about a pair of AirPods into the state of the shared AirPods page.
@@ -221,6 +224,12 @@ private fun Battery.toReading(): BatteryReading? {
         },
         stale = stale,
     )
+}
+
+internal fun AppleState.toLiveHeartRate(): LiveHeartRate {
+    if (componentState.none { it.status == ComponentStatus.IN_EAR }) return LiveHeartRate.NotInEar
+    val sample = currentHeartRate?.takeIf { hrmState == BuddyState.ACTIVE } ?: return LiveHeartRate.Waiting
+    return LiveHeartRate.Value(sample.bpm)
 }
 
 private fun AppleMetadata.toDeviceInfo(): DeviceInfo {

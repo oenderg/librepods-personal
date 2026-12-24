@@ -15,7 +15,7 @@ class SettingSpecsTest {
     private val libRePods = FakeHost(
         rows = { page ->
             when (page) {
-                MainTab.AirPods, SubRoute.HearingHealth, SubRoute.ControlsAndGestures, SubRoute.PrivacyAndSensors,
+                MainTab.AirPods, SubRoute.HearingHealth, SubRoute.ControlsAndGestures, SubRoute.Accessibility,
                 -> listOf(HostRowGroup(null, listOf(HostRow(0) {})))
                 else -> null
             }
@@ -105,7 +105,7 @@ class SettingSpecsTest {
         assertEquals(
             setOf(
                 "media_volume",
-                "hearing_assistance", "heart_rate",
+                "hearing_assistance",
                 "ui_experiments", "show_hero_switcher", "tabler_airpods_solid_tips",
                 "show_volume_slider",
             ),
@@ -144,9 +144,20 @@ class SettingSpecsTest {
 
     @Test
     fun linkGoesAwayWhenItsPageWouldBeEmpty() {
-        val noSensors = FakeHost()
-        assertFalse(SettingSpecs.PrivacyAndSensors.isAvailable(noSensors, fullDevice))
-        assertTrue(SettingSpecs.PrivacyAndSensors.isAvailable(libRePods, fullDevice))
+        val simple = fullDevice.copy(settings = DeviceSettings())
+        assertFalse(SettingSpecs.Accessibility.isAvailable(FakeHost(), simple))
+        assertTrue(SettingSpecs.Accessibility.isAvailable(FakeHost(), fullDevice))
+        // A row for an old page counts
+        assertTrue(SettingSpecs.Accessibility.isAvailable(libRePods, simple))
+    }
+
+    @Test
+    fun heartRateNeedsTheSensor() {
+        val ofHeartRate = SettingSpecs.all.filter { it.page == SubRoute.PrivacyAndSensors }.toSet()
+        assertEquals(6, ofHeartRate.size)
+        assertTrue(offered(FakeHost(), fullDevice).containsAll(ofHeartRate + SettingSpecs.PrivacyAndSensors))
+        val noSensor = fullDevice.copy(info = fullDevice.info.copy(supportsHeartRate = false))
+        assertEquals(emptySet<SettingSpec>(), offered(FakeHost(), noSensor) intersect (ofHeartRate + SettingSpecs.PrivacyAndSensors))
     }
 
     @Test
@@ -200,6 +211,8 @@ class SettingSpecsTest {
                 "hi_res_mic_noise_reduction", "hi_res_mic_silent_start", "hi_res_mic_wait_for_quiet", "hi_res_mic_max_wait",
                 "hi_res_mic_keep_on",
                 "battery", "charging_notifications",
+                "privacy_and_sensors", "measure_heart_rate", "heart_rate_in_background", "high_heart_rate_alert",
+                "heart_rate_limit", "save_to_health_connect", "allow_apps_to_measure",
             ),
             keys(ofAirPods.filterNot { it.isBlocked(away) }.toSet()),
         )

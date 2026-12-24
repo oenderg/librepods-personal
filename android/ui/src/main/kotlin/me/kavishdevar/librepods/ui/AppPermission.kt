@@ -8,6 +8,9 @@ enum class AppPermission(@param:StringRes val hint: Int) {
     Notifications(R.string.lpui_needs_notifications),
     DisplayOverApps(R.string.lpui_needs_display_over_apps),
 
+    /** Writing heart rate values. */
+    HealthConnect(R.string.lpui_needs_health_connect),
+
     /** [DisplayOverApps], or the host's accessibility service instead. */
     DisplayCard(R.string.lpui_needs_display_over_apps),
 }

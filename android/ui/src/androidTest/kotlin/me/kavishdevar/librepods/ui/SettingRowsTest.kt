@@ -28,6 +28,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,6 +108,8 @@ class SettingRowsTest {
                     connectWhenFree = true,
                     incomingCalls = TakeoverChoice.WhenPlaying.rule,
                     media = TakeoverChoice.WhenIdle.rule,
+                    heartRateAlert = true,
+                    heartRateLimit = 150,
                 ),
             ),
         ),
@@ -124,6 +128,15 @@ class SettingRowsTest {
         override fun setCustomEqualizer(deviceId: String, custom: Boolean) = Unit
         override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) = Unit
         override fun change(deviceId: String, change: SettingChange) = this@SettingRowsTest.change(change)
+        override fun heartRate(deviceId: String) = flow<LiveHeartRate?> {
+            measuring++
+            try {
+                emit(LiveHeartRate.Value(72))
+                awaitCancellation()
+            } finally {
+                measuring--
+            }
+        }
         override fun resolve(notice: DeviceNotice) {
             resolved += notice
         }
@@ -131,6 +144,9 @@ class SettingRowsTest {
 
     private val common = SimulatedCommonSettings()
     private var changes = 0
+
+    /** How often the page collects the live value right now. */
+    private var measuring = 0
     private var granted by mutableStateOf(true)
     private val asked = mutableListOf<AppPermission>()
     private val resolved = mutableListOf<DeviceNotice>()
@@ -493,6 +509,65 @@ class SettingRowsTest {
         assertTrue(hasRow(R.string.lpui_hi_res_mic_silent_start, R.string.lpui_hi_res_mic_silent_start_unused))
     }
 
+    private fun changeHeartRate(change: (HeartRateSettings) -> HeartRateSettings) {
+        compose.runOnUiThread { common.update { it.copy(heartRate = change(it.heartRate)) } }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun heartRateMeasuresOnlyWhileItsPageIsOpenAndTheSwitchIsOn() {
+        showPages()
+        open(SubRoute.PrivacyAndSensors)
+        assertEquals(0, measuring)
+        switch(SettingSpecs.MeasureHeartRate).assertIsOff().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(1, measuring)
+        assertEquals(1, rowsWith(context.getString(R.string.lpui_beats_per_minute, 72)))
+        open(SubRoute.Battery)
+        assertEquals(0, measuring)
+        open(SubRoute.PrivacyAndSensors)
+        assertEquals(1, measuring)
+        setDevice { it.copy(connection = DeviceConnectionState.Offline) }
+        assertEquals(0, measuring)
+        assertEquals(1, rowsWith(R.string.lpui_heart_rate_not_connected))
+        // LibrePods keeps it, so it still can be turned off
+        switch(SettingSpecs.MeasureHeartRate).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertFalse(common.values.heartRate.measure)
+    }
+
+    @Test
+    fun theHeartRateSwitchGreysOutTheRestAndKeepsIt() {
+        showPages()
+        open(SubRoute.PrivacyAndSensors)
+        val others = listOf(SettingSpecs.HighHeartRateAlert, SettingSpecs.SaveToHealthConnect, SettingSpecs.AllowAppsToMeasure)
+        changeHeartRate { HeartRateSettings(measure = true, background = HeartRateBackground.Every5Minutes, allowApps = true) }
+        others.forEach { switch(it).assertIsEnabled().assertIsOn() }
+        assertEquals(1, rowsWith(R.string.lpui_every_5_minutes))
+        val before = common.values.heartRate
+        switch(SettingSpecs.MeasureHeartRate).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        others.forEach { switch(it).assertIsNotEnabled().assertIsOn() }
+        assertEquals(1, rowsWith(R.string.lpui_every_5_minutes))
+        assertEquals(before.copy(measure = false), common.values.heartRate)
+        assertEquals(0, changes)
+    }
+
+    @Test
+    fun theAlertSaysWhenItOnlyWorksOnThePage() {
+        showPages()
+        open(SubRoute.PrivacyAndSensors)
+        val note = R.string.lpui_heart_rate_alert_page_only
+        changeHeartRate { it.copy(measure = true) }
+        assertEquals(1, rowsWith(note))
+        changeHeartRate { it.copy(background = HeartRateBackground.Always) }
+        assertEquals(0, rowsWith(note))
+        assertEquals(1, rowsWith(R.string.lpui_heart_rate_limit))
+        switch(SettingSpecs.HighHeartRateAlert).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(0, rowsWith(R.string.lpui_heart_rate_limit))
+    }
+
     @Test
     fun hiResSaysWhatThePhoneIsMissing() {
         val none = PhoneAccess(audioRouting = true, bluetoothHook = false, systemHook = false)
@@ -609,7 +684,8 @@ class SettingRowsTest {
         gestures.assertIsOn()
     }
 
-    private fun rowsWith(text: Int) = compose.onAllNodes(hasText(context.getString(text))).fetchSemanticsNodes().size
+    private fun rowsWith(text: Int) = rowsWith(context.getString(text))
+    private fun rowsWith(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
 
     @Test
     fun noticesAreOnBothTabsAndHaveTheirButton() {

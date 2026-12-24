@@ -20,10 +20,15 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.LibrePodsApplication
@@ -35,6 +40,7 @@ import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
+import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.presentation.activities.PrivacyPolicyActivity
 import me.kavishdevar.librepods.presentation.airpods.AllAirPods
@@ -125,7 +131,17 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         airPodsPrefs = app.getSharedPreferences(AirPodsPreferences.FILE, Context.MODE_PRIVATE),
         modulePrefs = XposedRemotePrefProvider.create(),
         access = ::phoneAccess,
+        canSaveToHealthConnect = { permissions.granted.healthConnect },
     )
+
+    /** Collected by the heart rate page. It goes on for a moment, so that turning the phone doesn't stop it. */
+    private val heartRatePage = callbackFlow<Unit> {
+        ExternalHrm.coordinator.setPageVisible(true)
+        awaitClose { ExternalHrm.coordinator.setPageVisible(false) }
+    }
+        // It sends to the AirPods
+        .flowOn(Dispatchers.IO)
+        .shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 2_000))
 
     val airPods = AllAirPods(
         links = LibrePodsService.running
@@ -145,6 +161,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         shown = ShownAirPods(last = uiPrefs.getString(PREF_LAST_AIRPODS, null)),
         saveLast = { uiPrefs.edit { putString(PREF_LAST_AIRPODS, it) } },
         openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+        measuring = heartRatePage,
     )
 
     val state = LibrePodsUiState(prefs = uiPrefs, host = Host(), app = appSettings, common = commonSettings)
@@ -203,6 +220,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
     private fun onPermissionsChanged(before: Granted, now: Granted) {
         if (now.notifications && !before.notifications) LibrePodsService.instance?.refreshDeviceNotifications()
+        if (now.healthConnect != before.healthConnect) commonSettings.refresh()
         if (now.bluetooth && !before.bluetooth) {
             lookAgain()
             permissions.askForNotificationsOnce()

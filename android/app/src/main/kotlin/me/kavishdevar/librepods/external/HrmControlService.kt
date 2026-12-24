@@ -117,10 +117,14 @@ class HrmControlService : Service() {
             return
         }
         if (!ExternalHrm.isAttached) {
-            try {
-                startForegroundService(Intent(this, LibrePodsService::class.java))
+            // Without the Bluetooth permission it would stop right away, which Android answers with a crash
+            val hasStarted = try {
+                LibrePodsService.start(this)
             } catch (e: Exception) {
                 Log.w(TAG, "Could not start LibrePodsService", e)
+                false
+            }
+            if (!hasStarted) {
                 reply(replyTo, errorBundle(ExternalHrmApi.ERROR_SERVICE_UNAVAILABLE))
                 return
             }

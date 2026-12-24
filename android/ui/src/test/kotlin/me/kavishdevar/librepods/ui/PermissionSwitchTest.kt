@@ -63,6 +63,7 @@ class PermissionSwitchTest {
             mapOf(
                 "head_gestures" to AppPermission.Phone,
                 "charging_notifications" to AppPermission.Notifications,
+                "save_to_health_connect" to AppPermission.HealthConnect,
                 "notification_mode_buttons" to AppPermission.Notifications,
                 "dynamic_island" to AppPermission.DisplayOverApps,
                 "proximity_card" to AppPermission.DisplayCard,

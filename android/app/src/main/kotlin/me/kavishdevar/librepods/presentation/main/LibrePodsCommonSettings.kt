@@ -27,6 +27,8 @@ internal class LibrePodsCommonSettings(
     private val airPodsPrefs: SharedPreferences,
     private val modulePrefs: XposedRemotePref,
     private val access: () -> PhoneAccess,
+    /** Saving is on by itself once it's allowed. */
+    private val canSaveToHealthConnect: () -> Boolean,
 ) : CommonSettingsStore {
     override var values by mutableStateOf(read())
         private set
@@ -58,7 +60,7 @@ internal class LibrePodsCommonSettings(
             keepOnSeconds = micPrefs.getInt(HiResMicManager.KEY_LINGER_S, 0).coerceIn(0, HiResMicManager.MAX_LINGER_S),
         ),
         access = access(),
-    ).with(AirPodsPreferences.read(airPodsPrefs))
+    ).with(AirPodsPreferences.read(airPodsPrefs, saveToHealthConnect = canSaveToHealthConnect()))
 
     override fun update(change: (CommonSettings) -> CommonSettings) {
         val old = values

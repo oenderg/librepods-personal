@@ -8,6 +8,7 @@ import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.ui.ConnectionRule
 import me.kavishdevar.librepods.ui.DeviceSettings
+import me.kavishdevar.librepods.ui.HeartRateLimitRange
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.MicrophoneMode
 import me.kavishdevar.librepods.ui.PressDuration
@@ -95,6 +96,8 @@ internal fun deviceSettings(
             whenIdle = saved.connectOnMediaWhenAccessoryIdle,
             whenPlaying = saved.connectOnMediaWhenAccessoryMusic,
         ),
+        heartRateAlert = saved.hrmAlertEnabled.takeIf { BaseCapability.HRM in capabilities },
+        heartRateLimit = saved.hrmAlertThreshold.coerceIn(HeartRateLimitRange).takeIf { BaseCapability.HRM in capabilities },
     )
 }
 
@@ -187,6 +190,7 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
     // Only LibrePods uses these
     is SettingChange.DisconnectWhenNotWearing, is SettingChange.HeadGestures,
     is SettingChange.ConnectWhenFree, is SettingChange.IncomingCalls, is SettingChange.Media,
+    is SettingChange.HeartRateAlert, is SettingChange.HeartRateLimit,
     -> null
 }
 
@@ -206,6 +210,8 @@ internal fun SettingChange.savedIn(saved: AppleSettings): AppleSettings? = when 
         connectOnMediaWhenAccessoryIdle = choice.rule.whenIdle,
         connectOnMediaWhenAccessoryMusic = choice.rule.whenPlaying,
     )
+    is SettingChange.HeartRateAlert -> saved.copy(hrmAlertEnabled = on)
+    is SettingChange.HeartRateLimit -> saved.copy(hrmAlertThreshold = beatsPerMinute)
     else -> null
 }
 

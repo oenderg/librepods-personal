@@ -1,6 +1,9 @@
 package me.kavishdevar.librepods.presentation.airpods
 
+import kotlin.time.Instant
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -11,14 +14,20 @@ import kotlinx.coroutines.test.runTest
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.data.apple.BuddyState
+import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AirPodsModel
 import me.kavishdevar.librepods.core.devices.AppleMetadata
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.Battery
+import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.core.devices.DeviceComponent
+import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.LiveHeartRate
 import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import org.junit.Assert.assertEquals
@@ -75,6 +84,8 @@ class AllAirPodsTest {
     private val saved = mutableListOf<String>()
     private var openedSettings = 0
 
+    private var measuring = 0
+
     private fun TestScope.airPods(last: String? = idOne) = AllAirPods(
         links = links,
         scope = backgroundScope,
@@ -88,9 +99,40 @@ class AllAirPodsTest {
         shown = ShownAirPods(last),
         saveLast = { saved += it },
         openBluetoothSettings = { openedSettings++ },
+        measuring = flow {
+            measuring++
+            try {
+                awaitCancellation()
+            } finally {
+                measuring--
+            }
+        },
     )
 
     private fun TestScope.show(airPods: AllAirPods) = backgroundScope.launch { airPods.state.collect {} }.also { runCurrent() }
+
+    @Test
+    fun theHeartRatePageShowsWhatItsPairMeasures() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        assertEquals("Nobody looks", 0, measuring)
+        val seen = mutableListOf<LiveHeartRate?>()
+        val page = backgroundScope.launch { airPods.heartRate(idOne).collect { seen += it } }
+        runCurrent()
+        assertEquals(1, measuring)
+        fun change(change: (AppleState) -> AppleState) {
+            one.state.update(change)
+            runCurrent()
+        }
+        change { it.copy(componentState = setOf(DeviceComponentState(DeviceComponent.LEFT, ComponentStatus.IN_EAR))) }
+        change { it.copy(hrmState = BuddyState.ACTIVE, currentHeartRate = HeartRateSample(bpm = 72, timestamp = Instant.fromEpochSeconds(1))) }
+        // It started over: the last value isn't live anymore
+        change { it.copy(hrmState = BuddyState.WAITING) }
+        assertEquals(listOf(LiveHeartRate.NotInEar, LiveHeartRate.Waiting, LiveHeartRate.Value(72), LiveHeartRate.Waiting), seen)
+        page.cancel()
+        runCurrent()
+        assertEquals(0, measuring)
+    }
 
     @Test
     fun allPairsAreListedWithTheirOwnState() = runTest {

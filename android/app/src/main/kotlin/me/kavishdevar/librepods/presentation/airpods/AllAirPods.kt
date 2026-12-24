@@ -7,13 +7,16 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.ui.DeviceActions
@@ -22,6 +25,7 @@ import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.DevicesUiState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.LiveHeartRate
 import me.kavishdevar.librepods.ui.SettingChange
 import kotlin.time.Duration
 
@@ -46,6 +50,8 @@ internal class AllAirPods(
     private val saveLast: (String) -> Unit,
     /** Opens Android's Bluetooth settings: LibrePods doesn't unpair anything itself. */
     private val openBluetoothSettings: () -> Unit,
+    /** The AirPods measure while this is collected. */
+    private val measuring: Flow<Unit>,
 ) : DeviceActions {
     private var controllers: Map<String, AirPodsController> = emptyMap()
     private val picks = MutableStateFlow(0)
@@ -121,6 +127,14 @@ internal class AllAirPods(
     override fun setEqualizerBand(deviceId: String, band: EqualizerBand, level: Float) =
         on(deviceId) { setEqualizerBand(band, level) }
     override fun change(deviceId: String, change: SettingChange) = on(deviceId) { change(change) }
+
+    override fun heartRate(deviceId: String): Flow<LiveHeartRate?> {
+        val values = controllers[deviceId]?.heartRate() ?: return emptyFlow()
+        return channelFlow {
+            launch { measuring.collect {} }
+            values.collect { send(it) }
+        }
+    }
 
     private inline fun on(deviceId: String, action: AirPodsController.() -> Unit) {
         controllers[deviceId]?.action()

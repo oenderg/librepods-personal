@@ -490,9 +490,11 @@ fun <T : Any> DropdownRow(
     dark: Boolean,
     subtitle: String? = null,
     leadingBadge: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
     onSelect: (T) -> Unit,
 ) {
-    val enabled = LocalPageEnabled.current
+    @Suppress("NAME_SHADOWING")
+    val enabled = enabled && LocalPageEnabled.current
     val contentAlpha = if (enabled) 1f else 0.38f
     val pageColors = CouiPageDefaults.themeColors(dark)
     val density = LocalDensity.current

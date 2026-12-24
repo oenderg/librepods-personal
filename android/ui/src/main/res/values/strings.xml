@@ -35,7 +35,7 @@
     <!-- Values -->
     <string name="lpui_percent">%1$d%%</string>
     <string name="lpui_milliseconds">%1$d ms</string>
-    <string name="lpui_beats_per_minute">%1$d BPM</string>
+    <string name="lpui_beats_per_minute">%1$d bpm</string>
     <string name="lpui_not_available_yet">Not available yet</string>
     <string name="lpui_on">On</string>
     <string name="lpui_off">Off</string>
@@ -380,14 +380,25 @@
 
     <!-- Privacy & Sensors -->
     <string name="lpui_privacy_and_sensors">Privacy &amp; Sensors</string>
-    <string name="lpui_privacy">Privacy</string>
     <string name="lpui_every_5_minutes">Every 5 Minutes</string>
     <string name="lpui_always">Always</string>
-    <string name="lpui_heart_rate">Heart Rate</string>
-    <string name="lpui_heart_rate_description">Allow LibrePods to read optical heart rate sensors on AirPods Pro 3</string>
-    <string name="lpui_heart_rate_keywords">bpm, ppg, sensor, optical, pulse, privacy</string>
-    <string name="lpui_live_reading">Live Reading</string>
-    <string name="lpui_heart_rate_active">In-ear PPG sensor active</string>
+    <string name="lpui_measure_heart_rate">Measure Heart Rate</string>
+    <string name="lpui_heart_rate_keywords">bpm, pulse, sensor, privacy, health</string>
+    <string name="lpui_heart_rate_waiting">Measuring…</string>
+    <string name="lpui_heart_rate_not_in_ear">Put an AirPod in your ear</string>
+    <string name="lpui_heart_rate_not_connected">AirPods aren’t connected</string>
+    <string name="lpui_heart_rate_in_background">In the Background</string>
+    <string name="lpui_heart_rate_in_background_keywords">heart rate, interval, every 5 minutes, always, battery</string>
+    <string name="lpui_high_heart_rate_alert">High Heart Rate Alert</string>
+    <string name="lpui_high_heart_rate_alert_keywords">notification, bpm, pulse, warning</string>
+    <string name="lpui_heart_rate_alert_page_only">Only while this page is open</string>
+    <string name="lpui_heart_rate_limit">Alert Above</string>
+    <string name="lpui_heart_rate_limit_keywords">heart rate, limit, threshold, bpm</string>
+    <string name="lpui_save_to_health_connect">Save to Health Connect</string>
+    <string name="lpui_save_to_health_connect_keywords">heart rate, health, export, record</string>
+    <string name="lpui_allow_apps_to_measure">Allow Apps to Measure</string>
+    <string name="lpui_allow_apps_to_measure_description">Any app on this phone can ask</string>
+    <string name="lpui_allow_apps_to_measure_keywords">heart rate, other apps, external, workout</string>
 
     <!-- App settings -->
     <string name="lpui_interaction">Interaction</string>
@@ -416,6 +427,7 @@
     <string name="lpui_needs_system_hook">Needs LSPosed for System Framework and a restart</string>
     <string name="lpui_needs_phone">Needs phone permission. Tap to allow.</string>
     <string name="lpui_needs_notifications">Needs notification permission. Tap to allow.</string>
+    <string name="lpui_needs_health_connect">Needs Health Connect permission. Tap to allow.</string>
     <string name="lpui_needs_display_over_apps">Needs to display over other apps. Tap to allow.</string>
 
     <!-- Appearance -->

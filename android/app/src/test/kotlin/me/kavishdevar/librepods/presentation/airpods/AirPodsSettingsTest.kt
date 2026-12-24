@@ -174,6 +174,10 @@ class AirPodsSettingsTest {
         assertEquals(TakeoverChoice.WhenPlaying, settings().incomingCalls?.choice)
         assertEquals(TakeoverChoice.WhenIdle, settings().media?.choice)
         assertEquals(true, settings().connectWhenFree)
+        assertNull(SettingChange.HeartRateAlert(true).toControlChange())
+        assertEquals(true, after(SettingChange.HeartRateAlert(true)).heartRateAlert)
+        assertNull(SettingChange.HeartRateLimit(135).toControlChange())
+        assertEquals(135, after(SettingChange.HeartRateLimit(135)).heartRateLimit)
         assertNull(SettingChange.ConnectWhenFree(false).toControlChange())
         assertEquals(false, after(SettingChange.ConnectWhenFree(false)).connectWhenFree)
     }

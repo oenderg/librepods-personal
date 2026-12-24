@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -20,6 +22,7 @@ import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.LiveHeartRate
 import me.kavishdevar.librepods.ui.SettingChange
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -86,6 +89,8 @@ internal class AirPodsController(
             canDisconnectAudio = canDisconnectAudio(),
         ).also { lastPage = it }
     }
+
+    fun heartRate(): Flow<LiveHeartRate> = link.state.map { it.toLiveHeartRate() }.distinctUntilChanged()
 
     // Not one of the commands: connecting takes seconds and must not hold them up
     fun connect() {

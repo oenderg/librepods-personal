@@ -247,8 +247,8 @@ internal fun AirPodsTab(
         }
     }
 
-    // Group 1 — Core iOS 27 AirPods Settings subpages. Greyed out when disconnected, except the one with settings
-    // that LibrePods keeps itself.
+    // Group 1 — Core iOS 27 AirPods Settings subpages. Greyed out when disconnected, except those with
+    // settings that LibrePods keeps itself.
     SettingGroup {
         row(SettingSpecs.AudioAndRouting) { NavRow(SettingSpecs.AudioAndRouting, dark) }
         row(SettingSpecs.HearingHealth) { NavRow(SettingSpecs.HearingHealth, dark, enabled = isConnected) }
@@ -256,10 +256,10 @@ internal fun AirPodsTab(
         row(SettingSpecs.Accessibility) { NavRow(SettingSpecs.Accessibility, dark, enabled = isConnected) }
     }
 
-    // Group 2 — Battery & Privacy/Sensors (greyed out when disconnected)
+    // Group 2 — Battery & Privacy/Sensors
     SettingGroup {
-        row(SettingSpecs.Battery) { NavRow(SettingSpecs.Battery, dark, enabled = isConnected) }
-        row(SettingSpecs.PrivacyAndSensors) { NavRow(SettingSpecs.PrivacyAndSensors, dark, enabled = isConnected) }
+        row(SettingSpecs.Battery) { NavRow(SettingSpecs.Battery, dark) }
+        row(SettingSpecs.PrivacyAndSensors) { NavRow(SettingSpecs.PrivacyAndSensors, dark) }
     }
 
     // Group 3 — About (read-only cached info remains interactive; Name editing requires connection)

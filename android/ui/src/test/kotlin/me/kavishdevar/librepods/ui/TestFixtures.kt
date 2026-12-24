@@ -99,5 +99,7 @@ internal val fullDevice = DeviceUiState(
         connectWhenFree = true,
         incomingCalls = TakeoverChoice.WhenPlaying.rule,
         media = TakeoverChoice.WhenIdle.rule,
+        heartRateAlert = true,
+        heartRateLimit = 150,
     ),
 )

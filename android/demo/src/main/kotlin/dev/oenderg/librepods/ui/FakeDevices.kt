@@ -3,10 +3,15 @@ package dev.oenderg.librepods.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryPart
@@ -24,6 +29,7 @@ import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
+import me.kavishdevar.librepods.ui.LiveHeartRate
 import me.kavishdevar.librepods.ui.MicrophoneMode
 import me.kavishdevar.librepods.ui.PressDuration
 import me.kavishdevar.librepods.ui.PressGesture
@@ -109,6 +115,17 @@ internal class FakeDevices(
 
     override fun change(deviceId: String, change: SettingChange) = update(deviceId) {
         it.copy(settings = it.settings.with(change))
+    }
+
+    /** Resting, a bit different every second. */
+    override fun heartRate(deviceId: String): Flow<LiveHeartRate?> = flow {
+        emit(LiveHeartRate.Waiting)
+        delay(2.seconds)
+        var step = 0
+        while (true) {
+            emit(LiveHeartRate.Value(72 + (4 * sin(step++ / 3.0)).roundToInt()))
+            delay(1.seconds)
+        }
     }
 
     private val previewSteps = mutableMapOf<BatteryPart, Int>()
@@ -243,7 +260,7 @@ private val InitialDevices = listOf(
         listeningMode = InitialListening,
         conversationAwareness = true,
         equalizer = EqualizerState(),
-        settings = ProSettings.copy(en352 = false),
+        settings = ProSettings.copy(en352 = false, heartRateAlert = false, heartRateLimit = 150),
     ),
     DeviceUiState(
         id = "app2",

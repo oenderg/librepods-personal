@@ -138,7 +138,7 @@ internal fun SubRouteHost(
         is SubRoute.PressAndHold -> PressAndHoldSubPage(route.isLeft, state, device, actions, dark)
         SubRoute.Accessibility -> AccessibilitySubPage(state, device, actions, dark)
         SubRoute.Battery -> BatterySubPage(state, device, actions, dark)
-        SubRoute.PrivacyAndSensors -> PrivacyAndSensorsSubPage(state, dark)
+        SubRoute.PrivacyAndSensors -> PrivacyAndSensorsSubPage(state, device, actions, dark)
 
         // App Settings subpages
         SubRoute.AppAppearance -> AppAppearanceSubPage(state, dark)
@@ -1621,42 +1621,6 @@ private fun BatterySubPage(state: LibrePodsUiState, device: DeviceUiState?, acti
                     onCheckedChange = { on -> state.common.update { it.copy(chargingNotifications = on) } },
                     dark = dark,
                 )
-            }
-        }
-    }
-}
-
-/** Matches IMG_0349 — Privacy & Sensors */
-@Composable
-private fun PrivacyAndSensorsSubPage(state: LibrePodsUiState, dark: Boolean) {
-    val pageColors = CouiPageDefaults.themeColors(dark)
-    SubPageScaffold(SubRoute.PrivacyAndSensors, dark, onBack = { state.pop() }) {
-        SettingGroup(title = stringResource(R.string.lpui_privacy)) {
-            row(SettingSpecs.HeartRate) {
-                SwitchRow(
-                    setting = SettingSpecs.HeartRate,
-                    checked = state.heartRateSensorEnabled,
-                    onCheckedChange = { state.heartRateSensorEnabled = it },
-                    dark = dark,
-                )
-            }
-        }
-
-        if (state.heartRateSensorEnabled && isAvailable(SettingSpecs.HeartRate)) {
-            Group(title = stringResource(R.string.lpui_live_reading)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(AppIcons.heart(), contentDescription = null, tint = IosRed, modifier = Modifier.size(28.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.lpui_beats_per_minute, 72), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = pageColors.title)
-                        CouiText(text = stringResource(R.string.lpui_heart_rate_active), kind = CouiTextKind.ItemSummary, color = pageColors.summary)
-                    }
-                }
             }
         }
     }

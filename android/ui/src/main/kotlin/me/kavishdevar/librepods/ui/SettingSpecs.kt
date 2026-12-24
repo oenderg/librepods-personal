@@ -123,6 +123,7 @@ object SettingSpecs {
         key = "privacy_and_sensors",
         route = SubRoute.PrivacyAndSensors,
         badge = SettingBadge(IosBlue) { AppIcons.privacy() },
+        needsConnection = false,
         supportedBy = { it.info.supportsHeartRate },
     )
     val DeviceName = setting(
@@ -522,13 +523,50 @@ object SettingSpecs {
 
     // Privacy & Sensors
 
-    val HeartRate = setting(
-        key = "heart_rate",
-        title = R.string.lpui_heart_rate,
+    val MeasureHeartRate = setting(
+        key = "measure_heart_rate",
+        title = R.string.lpui_measure_heart_rate,
         page = SubRoute.PrivacyAndSensors,
-        description = R.string.lpui_heart_rate_description,
         keywords = R.string.lpui_heart_rate_keywords,
-        demoOnly = true,
+        needsConnection = false,
+    )
+    val HeartRateInBackground = setting(
+        key = "heart_rate_in_background",
+        title = R.string.lpui_heart_rate_in_background,
+        page = SubRoute.PrivacyAndSensors,
+        keywords = R.string.lpui_heart_rate_in_background_keywords,
+        needsConnection = false,
+    )
+    val HighHeartRateAlert = setting(
+        key = "high_heart_rate_alert",
+        title = R.string.lpui_high_heart_rate_alert,
+        page = SubRoute.PrivacyAndSensors,
+        keywords = R.string.lpui_high_heart_rate_alert_keywords,
+        needsConnection = false,
+    )
+    val HeartRateLimit = setting(
+        key = "heart_rate_limit",
+        title = R.string.lpui_heart_rate_limit,
+        page = SubRoute.PrivacyAndSensors,
+        keywords = R.string.lpui_heart_rate_limit_keywords,
+        needsConnection = false,
+        reveal = Reveal(by = { HighHeartRateAlert }, shown = { _, device -> device?.settings?.heartRateAlert == true }),
+    )
+    val SaveToHealthConnect = setting(
+        key = "save_to_health_connect",
+        title = R.string.lpui_save_to_health_connect,
+        page = SubRoute.PrivacyAndSensors,
+        keywords = R.string.lpui_save_to_health_connect_keywords,
+        needsConnection = false,
+        permission = AppPermission.HealthConnect,
+    )
+    val AllowAppsToMeasure = setting(
+        key = "allow_apps_to_measure",
+        title = R.string.lpui_allow_apps_to_measure,
+        page = SubRoute.PrivacyAndSensors,
+        description = R.string.lpui_allow_apps_to_measure_description,
+        keywords = R.string.lpui_allow_apps_to_measure_keywords,
+        needsConnection = false,
     )
 
     // Settings

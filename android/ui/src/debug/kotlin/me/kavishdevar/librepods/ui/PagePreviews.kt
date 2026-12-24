@@ -3,7 +3,9 @@ package me.kavishdevar.librepods.ui
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,6 +15,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.theme.CouiTheme
+import kotlinx.coroutines.flow.flowOf
 
 /*
  * Pages with made-up values, to look at without a phone: `android preview render :ui -o <dir> --fqn <name>`.
@@ -28,6 +31,7 @@ private val previewDevice = DeviceUiState(
         firmwareVersion = "",
         serialNumber = "",
         images = DeviceImages(R.drawable.lpui_ic_adaptive),
+        supportsHeartRate = true,
     ),
     connection = DeviceConnectionState.Connected,
     settings = DeviceSettings(
@@ -56,7 +60,8 @@ private class PreviewTheme(dark: Boolean) : AppSettingsStore {
     override fun reset() = Unit
 }
 
-private object NoActions : DeviceActions {
+private open class NoActions(private val live: LiveHeartRate? = null) : DeviceActions {
+    override fun heartRate(deviceId: String) = flowOf(live)
     override fun select(deviceId: String) = Unit
     override fun connect(deviceId: String) = Unit
     override fun disconnect(deviceId: String) = Unit
@@ -79,6 +84,7 @@ private fun PagePreview(
     hasPermissions: Boolean = true,
     common: CommonSettings = CommonSettings(),
     settings: DeviceSettings = previewDevice.settings,
+    live: LiveHeartRate? = null,
 ) {
     val context = LocalContext.current
     val state = remember {
@@ -91,7 +97,7 @@ private fun PagePreview(
     }
     val connection = if (connected) DeviceConnectionState.Connected else DeviceConnectionState.Offline
     val devices = DevicesUiState(listOf(previewDevice.copy(connection = connection, settings = settings)))
-    LibrePodsSubPage(OpenPage(route, previewDevice.id), state, { devices }, NoActions)
+    LibrePodsSubPage(OpenPage(route, previewDevice.id), state, { devices }, remember { NoActions(live) })
 }
 
 private const val Tall = "spec:width=412dp,height=1180dp,dpi=420"
@@ -277,3 +283,86 @@ private fun UnsupportedPhoneDark() = CouiTheme(darkTheme = true) {
         NoticeCard(DeviceNotice.UnsupportedPhone, dark = true, onAction = {})
     }
 }
+
+@Composable
+private fun HeartRatePreview(
+    dark: Boolean,
+    heartRate: HeartRateSettings,
+    live: LiveHeartRate? = null,
+    alert: Boolean = false,
+    connected: Boolean = true,
+    hasPermissions: Boolean = true,
+) = PagePreview(
+    route = SubRoute.PrivacyAndSensors,
+    dark = dark,
+    connected = connected,
+    hasPermissions = hasPermissions,
+    common = CommonSettings(heartRate = heartRate),
+    settings = previewDevice.settings.copy(heartRateAlert = alert, heartRateLimit = 150),
+    live = live,
+)
+
+private val MeasureOn = HeartRateSettings(measure = true, background = HeartRateBackground.Every5Minutes, allowApps = true)
+
+@Preview
+@Composable
+private fun HeartRateOffLight() = HeartRatePreview(dark = false, HeartRateSettings())
+
+@Preview
+@Composable
+private fun HeartRateOffDark() = HeartRatePreview(dark = true, HeartRateSettings())
+
+@Preview
+@Composable
+private fun HeartRateValueLight() = HeartRatePreview(dark = false, MeasureOn, LiveHeartRate.Value(72), alert = true)
+
+@Preview
+@Composable
+private fun HeartRateValueDark() = HeartRatePreview(dark = true, MeasureOn, LiveHeartRate.Value(72), alert = true)
+
+/** The alert is on, but nothing measures in the background. */
+@Preview
+@Composable
+private fun HeartRateWaitingLight() =
+    HeartRatePreview(dark = false, HeartRateSettings(measure = true), LiveHeartRate.Waiting, alert = true)
+
+/** Health Connect was turned on, but not allowed. */
+@Preview
+@Composable
+private fun HeartRateNotInEarDark() =
+    HeartRatePreview(dark = true, HeartRateSettings(measure = true), LiveHeartRate.NotInEar, hasPermissions = false)
+
+@Preview
+@Composable
+private fun HeartRateAwayLight() = HeartRatePreview(dark = false, MeasureOn, connected = false)
+
+@Preview
+@Composable
+private fun ChargingNotificationsDark() = PagePreview(
+    route = SubRoute.Battery,
+    dark = true,
+    connected = false,
+    hasPermissions = false,
+    common = CommonSettings(chargingNotifications = true),
+    settings = previewDevice.settings.copy(optimizedChargeLimit = true),
+)
+
+/** One AirPod is known, then nothing is. */
+@Composable
+private fun UnknownBatteryPreview(dark: Boolean) = CouiTheme(darkTheme = dark) {
+    Column(Modifier.background(CouiPageDefaults.themeColors(dark).background).padding(16.dp), Arrangement.spacedBy(24.dp)) {
+        val known = DeviceBattery(left = BatteryReading(94), right = BatteryReading(38, BatteryCharge.Charging), case = BatteryReading(74, stale = true))
+        for (battery in listOf(known, known.copy(right = null, case = null), DeviceBattery())) {
+            Ios26HeroHeader(previewDevice.info, battery, dark)
+            DeviceCompactBatteryRow(previewDevice.info, battery, usePodIcons = true, dark = dark)
+        }
+    }
+}
+
+@Preview(widthDp = 412)
+@Composable
+private fun UnknownBatteryLight() = UnknownBatteryPreview(dark = false)
+
+@Preview(widthDp = 412)
+@Composable
+private fun UnknownBatteryDark() = UnknownBatteryPreview(dark = true)

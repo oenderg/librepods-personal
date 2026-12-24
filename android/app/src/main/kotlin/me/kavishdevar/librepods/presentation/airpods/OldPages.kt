@@ -13,13 +13,11 @@ import me.kavishdevar.librepods.ui.SubRoute
 internal enum class OldPage(@param:StringRes val title: Int, @param:StringRes val subtitle: Int? = null) {
     HearingAid(R.string.hearing_aid),
     HeadGestureTest(R.string.test_head_gestures, R.string.test_head_gestures_description),
-    HeartRate(R.string.heart_rate),
     Everything(R.string.previous_airpods_page, R.string.previous_airpods_page_description);
 
     fun screen(macAddress: MacAddress): Screen = when (this) {
         HearingAid -> Screen.HearingAid(macAddress)
         HeadGestureTest -> Screen.HeadTracking(macAddress)
-        HeartRate -> Screen.HeartRate(macAddress)
         Everything -> Screen.AppleScreen(macAddress)
     }
 }
@@ -49,7 +47,6 @@ internal fun oldPagesFor(
             pages = if (BaseCapability.HEAD_GESTURES in capabilities) listOf(OldPage.HeadGestureTest) else emptyList(),
         ),
     )
-    SubRoute.PrivacyAndSensors -> listOf(OldPageGroup(null, listOf(OldPage.HeartRate)))
     else -> emptyList()
 }.filter { it.pages.isNotEmpty() }
 
@@ -67,4 +64,5 @@ internal val ConnectedPages = setOf(
     SubRoute.PressAndHold(isLeft = false),
     SubRoute.Accessibility,
     SubRoute.Battery,
+    SubRoute.PrivacyAndSensors,
 )

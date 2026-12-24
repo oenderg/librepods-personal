@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.HeartRateRecord
 import me.kavishdevar.librepods.ui.AppPermission
 import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.utils.BluetoothPermissions
@@ -28,6 +30,7 @@ internal enum class PermissionDialog(val permissions: List<String>) {
     Bluetooth(BluetoothPermissions + Manifest.permission.BLUETOOTH_ADVERTISE),
     Notifications(listOf(Manifest.permission.POST_NOTIFICATIONS)),
     Phone(listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS)),
+    HealthConnect(listOf(HealthPermission.getWritePermission(HeartRateRecord::class))),
 }
 
 /** Which permissions LibrePods has right now. */
@@ -37,11 +40,13 @@ internal data class Granted(
     val phone: Boolean = false,
     val displayOverApps: Boolean = false,
     val accessibilityService: Boolean = false,
+    val healthConnect: Boolean = false,
 ) {
     fun has(permission: AppPermission): Boolean = when (permission) {
         AppPermission.Phone -> phone
         AppPermission.Notifications -> notifications
         AppPermission.DisplayOverApps -> displayOverApps
+        AppPermission.HealthConnect -> healthConnect
         AppPermission.DisplayCard -> displayOverApps || accessibilityService
     }
 }
@@ -82,6 +87,7 @@ internal class Permissions(
         phone = has(PermissionDialog.Phone),
         displayOverApps = Settings.canDrawOverlays(context),
         accessibilityService = hasAccessibilityService(),
+        healthConnect = has(PermissionDialog.HealthConnect),
     )
 
     private fun has(dialog: PermissionDialog) = dialog.permissions.all(context::isGranted)
@@ -95,6 +101,7 @@ internal class Permissions(
     fun request(permission: AppPermission) = when (permission) {
         AppPermission.Phone -> request(PermissionDialog.Phone)
         AppPermission.Notifications -> request(PermissionDialog.Notifications)
+        AppPermission.HealthConnect -> request(PermissionDialog.HealthConnect)
         AppPermission.DisplayOverApps, AppPermission.DisplayCard ->
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri))
     }
@@ -137,6 +144,8 @@ internal class Permissions(
         when (dialog) {
             PermissionDialog.Notifications ->
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            PermissionDialog.HealthConnect ->
+                Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS").putExtra(Intent.EXTRA_PACKAGE_NAME, context.packageName)
             PermissionDialog.Bluetooth, PermissionDialog.Phone ->
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
         },
