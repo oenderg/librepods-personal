@@ -1,7 +1,7 @@
 package me.kavishdevar.librepods.presentation.airpods
 
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
-import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.CustomEqPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
@@ -114,16 +114,14 @@ internal class AirPodsReports {
     var unreported: ControlValues = emptyMap()
         private set
     private var firstModeOfConnection = true
-    private var readPackets = 0
-    private var lastRead: AACPPacket? = null
+    private var read = AACPPacketLog()
 
     fun update(state: AppleState) {
-        val packets = state.aacpPackets
-        // The list only grows during a connection and starts over with the next one
-        val sameList = readPackets in 1..packets.size && packets[readPackets - 1] === lastRead
-        if (!sameList) firstModeOfConnection = true
-        for (i in (if (sameList) readPackets else 0) until packets.size) {
-            val packet = packets[i]
+        val log = state.aacpPackets
+        // It starts over with every connection
+        val continues = log.continues(read)
+        if (!continues) firstModeOfConnection = true
+        for (packet in log.since(if (continues) read.end else 0)) {
             if (packet is ControlCommandPacket && packet.controlCommand.identifier in NeverReported) {
                 unreported = unreported + (packet.controlCommand.identifier to packet.controlCommand.value)
             }
@@ -131,8 +129,7 @@ internal class AirPodsReports {
             if (packet is CustomEqPacket) hasEqualizer = true
             if (packet is ControlCommandPacket) read(packet.controlCommand)
         }
-        readPackets = packets.size
-        lastRead = packets.lastOrNull()
+        read = log
         // Nothing reported yet: the saved value from the last connection
         if (mode == null) mode = listeningModeOf(state.controlStates.byte(ControlCommandIdentifier.LISTENING_MODE))
     }

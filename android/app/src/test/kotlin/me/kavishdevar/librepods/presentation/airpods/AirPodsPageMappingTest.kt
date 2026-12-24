@@ -1,6 +1,8 @@
 package me.kavishdevar.librepods.presentation.airpods
 
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.CustomEqPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
@@ -70,6 +72,8 @@ class AirPodsPageMappingTest {
     )
 
     // Battery
+
+    private fun log(vararg packets: AACPPacket) = packets.fold(AACPPacketLog()) { log, packet -> log + packet }
 
     @Test
     fun chargingAndOptimizedChargingStayApart() {
@@ -220,17 +224,16 @@ class AirPodsPageMappingTest {
     @Test
     fun aSentModeIsNotAReport() {
         val reported = AirPodsReports()
-        val received = packet(2, PacketDestination.HOST)
-        val sent = packet(4, PacketDestination.DEVICE)
+        val sent = log(packet(2, PacketDestination.HOST), packet(4, PacketDestination.DEVICE))
         // LibrePods writes the new mode into its control values as soon as it sends it
         reported.update(
             AppleState(
                 controlStates = controls(ControlCommandIdentifier.LISTENING_MODE to 4),
-                aacpPackets = listOf(received, sent),
+                aacpPackets = sent,
             ),
         )
         assertEquals(ListeningMode.NoiseCancellation, reported.mode)
-        reported.update(AppleState(aacpPackets = listOf(received, sent, packet(4, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = sent + packet(4, PacketDestination.HOST)))
         assertEquals(ListeningMode.Adaptive, reported.mode)
         assertEquals(2, reported.modeReports)
     }
@@ -240,31 +243,31 @@ class AirPodsPageMappingTest {
         val reported = AirPodsReports()
         reported.update(AppleState(controlStates = controls(ControlCommandIdentifier.LISTENING_MODE to 3)))
         assertEquals(ListeningMode.Transparency, reported.mode)
-        reported.update(AppleState(aacpPackets = listOf(packet(2, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = log(packet(2, PacketDestination.HOST))))
         reported.update(AppleState())
         assertEquals(ListeningMode.NoiseCancellation, reported.mode)
         // Same length as before, but a new connection
-        reported.update(AppleState(aacpPackets = listOf(packet(4, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = log(packet(4, PacketDestination.HOST))))
         assertEquals(ListeningMode.Adaptive, reported.mode)
     }
 
     @Test
     fun theOffThatStartsEveryConnectionIsNotTheMode() {
         val reported = AirPodsReports()
-        reported.update(AppleState(aacpPackets = listOf(packet(4, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = log(packet(4, PacketDestination.HOST))))
         reported.update(AppleState())
-        val off = packet(1, PacketDestination.HOST)
-        reported.update(AppleState(aacpPackets = listOf(off)))
+        val connection = log(packet(1, PacketDestination.HOST))
+        reported.update(AppleState(aacpPackets = connection))
         assertEquals(ListeningMode.Adaptive, reported.mode)
-        reported.update(AppleState(aacpPackets = listOf(off, packet(3, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = connection + packet(3, PacketDestination.HOST)))
         assertEquals(ListeningMode.Transparency, reported.mode)
 
         // Really in Off: it's reported again
-        val offAgain = packet(1, PacketDestination.HOST)
+        val next = log(packet(1, PacketDestination.HOST))
         reported.update(AppleState())
-        reported.update(AppleState(aacpPackets = listOf(off)))
+        reported.update(AppleState(aacpPackets = next))
         assertEquals(ListeningMode.Transparency, reported.mode)
-        reported.update(AppleState(aacpPackets = listOf(off, offAgain)))
+        reported.update(AppleState(aacpPackets = next + packet(1, PacketDestination.HOST)))
         assertEquals(ListeningMode.Off, reported.mode)
     }
 
@@ -272,30 +275,68 @@ class AirPodsPageMappingTest {
     fun theEqualizerIsKnownOnceTheAirPodsReportIt() {
         val reported = AirPodsReports()
         val eq = CustomEq(state = 2, low = 20, mid = 40, high = 60)
-        reported.update(AppleState(aacpPackets = listOf(CustomEqPacket(eq, PacketDestination.DEVICE))))
+        reported.update(AppleState(aacpPackets = log(CustomEqPacket(eq, PacketDestination.DEVICE))))
         assertFalse(reported.hasEqualizer)
-        reported.update(AppleState(aacpPackets = listOf(CustomEqPacket(eq, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = log(CustomEqPacket(eq, PacketDestination.HOST))))
         assertTrue(reported.hasEqualizer)
+    }
+
+    /** More than the log keeps, and nothing the page wants to know. */
+    private fun AACPPacketLog.withManyMore(): AACPPacketLog = (0..AACPPacketLog.MAX_PACKETS).fold(this) { log, _ ->
+        log + ControlCommandPacket(ControlCommand(ControlCommandIdentifier.OWNS_CONNECTION, byteArrayOf(1)), PacketDestination.HOST)
+    }
+
+    @Test
+    fun aLongConnectionIsReadLikeAShortOne() {
+        val reported = AirPodsReports()
+        var log = log(packet(1, PacketDestination.HOST), packet(4, PacketDestination.HOST))
+        reported.update(AppleState(aacpPackets = log))
+        assertEquals(1, reported.modeReports)
+        log = log.withManyMore()
+        reported.update(AppleState(aacpPackets = log))
+        log += packet(3, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = log))
+        assertEquals(ListeningMode.Transparency, reported.mode)
+        assertEquals("Nothing counts twice", 2, reported.modeReports)
+        // A real Off, long after the one that started the connection
+        log += packet(1, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = log))
+        assertEquals(ListeningMode.Off, reported.mode)
+    }
+
+    @Test
+    fun aPageOpenedLateKnowsWhatWasReportedLongAgo() {
+        val eq = CustomEqPacket(CustomEq(state = 2, low = 20, mid = 40, high = 60), PacketDestination.HOST)
+        val mic = ControlCommandPacket(ControlCommand(ControlCommandIdentifier.MIC_MODE, byteArrayOf(2)), PacketDestination.DEVICE)
+        fun late(vararg modes: Int) = AirPodsReports().apply {
+            val packets = modes.map { packet(it, PacketDestination.HOST) } + eq + mic
+            update(AppleState(aacpPackets = log(*packets.toTypedArray()).withManyMore()))
+        }
+        assertEquals(ListeningMode.Adaptive, late(1, 3, 2, 4).mode)
+        assertEquals("Reported twice, so it's real", ListeningMode.Off, late(1, 1).mode)
+        assertEquals("Only the start of the connection", null, late(1).mode)
+        assertTrue(late(1, 4).hasEqualizer)
+        assertEquals(2.toByte(), late(1, 4).unreported[ControlCommandIdentifier.MIC_MODE]?.single())
     }
 
     @Test
     fun aPickedModeIsShownUntilAReportThatCameAfterIt() {
         val reported = AirPodsReports()
-        val first = packet(2, PacketDestination.HOST)
-        reported.update(AppleState(aacpPackets = listOf(first)))
+        val first = log(packet(2, PacketDestination.HOST))
+        reported.update(AppleState(aacpPackets = first))
         // Adaptive, then right back to Noise Cancellation, which the old report already says
         val pending = PendingChanges(mode = PickedMode(ListeningMode.NoiseCancellation, reported.modeReports))
         assertEquals(pending, pending.settle(reported, emptyMap(), flatEq))
 
-        val adaptive = packet(4, PacketDestination.HOST)
-        reported.update(AppleState(aacpPackets = listOf(first, adaptive)))
+        val adaptive = first + packet(4, PacketDestination.HOST)
+        reported.update(AppleState(aacpPackets = adaptive))
         assertEquals(pending, pending.settle(reported, emptyMap(), flatEq))
         assertEquals(
             ListeningMode.NoiseCancellation,
             page(reportedMode = reported.mode, pending = pending).listeningMode?.mode,
         )
 
-        reported.update(AppleState(aacpPackets = listOf(first, adaptive, packet(2, PacketDestination.HOST))))
+        reported.update(AppleState(aacpPackets = adaptive + packet(2, PacketDestination.HOST)))
         assertEquals(PendingChanges(), pending.settle(reported, emptyMap(), flatEq))
     }
 

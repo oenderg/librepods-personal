@@ -158,9 +158,9 @@ fun DebugScreen(
                 modifier = Modifier
                     .weight(1f),
                 scrollEnabled = true,
-                title = "Packets ${state.aacpPackets.size}",
+                title = "Packets ${state.aacpPackets.end}",
             ) {
-                state.aacpPackets.reversed().forEach { packet ->
+                state.aacpPackets.packets.reversed().forEach { packet ->
                     styledListItem(
                         content = {
                             val text = richText(

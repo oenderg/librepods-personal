@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketType
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AudioSourcePacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.BatteryInfoPacket
@@ -1378,7 +1379,7 @@ class AACPManager(private val device: AppleDevice) {
                 }.toSet(),
                 connectedDevices = emptyList(),
                 controlStates = emptyMap(),
-                aacpPackets = emptyList(),
+                aacpPackets = AACPPacketLog(),
                 headTrackingState = BuddyState.INACTIVE,
                 hrmState = BuddyState.INACTIVE,
                 currentHeartRate = null

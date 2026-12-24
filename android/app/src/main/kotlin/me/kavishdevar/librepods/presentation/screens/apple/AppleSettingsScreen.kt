@@ -225,7 +225,7 @@ fun AppleSettingsScreen(
             ) {
                 Text(
                     text = "[debug]" +
-                        "\n${state.aacpPackets.size} aacp packets" +
+                        "\n${state.aacpPackets.end} aacp packets" +
                         "\nstate: ${state.state}" +
                         "\ncase lid: ${state.caseLidOpen}" +
                         "\nbattery: ${state.battery.format()}" +

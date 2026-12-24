@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.presentation.airpods
 
 import android.content.SharedPreferences
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommand
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
@@ -284,7 +285,7 @@ class AirPodsSettingsTest {
         // Written into the state, but never sent
         reports.update(AppleState(controlStates = controls(ControlCommandIdentifier.MIC_MODE to byteArrayOf(2))))
         assertTrue(reports.unreported.isEmpty())
-        reports.update(AppleState(aacpPackets = listOf(packet(1), packet(2))))
+        reports.update(AppleState(aacpPackets = AACPPacketLog() + packet(1) + packet(2)))
         assertArrayEquals(byteArrayOf(2), reports.unreported[ControlCommandIdentifier.MIC_MODE])
         reports.update(AppleState())
         assertArrayEquals(byteArrayOf(2), reports.unreported[ControlCommandIdentifier.MIC_MODE])
