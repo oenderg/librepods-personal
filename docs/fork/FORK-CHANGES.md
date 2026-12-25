@@ -145,7 +145,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - The microphone and the listening modes for press and hold survive a disconnect: the AirPods never report them.
 - The head gestures switch works: off means no head tracking during a call.
 - A setting goes back if its value couldn't be sent.
-- *Loud Sound Reduction* and *Transparency Customization* work, with Own Voice Amplification and Conversation Boost. The AirPods don't report them, so LibrePods reads them when one of the Hearing Health pages opens and greys them out until it has. They need *Act as an Apple Device*.
+- *Loud Sound Reduction* and *Transparency Customization* work, with Own Voice Amplification and Conversation Boost. The AirPods don't report them, so LibrePods reads them when one of the Hearing Health pages opens and greys them out until it has. They need *Act as an Apple Device*. An iPad that takes over the audio can replace the customized Transparency with its own; LibrePods doesn't write it back.
 
 ## Upstream PRs Integrated
 - `#850` (`30ff029`) — Toggle listening mode app shortcut

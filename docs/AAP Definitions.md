@@ -307,7 +307,8 @@ Ranges measured with AirPods Pro 3 and an iPad:
 - **Balance** has no value of its own. It runs from -1 (left) to 1 (right) and is added to the amplification of the louder ear only.
 - **Own Voice Amplification** is missing on models that send 100 bytes instead of 104.
 - The AirPods only take the whole block, so read it first and keep the values you don't change.
-- They take it without the [Headphone Accomodation](#headphone-accomodation) packet, which older notes say to send after it. Whether the change is heard without it isn't tested yet.
+- They take it without the [Headphone Accomodation](#headphone-accomodation) packet, which older notes say to send after it. A change of the tone is heard right away.
+- An iPad doesn't show a transparency block that another device wrote. With its Headphone Accommodations off, the customized transparency stopped as soon as it took over the audio. Loud Sound Reduction stays, and the iPad shows it.
 
 ## Loud Sound Reduction
 
