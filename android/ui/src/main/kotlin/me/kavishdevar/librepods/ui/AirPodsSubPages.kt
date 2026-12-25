@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -116,6 +117,8 @@ import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
@@ -1313,8 +1316,21 @@ private fun TransparencySlider(
     val view = LocalView.current
     var lastStep by remember { mutableIntStateOf(-1) }
 
+    // [value] follows a bit later. The slider takes any value that isn't under the finger for a change from outside, and
+    // lets go of the finger.
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    var released by remember { mutableStateOf(false) }
+    val shown = dragged?.let(level::snapped) ?: level.shown(value)
+
     SettingSlot(setting, dark) {
         val usable = enabled && LocalPageEnabled.current
+        LaunchedEffect(released, value, usable) {
+            if (usable) {
+                if (!released) return@LaunchedEffect
+                if (value?.let(level::snapped) != dragged) delay(1.seconds)
+            }
+            dragged = null
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1325,7 +1341,7 @@ private fun TransparencySlider(
                 CouiText(text = stringResource(setting.title), kind = CouiTextKind.ItemTitle, color = pageColors.title)
                 if (ends == null && value != null) {
                     CouiText(
-                        text = percentText((level.positionOf(value) * 100).roundToInt()),
+                        text = percentText((level.positionOf(shown) * 100).roundToInt()),
                         kind = CouiTextKind.ItemValue,
                         color = pageColors.summary,
                     )
@@ -1333,18 +1349,26 @@ private fun TransparencySlider(
             }
             Slider(
                 modifier = Modifier.fillMaxWidth(),
-                value = level.shown(value),
+                value = dragged ?: shown,
                 valueRange = level.range,
                 enabled = usable,
                 hapticEnabled = false,
-                onValueChange = { dragged ->
-                    val next = level.snapped(dragged)
-                    if (next != value) onValueChange(next)
+                onValueChange = { position ->
+                    val next = level.snapped(position)
+                    // Not [shown], which can be a frame old
+                    val last = dragged?.let(level::snapped) ?: level.shown(value)
+                    dragged = position
+                    released = false
+                    if (next != last) onValueChange(next)
                     val step = (level.positionOf(next) * 20f).roundToInt()
                     if (step != lastStep) {
                         lastStep = step
                         view.couiSliderTick()
                     }
+                },
+                onValueChangeFinished = {
+                    dragged = dragged?.let(level::snapped)
+                    released = true
                 },
                 dark = dark,
             )

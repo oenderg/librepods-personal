@@ -138,6 +138,7 @@ class DeviceUiStateTest {
         assertEquals(0.5f, TransparencyLevel.OwnVoice.snapped(0.49f))
         // No middle to snap to
         assertEquals(0.01f, TransparencyLevel.Amplification.snapped(0.01f))
+        assertEquals("What comes back is the same", 0.123f, TransparencyLevel.Amplification.snapped(0.12300003f))
         assertEquals(0.5f, TransparencyLevel.Amplification.positionOf(0f))
         assertEquals(0.25f, TransparencyLevel.AmbientNoiseReduction.positionOf(0.25f))
         TransparencyLevel.entries.forEach { assertTrue(it.shown(null) in it.range) }

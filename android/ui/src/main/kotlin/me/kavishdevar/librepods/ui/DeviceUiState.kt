@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -122,10 +123,13 @@ enum class TransparencyLevel(val range: ClosedFloatingPointRange<Float>, val mid
 internal fun TransparencyLevel.positionOf(value: Float): Float =
     ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
 
-/** Close to the middle counts as the middle. iPads miss it by up to 0.01 too. */
+/**
+ * Close to the middle counts as the middle. iPads miss it by up to 0.01 too. Rounded, because some levels are calculated
+ * from what the AirPods store and come back a tiny bit different.
+ */
 internal fun TransparencyLevel.snapped(value: Float): Float {
     val within = 0.025f * (range.endInclusive - range.start)
-    return if (middle != null && abs(value - middle) <= within) middle else value.coerceIn(range)
+    return if (middle != null && abs(value - middle) <= within) middle else (value.coerceIn(range) * 1000f).roundToInt() / 1000f
 }
 
 /** Where the slider is. It has to be somewhere while the value isn't known, but is greyed out then. */

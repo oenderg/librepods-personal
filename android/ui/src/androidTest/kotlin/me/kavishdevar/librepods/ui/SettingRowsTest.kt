@@ -172,8 +172,17 @@ class SettingRowsTest {
     private val asked = mutableListOf<AppPermission>()
     private val resolved = mutableListOf<DeviceNotice>()
 
+    /** How many changes come back later than the ones after them were sent, like with real AirPods. */
+    private var lag = 0
+    private val late = ArrayDeque<SettingChange>()
+
     private fun change(change: SettingChange) {
         changes++
+        late += change
+        while (late.size > lag) apply(late.removeFirst())
+    }
+
+    private fun apply(change: SettingChange) {
         val device = devices.devices.single()
         devices = DevicesUiState(listOf(device.copy(settings = device.settings.with(change))))
     }
@@ -362,6 +371,42 @@ class SettingRowsTest {
         main.assertIsNotEnabled().assertIsOff()
         assertEquals("No made-up percentage", 0, compose.onAllNodes(hasText("%", substring = true)).fetchSemanticsNodes().size)
         assertEquals(5, compose.onAllNodes(sliders).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun transparencySlidersFollowTheFingerWhenTheAirPodsAreSlow() {
+        isDemo = false
+        lag = 3
+        showPages()
+        open(SubRoute.TransparencyCustomization)
+        val slider = compose.onAllNodes(sliders)[2]
+        fun shown() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        fun known() = devices.devices.single().settings.customTransparency?.levels?.get(TransparencyLevel.Tone)
+        fun arrive() {
+            compose.runOnUiThread { while (late.isNotEmpty()) apply(late.removeFirst()) }
+            compose.waitForIdle()
+        }
+        slider.performScrollTo()
+        slider.performTouchInput { down(Offset(width * 0.2f, centerY)) }
+        for (step in 3..8) {
+            slider.performTouchInput { moveTo(Offset(width * step / 10f, centerY)) }
+            compose.waitForIdle()
+        }
+        val atFinger = shown()
+        assertTrue("Under the finger, not at $atFinger", atFinger in 0.5f..0.75f)
+        arrive()
+        slider.performTouchInput { moveTo(Offset(width * 0.9f, centerY)) }
+        slider.performTouchInput { up() }
+        compose.waitForIdle()
+        arrive()
+        assertTrue("Still follows after a value arrived", shown() > atFinger)
+        assertEquals(shown(), known())
+
+        // Another device's value counts again once the finger is gone
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.runOnUiThread { apply(SettingChange.Transparency(TransparencyLevel.Tone, -0.5f)) }
+        compose.waitForIdle()
+        assertEquals(-0.5f, shown())
     }
 
     @Test
