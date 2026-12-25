@@ -278,6 +278,8 @@ duplicated thrice for some reason
 
 ## Customize Transparency mode
 
+This and Loud Sound Reduction are on a second channel (ATT, PSM 31), which the AirPods only open for a device with Apple's ID. `0A 18 00` reads the values below, answered by `0B` and the values.
+
 ```
 12 18 00 [enabled]
 <left bud>
@@ -287,22 +289,29 @@ duplicated thrice for some reason
 [Conversation Boost]
 [Ambient Noise Reduction]
 <repeat for right bud>
+[Own Voice Amplification]
 ```
-
 
 All values are formatted as IEEE 754 floats in little endian order.
 | Data                    | Type          | Range |
 |-------------------------|---------------|-------|
 | Enabled                 | IEEE754 Float | 0/1   |
 | EQ                      | IEEE754 Float | 0-100 |
-| Amplification           | IEEE754 Float | 0-2   |
-| Tone                    | IEEE754 Float | 0-2   |
+| Amplification           | IEEE754 Float | -1 to 1, up to 2 with balance |
+| Tone                    | IEEE754 Float | -1 (darker) to 1 (brighter) |
 | Conversation Boost      | IEEE754 Float | 0/1   |
 | Ambient Noise Reduction | IEEE754 Float | 0-1   |
-| Ambient Noise Reduction | IEEE754 Float | 0-1   |
+| Own Voice Amplification | IEEE754 Float | 0-1   |
 
-> [!IMPORTANT]
-> Also send the [Headphone Accomodation](#headphone-accomodation) after this.
+Ranges measured with AirPods Pro 3 and an iPad:
+- **Balance** has no value of its own. It runs from -1 (left) to 1 (right) and is added to the amplification of the louder ear only.
+- **Own Voice Amplification** is missing on models that send 100 bytes instead of 104.
+- The AirPods only take the whole block, so read it first and keep the values you don't change.
+- They take it without the [Headphone Accomodation](#headphone-accomodation) packet, which older notes say to send after it. Whether the change is heard without it isn't tested yet.
+
+## Loud Sound Reduction
+
+`0A 1B 00` reads it, `12 1B 00 [value]` sets it: `01` is on, `00` is off. Same channel as [Customize Transparency mode](#customize-transparency-mode). Turning on EN 352 Protection doesn't change this value.
 
 
 ## Configure Stem Long Press

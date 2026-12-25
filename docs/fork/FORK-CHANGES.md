@@ -59,6 +59,9 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - **`RenamePacket` & `RenameScreen` fix (`4ca583a`):**
   - Fixed 16-bit LE length and UTF-8 byte-length encoding in `RenamePacket` (prevented AirPods firmware crashes/reboots when opening the Rename screen).
   - Skipped sending on screen open/unchanged text and debounced typing by 400 ms.
+- **Second AirPods channel (ATT, PSM 31) works again:**
+  - Loud Sound Reduction and customized Transparency are on it. It goes through Android's own GATT client. A raw socket takes PSM 31 away from Android until Bluetooth restarts, and the AirPods then disconnect about 55 s after it closes.
+  - It's opened for each read or write and closed again. Never when the AirPods connect. The hearing aid value isn't read or written.
 - **Immediate audio-profile connect (`ce0b447`):**
   - `AppleDevice.connect()` proactively connects audio profiles in parallel with AACP.
 - **Bluetooth toggle recovery (`96258bd`):**
@@ -142,6 +145,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
 - The microphone and the listening modes for press and hold survive a disconnect: the AirPods never report them.
 - The head gestures switch works: off means no head tracking during a call.
 - A setting goes back if its value couldn't be sent.
+- *Loud Sound Reduction* and *Transparency Customization* work, with Own Voice Amplification and Conversation Boost. The AirPods don't report them, so LibrePods reads them when one of the Hearing Health pages opens and greys them out until it has. They need *Act as an Apple Device*.
 
 ## Upstream PRs Integrated
 - `#850` (`30ff029`) — Toggle listening mode app shortcut

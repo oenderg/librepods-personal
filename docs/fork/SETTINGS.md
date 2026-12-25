@@ -66,7 +66,7 @@ A switch that needs something on the phone, such as LSPosed, is a `NeedingSwitch
 
 ## Connect a setting to real AirPods
 
-`presentation/airpods/AirPodsSettings.kt` in `:app` holds both directions: `deviceSettings()` reads the values, `toControlChange()` says what to send, `savedIn()` what LibrePods keeps itself. Leave a value null if the model doesn't have it. Settings the AirPods never report go into `NeverReported`, so that LibrePods remembers what it sent. Then remove the old page from `oldPagesFor` and add the new one to `ConnectedPages`, both in `OldPages.kt`.
+`presentation/airpods/AirPodsSettings.kt` in `:app` holds both directions: `deviceSettings()` reads the values, `toControlChange()` says what to send, `savedIn()` what LibrePods keeps itself. Leave a value null if the model doesn't have it. Settings the AirPods never report go into `NeverReported`, so that LibrePods remembers what it sent. If the AirPods can be asked for it, as in `HearingSettings.kt`, ask when its page opens: null then means unknown, and its row is greyed out instead of left out, so `supportedBy` has to go by the model. Then remove the old page from `oldPagesFor` and add the new one to `ConnectedPages`, both in `OldPages.kt`.
 
 ## Connect a setting of the app
 
