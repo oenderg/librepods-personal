@@ -479,7 +479,7 @@ class LibrePodsService: Service() {
         hasBegun = true
         _running.value = this
 
-        ExternalHrm.attach(getLocalBluetoothMac()) { devices.value.values }
+        ExternalHrm.attach(::getLocalBluetoothMac) { devices.value.values }
         heartRate.start()
 
         observeAppSettings()

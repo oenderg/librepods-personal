@@ -54,6 +54,14 @@ object ExternalHrmApi {
     const val ERROR_NOT_ALLOWED = "not_allowed"
 }
 
+/** Reads a value that may not be there yet until it is, and then keeps it. */
+internal class OnceKnown<T : Any>(private val read: () -> T?) {
+    @Volatile
+    private var known: T? = null
+
+    fun get(): T? = known ?: read()?.also { known = it }
+}
+
 /**
  * Process-wide glue between LibrePodsService (which owns the devices) and the bound
  * [HrmControlService] / the heart rate pages. The service attaches itself once it has started up.
@@ -75,16 +83,16 @@ internal object ExternalHrm {
 
     val isAttached: Boolean get() = provider != null
 
-    /** This phone's Bluetooth address. */
     @Volatile
-    private var phone: MacAddress? = null
+    private var phoneAddress = OnceKnown<String> { null }
 
-    fun attach(phoneAddress: String?, devices: () -> Iterable<Device<*, *, *>>) {
-        phone = phoneAddress?.let(::MacAddress)
+    /** [readPhoneAddress] gives this phone's Bluetooth address, or null while it can't be read, as with Bluetooth off. */
+    fun attach(readPhoneAddress: () -> String?, devices: () -> Iterable<Device<*, *, *>>) {
+        phoneAddress = OnceKnown(readPhoneAddress)
         provider = devices
     }
 
-    fun isOtherPlaying(state: AppleState) = state.isAnotherDevicePlaying(phone)
+    fun isOtherPlaying(state: AppleState) = state.isAnotherDevicePlaying(phoneAddress.get()?.let(::MacAddress))
 
     fun detach() {
         provider = null
