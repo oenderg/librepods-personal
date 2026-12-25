@@ -95,6 +95,12 @@ internal val fullDevice = DeviceUiState(
         swipeWait = SwipeWait.Default,
         optimizedChargeLimit = true,
         en352 = false,
+        loudSoundReduction = true,
+        customTransparency = CustomTransparency(
+            on = true,
+            levels = TransparencyLevel.entries.associateWith { it.middle ?: 0f },
+            conversationBoost = false,
+        ),
         connectionRule = ConnectionRule.Automatically,
         connectWhenFree = true,
         incomingCalls = TakeoverChoice.WhenPlaying.rule,

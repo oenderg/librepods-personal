@@ -59,6 +59,7 @@ internal val ConnectedPages = setOf(
     SubRoute.HiResMicrophone,
     SubRoute.HearingHealth,
     SubRoute.HearingProtection,
+    SubRoute.TransparencyCustomization,
     SubRoute.ControlsAndGestures,
     SubRoute.PressAndHold(isLeft = true),
     SubRoute.PressAndHold(isLeft = false),

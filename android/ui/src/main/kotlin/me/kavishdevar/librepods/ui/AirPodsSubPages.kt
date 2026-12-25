@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader as AndroidShader
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.drawCouiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
@@ -114,6 +116,7 @@ import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 internal fun SubRouteHost(
@@ -130,10 +133,10 @@ internal fun SubRouteHost(
         SubRoute.AutomaticConnections -> AutomaticConnectionsSubPage(state, device, actions, dark)
         SubRoute.Microphone -> MicrophoneSubPage(state, device, actions, dark)
         SubRoute.HiResMicrophone -> HiResMicrophoneSubPage(state, dark)
-        SubRoute.HearingHealth -> HearingHealthSubPage(state, device, dark)
+        SubRoute.HearingHealth -> HearingHealthSubPage(state, device, actions, dark)
         SubRoute.HearingProtection -> HearingProtectionSubPage(state, device, actions, dark)
         SubRoute.HearingAssistance -> HearingAssistanceSubPage(state, dark)
-        SubRoute.TransparencyCustomization -> TransparencySubPage(state, dark)
+        SubRoute.TransparencyCustomization -> TransparencySubPage(state, device, actions, dark)
         SubRoute.ControlsAndGestures -> ControlsAndGesturesSubPage(state, device, actions, dark)
         is SubRoute.PressAndHold -> PressAndHoldSubPage(route.isLeft, state, device, actions, dark)
         SubRoute.Accessibility -> AccessibilitySubPage(state, device, actions, dark)
@@ -1002,14 +1005,28 @@ private fun MicrophoneSubPage(state: LibrePodsUiState, device: DeviceUiState?, a
     }
 }
 
+/**
+ * Asks the AirPods for what the hearing pages show, while one of them is visible. They only answer an Apple device:
+ * returns what is missing otherwise.
+ */
+@Composable
+private fun hearingNeeds(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions): String? {
+    val app = state.app.values
+    val canAsk = app.actAsAppleDevice && app.canActAsAppleDevice
+    val asked = device?.id?.takeIf { canAsk }
+    remember(asked, actions) { asked?.let(actions::hearing) ?: emptyFlow() }.collectAsStateWithLifecycle(initialValue = Unit)
+    return if (canAsk) null else stringResource(R.string.lpui_needs_act_as_apple_device)
+}
+
 /** Matches IMG_0335 — Hearing Health */
 @Composable
-private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?, dark: Boolean) {
-    val reductionReady = SettingSpecs.LoudSoundReduction.isReady
+private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
+    val needs = hearingNeeds(state, device, actions)
+    val settings = device?.settings
     val protection = when {
-        device?.settings?.en352 == true || (reductionReady && state.loudSoundReduction) -> R.string.lpui_on
-        reductionReady -> R.string.lpui_off
-        // The AirPods may have Loud Sound Reduction on
+        settings?.en352 == true || settings?.loudSoundReduction == true -> R.string.lpui_on
+        settings?.loudSoundReduction == false -> R.string.lpui_off
+        // Not asked yet
         else -> null
     }
     val hearingTest = isAvailable(SettingSpecs.HearingAssistance)
@@ -1032,7 +1049,14 @@ private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?
                     dark = dark,
                 )
             }
-            row(SettingSpecs.TransparencyCustomization) { NavRow(SettingSpecs.TransparencyCustomization, dark) }
+            row(SettingSpecs.TransparencyCustomization) {
+                NavRow(
+                    setting = SettingSpecs.TransparencyCustomization,
+                    dark = dark,
+                    subtitle = needs ?: SettingSpecs.TransparencyCustomization.subtitle(),
+                    enabled = needs == null,
+                )
+            }
             if (hearingTest) {
                 row {
                     ActionRow(
@@ -1050,22 +1074,8 @@ private fun HearingHealthSubPage(state: LibrePodsUiState, device: DeviceUiState?
 @Composable
 private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
     val showEn352Sheet = remember { mutableStateOf(false) }
-    val reductionReady = SettingSpecs.LoudSoundReduction.isReady
-
-    @Composable
-    fun LoudSoundReductionGroup() = SettingGroup(
-        title = stringResource(R.string.lpui_environmental_noise),
-        footer = if (reductionReady) stringResource(R.string.lpui_loud_sound_reduction_footer) else null,
-    ) {
-        row(SettingSpecs.LoudSoundReduction) {
-            SwitchRow(
-                setting = SettingSpecs.LoudSoundReduction,
-                checked = state.loudSoundReduction,
-                onCheckedChange = { state.loudSoundReduction = it },
-                dark = dark,
-            )
-        }
-    }
+    val needs = hearingNeeds(state, device, actions)
+    val reduction = device?.settings?.loudSoundReduction
 
     SubPageScaffold(SubRoute.HearingProtection, dark, onBack = { state.pop() }) {
         if (device?.settings?.en352 == true) {
@@ -1082,16 +1092,14 @@ private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiSt
                         )
                     }
                 }
-                if (reductionReady) {
-                    row(SettingSpecs.LoudSoundReduction) {
-                        SettingSlot(SettingSpecs.LoudSoundReduction, dark) {
-                            NavRow(
-                                title = stringResource(SettingSpecs.LoudSoundReduction.title),
-                                value = stringResource(R.string.lpui_on),
-                                dark = dark,
-                                showChevron = false,
-                            )
-                        }
+                row(SettingSpecs.LoudSoundReduction) {
+                    SettingSlot(SettingSpecs.LoudSoundReduction, dark) {
+                        NavRow(
+                            title = stringResource(SettingSpecs.LoudSoundReduction.title),
+                            value = stringResource(R.string.lpui_on),
+                            dark = dark,
+                            showChevron = false,
+                        )
                     }
                 }
                 row {
@@ -1110,9 +1118,19 @@ private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiSt
                     )
                 }
             }
-            if (!reductionReady) LoudSoundReductionGroup()
         } else {
-            LoudSoundReductionGroup()
+            SettingGroup(title = stringResource(R.string.lpui_environmental_noise)) {
+                row(SettingSpecs.LoudSoundReduction) {
+                    SwitchRow(
+                        setting = SettingSpecs.LoudSoundReduction,
+                        checked = reduction == true && needs == null,
+                        onCheckedChange = { on -> device?.let { actions.change(it.id, SettingChange.LoudSoundReduction(on)) } },
+                        dark = dark,
+                        subtitle = needs ?: SettingSpecs.LoudSoundReduction.subtitle(),
+                        enabled = reduction != null && needs == null,
+                    )
+                }
+            }
             SettingGroup(
                 title = stringResource(R.string.lpui_workplace_use),
                 footer = stringResource(R.string.lpui_en352_footer),
@@ -1134,7 +1152,6 @@ private fun HearingProtectionSubPage(state: LibrePodsUiState, device: DeviceUiSt
         dark = dark,
         onTurnOn = {
             device?.let { actions.change(it.id, SettingChange.En352(true)) }
-            state.loudSoundReduction = true
             showEn352Sheet.value = false
         },
     )
@@ -1210,30 +1227,86 @@ private fun HearingAssistanceSubPage(state: LibrePodsUiState, dark: Boolean) {
 }
 
 @Composable
-private fun TransparencySubPage(state: LibrePodsUiState, dark: Boolean) {
+private fun TransparencySubPage(state: LibrePodsUiState, device: DeviceUiState?, actions: DeviceActions, dark: Boolean) {
+    val needs = hearingNeeds(state, device, actions)
+    val custom = device?.settings?.customTransparency.takeIf { needs == null }
+    val isOn = custom?.on == true
+    fun change(change: SettingChange) {
+        device?.let { actions.change(it.id, change) }
+    }
+
+    @Composable
+    fun LevelSlider(
+        setting: SettingSpec,
+        level: TransparencyLevel,
+        @StringRes from: Int? = null,
+        @StringRes to: Int? = null,
+    ) = TransparencySlider(
+        setting = setting,
+        level = level,
+        value = custom?.levels?.get(level),
+        onValueChange = { change(SettingChange.Transparency(level, it)) },
+        ends = if (from != null && to != null) stringResource(from) to stringResource(to) else null,
+        enabled = isOn,
+        dark = dark,
+    )
+
     SubPageScaffold(SubRoute.TransparencyCustomization, dark, onBack = { state.pop() }) {
-        Group(title = stringResource(R.string.lpui_custom_transparency_mode)) {
-            LabeledSlider(SettingSpecs.Amplification, state.transparencyAmplification, { state.transparencyAmplification = it }, dark)
-            Divider()
-            LabeledSlider(SettingSpecs.Balance, state.transparencyBalance, { state.transparencyBalance = it }, dark)
-            Divider()
-            LabeledSlider(SettingSpecs.Tone, state.transparencyTone, { state.transparencyTone = it }, dark)
-            Divider()
-            LabeledSlider(
-                setting = SettingSpecs.AmbientNoiseReduction,
-                value = state.transparencyAmbientReduction,
-                onValueChange = { state.transparencyAmbientReduction = it },
-                dark = dark,
-            )
+        SettingGroup {
+            row(SettingSpecs.CustomizeTransparency) {
+                SwitchRow(
+                    setting = SettingSpecs.CustomizeTransparency,
+                    checked = isOn,
+                    onCheckedChange = { change(SettingChange.CustomizeTransparency(it)) },
+                    dark = dark,
+                    subtitle = needs,
+                    enabled = custom != null,
+                )
+            }
+        }
+        SettingGroup {
+            row(SettingSpecs.Amplification) { LevelSlider(SettingSpecs.Amplification, TransparencyLevel.Amplification) }
+            row(SettingSpecs.Balance) {
+                LevelSlider(SettingSpecs.Balance, TransparencyLevel.Balance, R.string.lpui_left, R.string.lpui_right)
+            }
+            row(SettingSpecs.Tone) {
+                LevelSlider(SettingSpecs.Tone, TransparencyLevel.Tone, R.string.lpui_tone_darker, R.string.lpui_tone_brighter)
+            }
+            row(SettingSpecs.AmbientNoiseReduction) {
+                LevelSlider(SettingSpecs.AmbientNoiseReduction, TransparencyLevel.AmbientNoiseReduction)
+            }
+            row(SettingSpecs.OwnVoiceAmplification) {
+                LevelSlider(
+                    SettingSpecs.OwnVoiceAmplification,
+                    TransparencyLevel.OwnVoice,
+                    R.string.lpui_own_voice_less,
+                    R.string.lpui_own_voice_more,
+                )
+            }
+        }
+        SettingGroup {
+            row(SettingSpecs.ConversationBoost) {
+                SwitchRow(
+                    setting = SettingSpecs.ConversationBoost,
+                    checked = custom?.conversationBoost == true,
+                    onCheckedChange = { change(SettingChange.ConversationBoost(it)) },
+                    dark = dark,
+                    enabled = isOn,
+                )
+            }
         }
     }
 }
 
+/** Shows the percentage, or [ends] for a slider with two directions. [value] is null while it isn't known. */
 @Composable
-private fun LabeledSlider(
+private fun TransparencySlider(
     setting: SettingSpec,
-    value: Float,
+    level: TransparencyLevel,
+    value: Float?,
     onValueChange: (Float) -> Unit,
+    ends: Pair<String, String>?,
+    enabled: Boolean,
     dark: Boolean,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
@@ -1241,23 +1314,33 @@ private fun LabeledSlider(
     var lastStep by remember { mutableIntStateOf(-1) }
 
     SettingSlot(setting, dark) {
+        val usable = enabled && LocalPageEnabled.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (usable) 1f else 0.38f)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 CouiText(text = stringResource(setting.title), kind = CouiTextKind.ItemTitle, color = pageColors.title)
-                CouiText(text = percentText((value * 100).roundToInt()), kind = CouiTextKind.ItemValue, color = pageColors.summary)
+                if (ends == null && value != null) {
+                    CouiText(
+                        text = percentText((level.positionOf(value) * 100).roundToInt()),
+                        kind = CouiTextKind.ItemValue,
+                        color = pageColors.summary,
+                    )
+                }
             }
             Slider(
                 modifier = Modifier.fillMaxWidth(),
-                value = value,
+                value = level.shown(value),
+                valueRange = level.range,
+                enabled = usable,
                 hapticEnabled = false,
-                onValueChange = { next ->
-                    onValueChange(next)
-                    val step = (next * 20f).roundToInt()
+                onValueChange = { dragged ->
+                    val next = level.snapped(dragged)
+                    if (next != value) onValueChange(next)
+                    val step = (level.positionOf(next) * 20f).roundToInt()
                     if (step != lastStep) {
                         lastStep = step
                         view.couiSliderTick()
@@ -1265,6 +1348,12 @@ private fun LabeledSlider(
                 },
                 dark = dark,
             )
+            ends?.let { (from, to) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    CouiText(text = from, kind = CouiTextKind.ItemSummary, color = pageColors.summary)
+                    CouiText(text = to, kind = CouiTextKind.ItemSummary, color = pageColors.summary)
+                }
+            }
         }
     }
 }

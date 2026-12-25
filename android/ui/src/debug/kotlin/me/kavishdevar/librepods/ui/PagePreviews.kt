@@ -32,6 +32,7 @@ private val previewDevice = DeviceUiState(
         serialNumber = "",
         images = DeviceImages(R.drawable.lpui_ic_adaptive),
         supportsHeartRate = true,
+        supportsLoudSoundReduction = true,
     ),
     connection = DeviceConnectionState.Connected,
     settings = DeviceSettings(
@@ -54,8 +55,11 @@ private class PreviewHost(private val hasPermissions: Boolean) : LibrePodsUiHost
 }
 
 /** The renderer's preferences can't be changed, so this keeps the theme. */
-private class PreviewTheme(dark: Boolean) : AppSettingsStore {
-    override val values = AppSettings(themeMode = if (dark) ThemeColorMode.Dark else ThemeColorMode.Light)
+private class PreviewTheme(dark: Boolean, actAsAppleDevice: Boolean) : AppSettingsStore {
+    override val values = AppSettings(
+        themeMode = if (dark) ThemeColorMode.Dark else ThemeColorMode.Light,
+        actAsAppleDevice = actAsAppleDevice,
+    )
     override fun update(change: (AppSettings) -> AppSettings) = Unit
     override fun reset() = Unit
 }
@@ -85,13 +89,14 @@ private fun PagePreview(
     common: CommonSettings = CommonSettings(),
     settings: DeviceSettings = previewDevice.settings,
     live: LiveHeartRate? = null,
+    actAsAppleDevice: Boolean = true,
 ) {
     val context = LocalContext.current
     val state = remember {
         LibrePodsUiState(
             prefs = context.getSharedPreferences("preview", Context.MODE_PRIVATE),
             host = PreviewHost(hasPermissions),
-            app = PreviewTheme(dark),
+            app = PreviewTheme(dark, actAsAppleDevice),
             common = SimulatedCommonSettings(common),
         )
     }
@@ -374,3 +379,70 @@ private fun UnknownBatteryLight() = UnknownBatteryPreview(dark = false)
 @Preview(widthDp = 412)
 @Composable
 private fun UnknownBatteryDark() = UnknownBatteryPreview(dark = true)
+
+private val Hearing = previewDevice.settings.copy(
+    en352 = false,
+    loudSoundReduction = true,
+    customTransparency = CustomTransparency(
+        on = true,
+        levels = TransparencyLevel.entries.associateWith { it.middle ?: 0f } + (TransparencyLevel.Balance to -0.4f),
+        conversationBoost = true,
+    ),
+)
+private val HearingUnknown = Hearing.copy(loudSoundReduction = null, customTransparency = null)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingHealthLight() = PagePreview(SubRoute.HearingHealth, dark = false, settings = Hearing)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingHealthUnknownDark() = PagePreview(SubRoute.HearingHealth, dark = true, settings = HearingUnknown)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingHealthNoAppleDeviceDark() = PagePreview(SubRoute.HearingHealth, dark = true, settings = HearingUnknown, actAsAppleDevice = false)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionLight() = PagePreview(SubRoute.HearingProtection, dark = false, settings = Hearing)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionOffDark() = PagePreview(SubRoute.HearingProtection, dark = true, settings = Hearing.copy(loudSoundReduction = false))
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionUnknownLight() = PagePreview(SubRoute.HearingProtection, dark = false, settings = HearingUnknown)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionNoAppleDeviceDark() = PagePreview(SubRoute.HearingProtection, dark = true, settings = HearingUnknown, actAsAppleDevice = false)
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionEn352Light() = PagePreview(SubRoute.HearingProtection, dark = false, settings = Hearing.copy(en352 = true))
+
+@Preview(device = Tall)
+@Composable
+private fun HearingProtectionEn352Dark() = PagePreview(SubRoute.HearingProtection, dark = true, settings = Hearing.copy(en352 = true))
+
+@Preview(device = Tall)
+@Composable
+private fun TransparencyLight() = PagePreview(SubRoute.TransparencyCustomization, dark = false, settings = Hearing)
+
+@Preview(device = Tall)
+@Composable
+private fun TransparencyDark() = PagePreview(SubRoute.TransparencyCustomization, dark = true, settings = Hearing)
+
+@Preview(device = Tall)
+@Composable
+private fun TransparencyOffDark() = PagePreview(SubRoute.TransparencyCustomization, dark = true, settings = Hearing.with(SettingChange.CustomizeTransparency(false)))
+
+@Preview(device = Tall)
+@Composable
+private fun TransparencyUnknownLight() = PagePreview(SubRoute.TransparencyCustomization, dark = false, settings = HearingUnknown)
+
+@Preview(device = Tall)
+@Composable
+private fun TransparencyNoAppleDeviceDark() = PagePreview(SubRoute.TransparencyCustomization, dark = true, settings = HearingUnknown, actAsAppleDevice = false)

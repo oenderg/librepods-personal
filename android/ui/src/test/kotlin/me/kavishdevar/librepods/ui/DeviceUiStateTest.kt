@@ -129,6 +129,31 @@ class DeviceUiStateTest {
     }
 
     @Test
+    fun transparencySlidersSnapToTheirMiddle() {
+        val balance = TransparencyLevel.Balance
+        assertEquals(0f, balance.snapped(0.04f))
+        assertEquals(0f, balance.snapped(-0.04f))
+        assertEquals(0.06f, balance.snapped(0.06f))
+        assertEquals(1f, balance.snapped(1.5f))
+        assertEquals(0.5f, TransparencyLevel.OwnVoice.snapped(0.49f))
+        // No middle to snap to
+        assertEquals(0.01f, TransparencyLevel.Amplification.snapped(0.01f))
+        assertEquals(0.5f, TransparencyLevel.Amplification.positionOf(0f))
+        assertEquals(0.25f, TransparencyLevel.AmbientNoiseReduction.positionOf(0.25f))
+        TransparencyLevel.entries.forEach { assertTrue(it.shown(null) in it.range) }
+    }
+
+    @Test
+    fun transparencyChangesOnlyTheirOwnValue() {
+        val before = fullDevice.settings
+        val after = before.with(SettingChange.Transparency(TransparencyLevel.Tone, 0.5f)).with(SettingChange.CustomizeTransparency(false))
+        val custom = before.customTransparency!!
+        assertEquals(before.copy(customTransparency = custom.copy(on = false, levels = custom.levels + (TransparencyLevel.Tone to 0.5f))), after)
+        // Still unknown
+        assertNull(DeviceSettings().with(SettingChange.ConversationBoost(true)).customTransparency)
+    }
+
+    @Test
     fun pressAndHoldNeedsTwoModes() {
         val two = setOf(ListeningMode.Transparency, ListeningMode.Adaptive)
         assertNull(two.toggled(ListeningMode.Adaptive))

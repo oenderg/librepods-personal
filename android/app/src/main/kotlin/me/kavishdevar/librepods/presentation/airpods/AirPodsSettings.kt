@@ -192,6 +192,10 @@ internal fun SettingChange.toControlChange(): ControlChange? = when (this) {
     is SettingChange.ConnectWhenFree, is SettingChange.IncomingCalls, is SettingChange.Media,
     is SettingChange.HeartRateAlert, is SettingChange.HeartRateLimit,
     -> null
+    // HearingSettings
+    is SettingChange.LoudSoundReduction, is SettingChange.CustomizeTransparency, is SettingChange.Transparency,
+    is SettingChange.ConversationBoost,
+    -> null
 }
 
 /** What LibrePods has to remember about it, or null if only the AirPods do. */

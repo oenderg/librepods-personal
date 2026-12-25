@@ -349,7 +349,6 @@ object SettingSpecs {
         page = SubRoute.HearingProtection,
         description = R.string.lpui_loud_sound_reduction_description,
         keywords = R.string.lpui_loud_sound_reduction_keywords,
-        notReady = true,
         supportedBy = { it.info.supportsLoudSoundReduction },
     )
     val En352Protection = setting(
@@ -370,32 +369,47 @@ object SettingSpecs {
         route = SubRoute.TransparencyCustomization,
         title = R.string.lpui_transparency_customization,
         keywords = R.string.lpui_transparency_customization_keywords,
-        notReady = true,
         supportedBy = { it.info.supportsLoudSoundReduction },
+    )
+    val CustomizeTransparency = setting(
+        key = "customize_transparency",
+        title = R.string.lpui_customize_transparency,
+        page = SubRoute.TransparencyCustomization,
     )
     val Amplification = setting(
         key = "transparency_amplification",
         title = R.string.lpui_amplification,
         page = SubRoute.TransparencyCustomization,
-        demoOnly = true,
     )
     val Balance = setting(
         key = "transparency_balance",
         title = R.string.lpui_balance,
         page = SubRoute.TransparencyCustomization,
-        demoOnly = true,
     )
     val Tone = setting(
         key = "transparency_tone",
         title = R.string.lpui_tone,
         page = SubRoute.TransparencyCustomization,
-        demoOnly = true,
     )
     val AmbientNoiseReduction = setting(
         key = "transparency_ambient_noise_reduction",
         title = R.string.lpui_ambient_noise_reduction,
         page = SubRoute.TransparencyCustomization,
-        demoOnly = true,
+    )
+    val OwnVoiceAmplification = setting(
+        key = "transparency_own_voice",
+        title = R.string.lpui_own_voice_amplification,
+        page = SubRoute.TransparencyCustomization,
+        keywords = R.string.lpui_own_voice_amplification_keywords,
+        // Unknown until the AirPods were asked
+        supportedBy = { it.settings.customTransparency?.levels?.containsKey(TransparencyLevel.OwnVoice) != false },
+    )
+    val ConversationBoost = setting(
+        key = "conversation_boost",
+        title = R.string.lpui_conversation_boost,
+        page = SubRoute.TransparencyCustomization,
+        description = R.string.lpui_conversation_boost_description,
+        keywords = R.string.lpui_conversation_boost_keywords,
     )
 
     // Controls & Gestures

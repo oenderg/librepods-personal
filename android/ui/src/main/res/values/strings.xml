@@ -278,8 +278,7 @@
     <string name="lpui_hearing_protection_keywords">loud sound, en 352, en352, ppe, workplace, 82 dba</string>
     <string name="lpui_environmental_noise">Environmental Noise</string>
     <string name="lpui_loud_sound_reduction">Loud Sound Reduction</string>
-    <string name="lpui_loud_sound_reduction_description">Actively reduce loud environmental sounds in Transparency and Adaptive modes</string>
-    <string name="lpui_loud_sound_reduction_footer">Loud Sound Reduction is not active in Off mode.</string>
+    <string name="lpui_loud_sound_reduction_description">In Transparency and Adaptive modes</string>
     <string name="lpui_loud_sound_reduction_keywords">environmental noise, loud, protection</string>
     <string name="lpui_workplace_use">Workplace Use</string>
     <string name="lpui_en352">EN 352 Protection</string>
@@ -306,11 +305,20 @@
     <string name="lpui_transparency_page">Transparency</string>
     <string name="lpui_transparency_customization">Transparency Customization</string>
     <string name="lpui_transparency_customization_keywords">amplification, balance, tone, ambient noise reduction</string>
-    <string name="lpui_custom_transparency_mode">Custom Transparency Mode</string>
+    <string name="lpui_customize_transparency">Customize Transparency</string>
     <string name="lpui_amplification">Amplification</string>
     <string name="lpui_balance">Balance</string>
     <string name="lpui_tone">Tone</string>
+    <string name="lpui_tone_darker">Darker</string>
+    <string name="lpui_tone_brighter">Brighter</string>
     <string name="lpui_ambient_noise_reduction">Ambient Noise Reduction</string>
+    <string name="lpui_own_voice_amplification">Own Voice Amplification</string>
+    <string name="lpui_own_voice_amplification_keywords">my voice, sidetone</string>
+    <string name="lpui_own_voice_less">Less</string>
+    <string name="lpui_own_voice_more">More</string>
+    <string name="lpui_conversation_boost">Conversation Boost</string>
+    <string name="lpui_conversation_boost_description">Focuses on the person in front of you</string>
+    <string name="lpui_conversation_boost_keywords">face to face, voices, speech</string>
 
     <!-- Controls & Gestures -->
     <string name="lpui_controls_and_gestures">Controls &amp; Gestures</string>
@@ -424,6 +432,7 @@
     <string name="lpui_new_design_keywords">old design, previous design, classic, redesign</string>
 
     <!-- Hints below a switch whose permission is missing. Tapping the switch asks for it. -->
+    <string name="lpui_needs_act_as_apple_device">Needs Act as an Apple Device in Settings</string>
     <string name="lpui_needs_bluetooth_hook">Needs LSPosed, turned on for Bluetooth</string>
     <string name="lpui_needs_system_hook">Needs LSPosed for System Framework and a restart</string>
     <string name="lpui_needs_phone">Needs phone permission. Tap to allow.</string>

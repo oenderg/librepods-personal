@@ -41,7 +41,7 @@ interface AppSettingsStore {
 
 /** Settings that don't do anything. Only the theme is saved in [prefs]. */
 class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsStore {
-    override var values by mutableStateOf(AppSettings(themeMode = savedTheme()))
+    override var values by mutableStateOf(AppSettings(themeMode = savedTheme(), actAsAppleDevice = true))
         private set
 
     private fun savedTheme(): ThemeColorMode {

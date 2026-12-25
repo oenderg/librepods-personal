@@ -104,6 +104,41 @@ data class EqualizerState(
     }
 }
 
+/** The sliders of customized Transparency. [middle] is where a slider with two directions snaps to. */
+enum class TransparencyLevel(val range: ClosedFloatingPointRange<Float>, val middle: Float? = null) {
+    /** What both ears have in common. */
+    Amplification(-1f..1f),
+
+    /** More on the left, or more on the right. */
+    Balance(-1f..1f, middle = 0f),
+
+    /** Darker, or brighter. */
+    Tone(-1f..1f, middle = 0f),
+    AmbientNoiseReduction(0f..1f),
+    OwnVoice(0f..1f, middle = 0.5f),
+}
+
+/** From 0 to 1 along the slider. */
+internal fun TransparencyLevel.positionOf(value: Float): Float =
+    ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+
+/** Close to the middle counts as the middle. iPads miss it by up to 0.01 too. */
+internal fun TransparencyLevel.snapped(value: Float): Float {
+    val within = 0.025f * (range.endInclusive - range.start)
+    return if (middle != null && abs(value - middle) <= within) middle else value.coerceIn(range)
+}
+
+/** Where the slider is. It has to be somewhere while the value isn't known, but is greyed out then. */
+internal fun TransparencyLevel.shown(value: Float?): Float = if (value == null) middle ?: range.start else snapped(value)
+
+/** The levels are kept while it isn't [on]. [levels] has no entry for what the AirPods don't have. */
+@Immutable
+data class CustomTransparency(
+    val on: Boolean,
+    val levels: Map<TransparencyLevel, Float>,
+    val conversationBoost: Boolean,
+)
+
 /** The tone volume the AirPods can be set to, in percent. */
 val ToneVolumeRange = 15f..100f
 
@@ -135,6 +170,10 @@ data class DeviceSettings(
     val swipeWait: SwipeWait? = null,
     val optimizedChargeLimit: Boolean? = null,
     val en352: Boolean? = null,
+    /** Null while it isn't known, see [DeviceActions.hearing]. Its row is greyed out then instead of missing. */
+    val loudSoundReduction: Boolean? = null,
+    /** Null while it isn't known, like [loudSoundReduction]. */
+    val customTransparency: CustomTransparency? = null,
     /** The AirPods keep it. Null while nobody knows it. */
     val connectionRule: ConnectionRule? = null,
     /** Connect as soon as they are nearby and no other device has them. */
@@ -165,6 +204,12 @@ data class DeviceSettings(
         is SettingChange.Wait -> copy(swipeWait = change.wait)
         is SettingChange.OptimizedChargeLimit -> copy(optimizedChargeLimit = change.on)
         is SettingChange.En352 -> copy(en352 = change.on)
+        is SettingChange.LoudSoundReduction -> copy(loudSoundReduction = change.on)
+        is SettingChange.CustomizeTransparency -> copy(customTransparency = customTransparency?.copy(on = change.on))
+        is SettingChange.Transparency -> copy(
+            customTransparency = customTransparency?.let { it.copy(levels = it.levels + (change.level to change.value)) },
+        )
+        is SettingChange.ConversationBoost -> copy(customTransparency = customTransparency?.copy(conversationBoost = change.on))
         is SettingChange.Connection -> copy(connectionRule = change.rule)
         is SettingChange.ConnectWhenFree -> copy(connectWhenFree = change.on)
         is SettingChange.IncomingCalls -> copy(incomingCalls = change.choice.rule)
@@ -196,6 +241,12 @@ sealed interface SettingChange {
     data class Wait(val wait: SwipeWait) : SettingChange
     data class OptimizedChargeLimit(val on: Boolean) : SettingChange
     data class En352(val on: Boolean) : SettingChange
+    data class LoudSoundReduction(val on: Boolean) : SettingChange
+    data class CustomizeTransparency(val on: Boolean) : SettingChange
+
+    /** Sent for every step while the slider is dragged. */
+    data class Transparency(val level: TransparencyLevel, val value: Float) : SettingChange
+    data class ConversationBoost(val on: Boolean) : SettingChange
     data class Connection(val rule: ConnectionRule) : SettingChange
     data class ConnectWhenFree(val on: Boolean) : SettingChange
     data class IncomingCalls(val choice: TakeoverChoice) : SettingChange
@@ -305,6 +356,12 @@ interface DeviceActions {
 
     /** The AirPods measure while this is collected, if [HeartRateSettings.measure] is on. Null while nothing is known. */
     fun heartRate(deviceId: String): Flow<LiveHeartRate?> = emptyFlow()
+
+    /**
+     * The AirPods don't report [DeviceSettings.loudSoundReduction] and [DeviceSettings.customTransparency], they have to
+     * be asked. Collected while a page with them is visible.
+     */
+    fun hearing(deviceId: String): Flow<Unit> = emptyFlow()
 
     /** The button of [notice]. */
     fun resolve(notice: DeviceNotice) = Unit

@@ -17,6 +17,7 @@ import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryPart
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ConnectionRule
+import me.kavishdevar.librepods.ui.CustomTransparency
 import me.kavishdevar.librepods.ui.DeviceActions
 import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceConnectionState
@@ -37,6 +38,7 @@ import me.kavishdevar.librepods.ui.PressSpeed
 import me.kavishdevar.librepods.ui.SettingChange
 import me.kavishdevar.librepods.ui.SwipeWait
 import me.kavishdevar.librepods.ui.TakeoverChoice
+import me.kavishdevar.librepods.ui.TransparencyLevel
 
 /** Simulated AirPods. Nothing is saved: every start begins with the same three devices. */
 internal class FakeDevices(
@@ -224,6 +226,12 @@ private val BasicSettings = DeviceSettings(
     connectWhenFree = true,
     incomingCalls = TakeoverChoice.WhenPlaying.rule,
     media = TakeoverChoice.WhenIdle.rule,
+    loudSoundReduction = true,
+    customTransparency = CustomTransparency(
+        on = false,
+        levels = TransparencyLevel.entries.filter { it != TransparencyLevel.OwnVoice }.associateWith { it.middle ?: 0f },
+        conversationBoost = false,
+    ),
 )
 
 private val ProSettings = BasicSettings.copy(
@@ -232,7 +240,7 @@ private val ProSettings = BasicSettings.copy(
     headGestures = false,
     volumeSwipe = true,
     swipeWait = SwipeWait.Longer,
-)
+).with(SettingChange.Transparency(TransparencyLevel.OwnVoice, 0.5f))
 
 private val InitialDevices = listOf(
     DeviceUiState(

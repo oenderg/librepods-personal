@@ -15,6 +15,7 @@ import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ConnectedDevice
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.bluetooth.att.ATTException
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AirPodsModel
@@ -74,6 +75,10 @@ class AllAirPodsTest {
             val before = settings.value
             settings.update(change)
             if (settings.value != before) calls += "settings"
+        }
+        override suspend fun openHearing(block: suspend HearingChannel.() -> Unit) {
+            calls += "hearing"
+            throw ATTException.NotOpen("not here")
         }
     }
 
@@ -143,6 +148,31 @@ class AllAirPodsTest {
         page.cancel()
         runCurrent()
         assertEquals(0, measuring)
+    }
+
+    @Test
+    fun onlyThePairOfTheHearingPageIsAsked() = runTest {
+        val airPods = airPods()
+        show(airPods)
+        advanceTimeBy(10.seconds)
+        assertEquals("Nobody looks", emptyList<String>(), one.calls + two.calls)
+        val page = backgroundScope.launch { airPods.hearing(idTwo).collect {} }
+        advanceTimeBy(10.seconds)
+        assertEquals(emptyList<String>(), one.calls)
+        assertEquals(List(3) { "hearing" }, two.calls)
+        // A change doesn't take the way of the others
+        airPods.change(idTwo, SettingChange.LoudSoundReduction(true))
+        page.cancel()
+        advanceTimeBy(10.seconds)
+        assertEquals(setOf("hearing"), two.calls.toSet())
+        // LibrePodsService restarted
+        val again = FakeLink(idTwo)
+        val other = backgroundScope.launch { airPods.hearing(idTwo).collect {} }
+        runCurrent()
+        links.value = listOf(one, again)
+        advanceTimeBy(10.seconds)
+        assertEquals(List(3) { "hearing" }, again.calls)
+        other.cancel()
     }
 
     @Test

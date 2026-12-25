@@ -9,9 +9,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -53,12 +55,13 @@ internal class AllAirPods(
     /** The AirPods measure while this is collected. */
     private val measuring: Flow<Unit>,
 ) : DeviceActions {
-    private var controllers: Map<String, AirPodsController> = emptyMap()
+    private val allControllers = MutableStateFlow<Map<String, AirPodsController>>(emptyMap())
+    private val controllers: Map<String, AirPodsController> get() = allControllers.value
     private val picks = MutableStateFlow(0)
 
     val state: StateFlow<DevicesUiState> = links
         .flatMapLatest { list ->
-            controllers = list.associate { link ->
+            allControllers.value = list.associate { link ->
                 val id = link.macAddress.value
                 id to (controllers[id]?.takeIf { it.link == link } ?: controllerFor(link))
             }
@@ -135,6 +138,10 @@ internal class AllAirPods(
             values.collect { send(it) }
         }
     }
+
+    // Moves on to the new controller when LibrePodsService restarts
+    override fun hearing(deviceId: String): Flow<Unit> =
+        allControllers.map { it[deviceId] }.distinctUntilChanged().flatMapLatest { it?.hearing() ?: emptyFlow() }
 
     private inline fun on(deviceId: String, action: AirPodsController.() -> Unit) {
         controllers[deviceId]?.action()

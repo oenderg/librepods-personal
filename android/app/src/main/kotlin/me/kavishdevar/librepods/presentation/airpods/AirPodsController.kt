@@ -42,6 +42,7 @@ internal class AirPodsController(
     private val pending = MutableStateFlow(PendingChanges())
     private val reports = AirPodsReports()
     private val controls = KeptControls()
+    private val hearing = HearingSettings(link, scope)
     private var lastPage: DeviceUiState? = null
 
     // One at a time and in order. Not tied to a page, so leaving it right after a change doesn't lose the change.
@@ -59,6 +60,14 @@ internal class AirPodsController(
     /** Only up to date while someone collects it. */
     val page: Flow<DeviceUiState> =
         combine(link.state.combine(link.settings, ::Pair), link.metadata, link.connectionState, isPremium, pending, ::pageState)
+            .combine(hearing.values) { page, hearing ->
+                page.copy(
+                    settings = page.settings.copy(
+                        loudSoundReduction = hearing.loudSoundReduction,
+                        customTransparency = hearing.transparency?.toCustomTransparency(),
+                    ),
+                )
+            }
             .onStart { controls.catchUp() }
 
     private fun pageState(
@@ -91,6 +100,8 @@ internal class AirPodsController(
     }
 
     fun heartRate(): Flow<LiveHeartRate> = link.state.map { it.toLiveHeartRate() }.distinctUntilChanged()
+
+    fun hearing(): Flow<Unit> = hearing.watch()
 
     // Not one of the commands: connecting takes seconds and must not hold them up
     fun connect() {
@@ -161,6 +172,8 @@ internal class AirPodsController(
     }
 
     fun change(change: SettingChange) {
+        // Not one of the commands: it can take a second to open the other channel
+        if (change.isHearing) return hearing.change(change)
         when (change) {
             is SettingChange.ToneVolume -> {
                 pending.update { it.copy(toneVolume = change.percent) }

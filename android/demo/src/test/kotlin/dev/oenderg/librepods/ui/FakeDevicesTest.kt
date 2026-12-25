@@ -9,6 +9,7 @@ import me.kavishdevar.librepods.ui.EqualizerBand
 import me.kavishdevar.librepods.ui.EqualizerState
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.SettingChange
+import me.kavishdevar.librepods.ui.TransparencyLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -52,6 +53,18 @@ class FakeDevicesTest {
         assertEquals(true, fake.state.device("app3")?.settings?.personalizedVolume)
         assertEquals(80f, fake.state.device("app3")?.settings?.toneVolume)
         assertEquals(before, fake.state.device("app2")?.settings)
+    }
+
+    @Test
+    fun hearingSettingsAreKeptPerDevice() {
+        val before = fake.state.device("app2")!!.settings
+        fake.change("app3", SettingChange.LoudSoundReduction(false))
+        fake.change("app3", SettingChange.Transparency(TransparencyLevel.Balance, 0.3f))
+        val changed = fake.state.device("app3")!!.settings
+        assertEquals(false, changed.loudSoundReduction)
+        assertEquals(0.3f, changed.customTransparency?.levels?.get(TransparencyLevel.Balance))
+        assertEquals(before, fake.state.device("app2")?.settings)
+        assertEquals(setOf("app3", "app2"), fake.state.devices.filter { TransparencyLevel.OwnVoice in it.settings.customTransparency!!.levels }.map { it.id }.toSet())
     }
 
     @Test

@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
@@ -104,6 +107,12 @@ class SettingRowsTest {
                     swipeWait = SwipeWait.Default,
                     optimizedChargeLimit = true,
                     en352 = false,
+                    loudSoundReduction = true,
+                    customTransparency = CustomTransparency(
+                        on = true,
+                        levels = TransparencyLevel.entries.associateWith { it.middle ?: 0f },
+                        conversationBoost = false,
+                    ),
                     connectionRule = ConnectionRule.Automatically,
                     connectWhenFree = true,
                     incomingCalls = TakeoverChoice.WhenPlaying.rule,
@@ -136,6 +145,14 @@ class SettingRowsTest {
                 measuring--
             }
         }
+        override fun hearing(deviceId: String) = flow<Unit> {
+            asking++
+            try {
+                awaitCancellation()
+            } finally {
+                asking--
+            }
+        }
         override fun resolve(notice: DeviceNotice) {
             resolved += notice
         }
@@ -148,6 +165,9 @@ class SettingRowsTest {
 
     /** How often the page collects the live value right now. */
     private var measuring = 0
+
+    /** How many pages want the hearing settings right now. */
+    private var asking = 0
     private var granted by mutableStateOf(true)
     private val asked = mutableListOf<AppPermission>()
     private val resolved = mutableListOf<DeviceNotice>()
@@ -216,10 +236,7 @@ class SettingRowsTest {
             SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key },
         )
 
-        // Its page can't be opened until it's ready
-        val reachable = SettingSpecs.all.filter {
-            it.page != SettingSpecs.TransparencyCustomization.opens && it != SettingSpecs.HiResMicKeepOn
-        }
+        val reachable = SettingSpecs.all.filter { it != SettingSpecs.HiResMicKeepOn }
         val missing = reachable.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
             settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
@@ -258,7 +275,7 @@ class SettingRowsTest {
         isDemo = false
         showPages()
         val notReady = SettingSpecs.all.filterNot { it.isReady }
-        assertEquals(6, notReady.size)
+        assertEquals(4, notReady.size)
         for (setting in notReady) {
             open(setting.page)
             assertTrue(setting.key, hasRow(setting.title, R.string.lpui_not_available_yet))
@@ -267,14 +284,105 @@ class SettingRowsTest {
         }
     }
 
+    private fun settings(change: (DeviceSettings) -> DeviceSettings) {
+        compose.runOnUiThread {
+            val device = devices.devices.single()
+            devices = DevicesUiState(listOf(device.copy(settings = change(device.settings))))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun actAsAppleDevice(on: Boolean) {
+        compose.runOnUiThread { state.app.update { it.copy(actAsAppleDevice = on) } }
+        compose.waitForIdle()
+    }
+
+    private val sliders = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+
     @Test
-    fun en352DoesNotClaimLoudSoundReductionOutsideTheDemo() {
+    fun loudSoundReductionIsUnknownUntilTheAirPodsWereAsked() {
         isDemo = false
         showPages()
-        compose.runOnUiThread { change(SettingChange.En352(true)) }
+        assertEquals("Not on the AirPods tab", 0, asking)
+        open(SubRoute.HearingHealth)
+        assertEquals(1, asking)
+        assertEquals("On", 1, rowsWith(R.string.lpui_on))
+        settings { it.copy(loudSoundReduction = false) }
+        assertEquals("Off", 1, rowsWith(R.string.lpui_off))
+        settings { it.copy(loudSoundReduction = null) }
+        assertEquals("Neither", 0, rowsWith(R.string.lpui_on) + rowsWith(R.string.lpui_off))
+
         open(SubRoute.HearingProtection)
-        assertEquals(0, compose.onAllNodes(hasText(context.getString(R.string.lpui_on))).fetchSemanticsNodes().size)
-        assertTrue(hasRow(R.string.lpui_loud_sound_reduction, R.string.lpui_not_available_yet))
+        assertEquals(1, asking)
+        val reduction = switch(SettingSpecs.LoudSoundReduction)
+        reduction.assertIsNotEnabled().assertIsOff()
+        settings { it.copy(loudSoundReduction = true) }
+        reduction.assertIsEnabled().assertIsOn()
+        reduction.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        reduction.assertIsOff()
+        assertEquals(1, changes)
+
+        // EN 352 includes it, whatever its own value is
+        settings { it.copy(en352 = true) }
+        assertEquals(0, compose.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
+        assertEquals(1, rowsWith(R.string.lpui_on))
+        open(MainTab.AirPods)
+        assertEquals(0, asking)
+    }
+
+    @Test
+    fun transparencyRowsFollowTheirSwitch() {
+        isDemo = false
+        showPages()
+        open(SubRoute.TransparencyCustomization)
+        assertEquals(1, asking)
+        val main = switch(SettingSpecs.CustomizeTransparency)
+        val boost = switch(SettingSpecs.ConversationBoost)
+        fun usable() = compose.onAllNodes(sliders and isEnabled()).fetchSemanticsNodes().size
+        assertEquals(5, usable())
+        boost.assertIsEnabled()
+
+        compose.onAllNodes(sliders)[1].performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        compose.waitForIdle()
+        assertEquals(0.5f, devices.devices.single().settings.customTransparency?.levels?.get(TransparencyLevel.Balance))
+        compose.onAllNodes(sliders)[1].performSemanticsAction(SemanticsActions.SetProgress) { it(0.02f) }
+        compose.waitForIdle()
+        assertEquals(0f, devices.devices.single().settings.customTransparency?.levels?.get(TransparencyLevel.Balance))
+
+        val levels = devices.devices.single().settings.customTransparency?.levels
+        main.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        main.assertIsEnabled().assertIsOff()
+        boost.assertIsNotEnabled()
+        assertEquals(0, usable())
+        assertEquals("Kept", levels, devices.devices.single().settings.customTransparency?.levels)
+
+        settings { it.copy(customTransparency = null) }
+        main.assertIsNotEnabled().assertIsOff()
+        assertEquals("No made-up percentage", 0, compose.onAllNodes(hasText("%", substring = true)).fetchSemanticsNodes().size)
+        assertEquals(5, compose.onAllNodes(sliders).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun hearingSettingsSayThatTheyNeedAnAppleDevice() {
+        showPages()
+        val needs = R.string.lpui_needs_act_as_apple_device
+        open(SubRoute.HearingHealth)
+        assertEquals(0, rowsWith(needs))
+        actAsAppleDevice(false)
+        assertEquals("The AirPods wouldn't answer", 0, asking)
+        assertTrue(hasRow(SettingSpecs.TransparencyCustomization.title, needs))
+        assertFalse(opens(SettingSpecs.TransparencyCustomization))
+        assertTrue("EN 352 is still there", opens(SettingSpecs.HearingProtection))
+        open(SubRoute.HearingProtection)
+        assertTrue(hasRow(SettingSpecs.LoudSoundReduction.title, needs))
+        switch(SettingSpecs.LoudSoundReduction).assertIsNotEnabled().assertIsOff()
+        open(SubRoute.TransparencyCustomization)
+        assertEquals(0, compose.onAllNodes(sliders and isEnabled()).fetchSemanticsNodes().size)
+        actAsAppleDevice(true)
+        assertEquals(1, asking)
+        assertEquals(0, rowsWith(needs))
     }
 
     @Test

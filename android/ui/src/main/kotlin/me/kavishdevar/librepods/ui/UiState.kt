@@ -587,13 +587,8 @@ class LibrePodsUiState(
     // Audio & Routing (IMG_0334)
     var chargingCaseSounds by mutableStateOf(true)
 
-    // Hearing Health (IMG_0335–0337, IMG_0358–0359)
-    var loudSoundReduction by mutableStateOf(true)
+    // Hearing Health (IMG_0337)
     var hearingAssistanceEnabled by mutableStateOf(false)
-    var transparencyAmplification by mutableFloatStateOf(0.45f)
-    var transparencyBalance by mutableFloatStateOf(0.5f)
-    var transparencyTone by mutableFloatStateOf(0.5f)
-    var transparencyAmbientReduction by mutableFloatStateOf(0.3f)
 
     // Controls & Gestures (IMG_0340–0344)
     var leftPressHoldAction by mutableStateOf(PressHoldAction.ListeningMode)

@@ -96,8 +96,7 @@ class SettingSpecsTest {
 
     @Test
     fun demoOffersEverythingThatCanBeOpened() {
-        val behindUnfinishedPage = SettingSpecs.all.filter { it.page == SettingSpecs.TransparencyCustomization.opens }.toSet()
-        assertEquals(SettingSpecs.all.toSet() - behindUnfinishedPage - SettingSpecs.NewDesign, offered(demo, fullDevice))
+        assertEquals(SettingSpecs.all.toSet() - SettingSpecs.NewDesign, offered(demo, fullDevice))
     }
 
     @Test
@@ -118,18 +117,14 @@ class SettingSpecsTest {
         val notReady = SettingSpecs.all.filterNot { it.isReady }
         assertEquals(
             setOf(
-                "charging_case_sounds", "loud_sound_reduction", "transparency_customization", "press_hold_assistant",
-                "camera_remote", "live_update_chip",
+                "charging_case_sounds", "press_hold_assistant", "camera_remote", "live_update_chip",
             ),
             keys(notReady.toSet()),
         )
         assertTrue(offered(libRePods, fullDevice).containsAll(notReady))
         assertTrue(offered(demo, fullDevice).containsAll(notReady))
         // AirPods that can't have them don't list them either
-        val noStem = fullDevice.copy(
-            info = fullDevice.info.copy(supportsLoudSoundReduction = false),
-            settings = fullDevice.settings.copy(holdModes = null),
-        )
+        val noStem = fullDevice.copy(settings = fullDevice.settings.copy(holdModes = null))
         assertEquals(
             setOf("live_update_chip"),
             keys(offered(libRePods, noStem).filterNot { it.isReady }.toSet()),
@@ -149,6 +144,27 @@ class SettingSpecsTest {
         assertTrue(SettingSpecs.Accessibility.isAvailable(FakeHost(), fullDevice))
         // A row for an old page counts
         assertTrue(SettingSpecs.Accessibility.isAvailable(libRePods, simple))
+    }
+
+    @Test
+    fun hearingSettingsNeedTheModelNotAValue() {
+        val ofTransparency = SettingSpecs.all.filter { it.page == SubRoute.TransparencyCustomization }.toSet()
+        assertEquals(7, ofTransparency.size)
+        val all = ofTransparency + SettingSpecs.TransparencyCustomization + SettingSpecs.LoudSoundReduction
+        assertTrue(offered(FakeHost(), fullDevice).containsAll(all))
+        // Nobody has asked the AirPods yet
+        val unknown = fullDevice.copy(settings = fullDevice.settings.copy(loudSoundReduction = null, customTransparency = null))
+        assertEquals(offered(FakeHost(), fullDevice), offered(FakeHost(), unknown))
+        val others = fullDevice.copy(info = fullDevice.info.copy(supportsLoudSoundReduction = false))
+        assertEquals(emptySet<SettingSpec>(), offered(FakeHost(), others) intersect all)
+    }
+
+    @Test
+    fun ownVoiceGoesAwayOnceTheAirPodsLeaveItOut() {
+        val custom = fullDevice.settings.customTransparency!!
+        val without = custom.copy(levels = custom.levels - TransparencyLevel.OwnVoice)
+        val device = fullDevice.copy(settings = fullDevice.settings.copy(customTransparency = without))
+        assertEquals(setOf(SettingSpecs.OwnVoiceAmplification), offered(FakeHost(), fullDevice) - offered(FakeHost(), device))
     }
 
     @Test
@@ -307,8 +323,13 @@ class SettingSpecsTest {
 
     /** One line on a phone has room for about 50 characters, two next to a switch for about 80. */
     @Test
-    fun connectionAndMicrophoneTextsStayShort() {
-        val pages = setOf(SubRoute.AutomaticConnections, SubRoute.HiResMicrophone)
+    fun newerTextsStayShort() {
+        val pages = setOf(
+            SubRoute.AutomaticConnections,
+            SubRoute.HiResMicrophone,
+            SubRoute.HearingProtection,
+            SubRoute.TransparencyCustomization,
+        )
         val long = SettingSpecs.all.filter { it.page in pages }.mapNotNull { it.description }.map(englishStrings::getValue)
             .filter { it.length > 70 }
         assertEquals(emptyList<String>(), long)

@@ -2,6 +2,9 @@ package me.kavishdevar.librepods.presentation.airpods
 
 import kotlinx.coroutines.flow.StateFlow
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
+import me.kavishdevar.librepods.core.bluetooth.att.ATTManager
+import me.kavishdevar.librepods.core.bluetooth.att.types.TransparencyBlock
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleMetadata
 import me.kavishdevar.librepods.core.devices.AppleSettings
@@ -25,6 +28,9 @@ internal interface AirPodsLink {
     fun sendEqualizer(low: Int, mid: Int, high: Int)
     fun turnOnEqualizer(on: Boolean)
     fun updateSettings(change: (AppleSettings) -> AppleSettings)
+
+    /** Opens the second channel for [block]. One at a time. */
+    suspend fun openHearing(block: suspend HearingChannel.() -> Unit)
 }
 
 /** Equal for the same device object: LibrePodsService makes a new one when it restarts. */
@@ -56,4 +62,22 @@ internal data class AppleDeviceLink(private val device: AppleDevice) : AirPodsLi
     }
 
     override fun updateSettings(change: (AppleSettings) -> AppleSettings) = device.updateSettings(change)
+
+    override suspend fun openHearing(block: suspend HearingChannel.() -> Unit) = device.att.session { AttHearingChannel(this).block() }
+}
+
+private class AttHearingChannel(private val session: ATTManager.Session) : HearingChannel {
+    override suspend fun readLoudSoundReduction(): Boolean? =
+        when (session.read(ATTHandle.LOUD_SOUND_REDUCTION).singleOrNull()?.toInt()) {
+            0 -> false
+            1 -> true
+            else -> null
+        }
+
+    override suspend fun writeLoudSoundReduction(on: Boolean) =
+        session.write(ATTHandle.LOUD_SOUND_REDUCTION, byteArrayOf(if (on) 1 else 0))
+
+    override suspend fun readTransparency() = TransparencyBlock.parse(session.read(ATTHandle.TRANSPARENCY))
+
+    override suspend fun writeTransparency(block: TransparencyBlock) = session.write(ATTHandle.TRANSPARENCY, block.toByteArray())
 }
