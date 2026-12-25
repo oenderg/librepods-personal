@@ -1,20 +1,28 @@
 package me.kavishdevar.librepods.core.bluetooth.att
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.io.IOException
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
 import kotlin.time.Duration
 
-/** The Bluetooth side of the channel. [connect] and [read] block until [close] is called. */
-interface ATTSocket : Closeable {
-    fun connect()
+/** The Bluetooth side of the channel. Every call returns at once, and [Events] says how it ended. */
+interface ATTClient : Closeable {
+    interface Events {
+        fun onOpened()
 
-    /** One message, or null once the channel is closed. */
-    fun read(): ByteArray?
-    fun write(message: ByteArray)
+        /** The channel closed, or never opened. */
+        fun onClosed(status: Int)
+        fun onRead(handle: Int, value: ByteArray, status: Int)
+        fun onWritten(handle: Int, status: Int)
+    }
+
+    fun open(events: Events)
+
+    /** False if the request couldn't be sent. */
+    fun read(handle: Int): Boolean
+    fun write(handle: Int, value: ByteArray): Boolean
 }
 
 sealed class ATTException(message: String, cause: Throwable? = null) : IOException(message, cause) {
@@ -23,111 +31,99 @@ sealed class ATTException(message: String, cause: Throwable? = null) : IOExcepti
     class TimedOut(what: String) : ATTException("no answer in time: $what")
     class Closed : ATTException("the channel closed before the answer")
 
-    /** The AirPods refused the request, `01 <request> <handle> <code>`. */
-    class Refused(val code: Int) : ATTException("the AirPods refused it with error 0x%02X".format(code))
+    /** An error of the AirPods, or above 0x7F mostly one of Android. */
+    class Refused(val code: Int) : ATTException("refused with error 0x%02X".format(code))
 }
 
-/**
- * One open channel. Requests go one after another, as ATT wants it; the caller makes sure of that.
- *
- * Android's connect and read calls block and can't be interrupted, only closing the socket ends them. So both run on a
- * thread of their own, and the caller waits for at most the time it allows.
- */
-class ATTChannel private constructor(private val socket: ATTSocket) : Closeable {
-    private val received = LinkedBlockingQueue<Message>()
+/** One open channel. Requests go one after another, as ATT wants it; the caller makes sure of that. */
+class ATTChannel(private val client: ATTClient) : Closeable {
+    private val received = Channel<Event>(Channel.UNLIMITED)
     private val closed = AtomicBoolean(false)
 
-    private sealed interface Message {
-        class Answer(val bytes: ByteArray) : Message
-        data object End : Message
+    private sealed interface Event {
+        data object Opened : Event
+        class Closed(val status: Int?) : Event
+        class Read(val handle: Int, val value: ByteArray, val status: Int) : Event
+        class Written(val handle: Int, val status: Int) : Event
     }
 
-    val isOpen: Boolean get() = !closed.get()
+    private val events = object : ATTClient.Events {
+        override fun onOpened() = received(Event.Opened)
+        override fun onClosed(status: Int) = received(Event.Closed(status))
+        override fun onRead(handle: Int, value: ByteArray, status: Int) = received(Event.Read(handle, value, status))
+        override fun onWritten(handle: Int, status: Int) = received(Event.Written(handle, status))
 
-    fun read(handle: Int, timeout: Duration): ByteArray {
-        val answer = request(byteArrayOf(READ_REQUEST, handle.toByte(), (handle shr 8).toByte()), READ_RESPONSE, timeout)
-        return answer.copyOfRange(1, answer.size)
+        private fun received(event: Event) {
+            received.trySend(event)
+        }
     }
 
-    fun write(handle: Int, value: ByteArray, timeout: Duration) {
-        request(byteArrayOf(WRITE_REQUEST, handle.toByte(), (handle shr 8).toByte()) + value, WRITE_RESPONSE, timeout)
-    }
-
-    private fun request(message: ByteArray, response: Byte, timeout: Duration): ByteArray {
-        if (!isOpen) throw ATTException.Closed()
+    suspend fun open(timeout: Duration) {
         try {
-            socket.write(message)
-        } catch (_: IOException) {
+            client.open(events)
+        } catch (e: Exception) {
+            close()
+            throw ATTException.NotOpen("couldn't open the channel", e)
+        }
+        waitFor("open", timeout, onClosed = { ATTException.NotOpen("the AirPods didn't open the channel, status $it") }) { event ->
+            Unit.takeIf { event is Event.Opened }
+        }
+    }
+
+    suspend fun read(handle: Int, timeout: Duration): ByteArray {
+        send { client.read(handle) }
+        return waitFor("read 0x%02X".format(handle), timeout) { event ->
+            if (event is Event.Read && event.handle == handle) event.value.also { checkStatus(event.status) } else null
+        }
+    }
+
+    suspend fun write(handle: Int, value: ByteArray, timeout: Duration) {
+        send { client.write(handle, value) }
+        waitFor("write 0x%02X".format(handle), timeout) { event ->
+            if (event is Event.Written && event.handle == handle) checkStatus(event.status) else null
+        }
+    }
+
+    private fun send(request: () -> Boolean) {
+        if (closed.get() || !request()) {
             close()
             throw ATTException.Closed()
         }
-        val deadline = System.nanoTime() + timeout.inWholeNanoseconds
-        while (true) {
-            val next = received.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)
-            if (next == null) {
-                // Its answer could still come and would be taken for that of the next request
-                close()
-                throw ATTException.TimedOut("request 0x%02X".format(message[0]))
-            }
-            val answer = when (next) {
-                is Message.Answer -> next.bytes
-                Message.End -> throw ATTException.Closed()
-            }
-            if (answer.size >= 5 && answer[0] == ERROR_RESPONSE && answer[1] == message[0]) {
-                throw ATTException.Refused(answer[4].toInt() and 0xFF)
-            }
-            // Anything else is a notification or a request from the AirPods
-            if (answer.isNotEmpty() && answer[0] == response) return answer
-        }
     }
 
-    private fun readUntilClosed() {
-        try {
-            while (isOpen) {
-                val message = socket.read() ?: break
-                received.put(Message.Answer(message))
+    private fun checkStatus(status: Int) {
+        if (status != 0) throw ATTException.Refused(status)
+    }
+
+    private suspend fun <T : Any> waitFor(
+        what: String,
+        timeout: Duration,
+        onClosed: (status: Int?) -> ATTException = { ATTException.Closed() },
+        find: (Event) -> T?,
+    ): T {
+        val found = withTimeoutOrNull(timeout) {
+            var result: T? = null
+            while (result == null) {
+                val event = received.receive()
+                if (event is Event.Closed) {
+                    close()
+                    throw onClosed(event.status)
+                }
+                result = find(event)
             }
-        } catch (_: IOException) {
-            // Closed, by either side
-        } finally {
-            close()
-            received.put(Message.End)
+            result
         }
+        if (found == null) {
+            // The answer could still come, and would be taken for that of the next request
+            close()
+            throw ATTException.TimedOut(what)
+        }
+        return found
     }
 
     override fun close() {
-        if (closed.compareAndSet(false, true)) runCatching { socket.close() }
-    }
-
-    companion object {
-        /** The Bluetooth channel number (PSM) of ATT. */
-        const val PSM = 31
-
-        private const val ERROR_RESPONSE: Byte = 0x01
-        private const val READ_REQUEST: Byte = 0x0A
-        private const val READ_RESPONSE: Byte = 0x0B
-        private const val WRITE_REQUEST: Byte = 0x12
-        private const val WRITE_RESPONSE: Byte = 0x13
-
-        /** Waits for the connection for at most [timeout]. */
-        fun open(socket: ATTSocket, timeout: Duration): ATTChannel {
-            val channel = ATTChannel(socket)
-            val connected = LinkedBlockingQueue<Result<Unit>>()
-            thread(name = "ATT", isDaemon = true) {
-                val result = runCatching { socket.connect() }
-                connected.put(result)
-                if (result.isSuccess) channel.readUntilClosed()
-            }
-            val result = connected.poll(timeout.inWholeNanoseconds, TimeUnit.NANOSECONDS)
-            if (result == null) {
-                channel.close()
-                throw ATTException.TimedOut("connect")
-            }
-            result.onFailure {
-                channel.close()
-                throw ATTException.NotOpen("the AirPods didn't open the channel", it)
-            }
-            return channel
-        }
+        if (!closed.compareAndSet(false, true)) return
+        runCatching { client.close() }
+        received.trySend(Event.Closed(null))
     }
 }

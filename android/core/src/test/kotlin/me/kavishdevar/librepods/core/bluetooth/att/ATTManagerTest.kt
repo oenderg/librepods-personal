@@ -4,56 +4,68 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val TRANSPARENCY = 0x18
+private const val LOUD_SOUND_REDUCTION = 0x1B
 
 private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 
-/** AirPods that answer with what [answer] returns for a request. */
-private class FakeSocket(
-    private val connecting: () -> Unit = {},
-    private val answer: FakeSocket.(ByteArray) -> Unit = {},
-) : ATTSocket {
-    private val incoming = LinkedBlockingQueue<ByteArray>()
-    private val closing = CountDownLatch(1)
-    val sent = mutableListOf<ByteArray>()
-    val isClosed get() = closing.count == 0L
+private sealed interface Request {
+    val handle: Int
 
-    fun send(vararg values: Int) = incoming.put(bytes(*values))
-    fun waitUntilClosed() = closing.await()
+    data class Read(override val handle: Int) : Request
+    data class Write(override val handle: Int, val value: List<Byte>) : Request
+}
 
-    override fun connect() = connecting()
+/** AirPods that open the channel with [opening] and answer with what [answer] does for a request. */
+private class FakeClient(
+    private val opening: ATTClient.Events.() -> Unit = { onOpened() },
+    private val answer: ATTClient.Events.(Request) -> Unit = {},
+) : ATTClient {
+    private lateinit var events: ATTClient.Events
+    val requests = mutableListOf<Request>()
+    var timesClosed = 0
+        private set
+    var acceptsRequests = true
 
-    override fun read(): ByteArray? {
-        while (!isClosed) incoming.poll(5, TimeUnit.MILLISECONDS)?.let { return it }
-        return null
+    override fun open(events: ATTClient.Events) {
+        this.events = events
+        events.opening()
     }
 
-    override fun write(message: ByteArray) {
-        if (isClosed) throw IOException("closed")
-        sent += message
-        answer(message)
+    override fun read(handle: Int) = request(Request.Read(handle))
+    override fun write(handle: Int, value: ByteArray) = request(Request.Write(handle, value.toList()))
+
+    private fun request(request: Request): Boolean {
+        if (!acceptsRequests) return false
+        requests += request
+        events.answer(request)
+        return true
     }
 
-    override fun close() = closing.countDown()
+    override fun close() {
+        timesClosed++
+    }
 }
 
 class ATTManagerTest {
-    private fun manager(socket: ATTSocket, isConnected: () -> Boolean = { true }) = manager(isConnected) { socket }
+    private fun manager(client: ATTClient, isConnected: () -> Boolean = { true }) = manager(isConnected) { client }
 
-    private fun manager(isConnected: () -> Boolean = { true }, createSocket: () -> ATTSocket) = ATTManager(
+    private fun manager(isConnected: () -> Boolean = { true }, createClient: () -> ATTClient) = ATTManager(
         tag = "test",
         isConnected = isConnected,
-        createSocket = createSocket,
+        createClient = createClient,
         connectTimeout = 200.milliseconds,
         answerTimeout = 200.milliseconds,
     )
@@ -63,79 +75,122 @@ class ATTManagerTest {
 
     @Test
     fun readsAValueAndClosesTheChannel() = runBlocking {
-        val socket = FakeSocket { send(0x0B, 0x01) }
-        assertArrayEquals(bytes(1), manager(socket).read(ATTHandle.LOUD_SOUND_REDUCTION))
-        assertArrayEquals(bytes(0x0A, 0x1B, 0x00), socket.sent.single())
-        assertTrue(socket.isClosed)
+        val client = FakeClient { onRead(it.handle, bytes(1), 0) }
+        assertArrayEquals(bytes(1), manager(client).read(ATTHandle.LOUD_SOUND_REDUCTION))
+        assertEquals(Request.Read(LOUD_SOUND_REDUCTION), client.requests.single())
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
     fun writesAValueAndClosesTheChannel() = runBlocking {
-        val socket = FakeSocket { send(0x13) }
-        manager(socket).write(ATTHandle.TRANSPARENCY, bytes(1, 2, 3))
-        assertArrayEquals(bytes(0x12, 0x18, 0x00, 1, 2, 3), socket.sent.single())
-        assertTrue(socket.isClosed)
+        val client = FakeClient { onWritten(it.handle, 0) }
+        manager(client).write(ATTHandle.TRANSPARENCY, bytes(1, 2, 3))
+        assertEquals(Request.Write(TRANSPARENCY, listOf(1, 2, 3)), client.requests.single())
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
     fun anErrorIsNeitherAValueNorASuccess() {
-        val refusing = { FakeSocket { send(0x01, it[0].toInt(), it[1].toInt(), 0x00, 0x0E) } }
-        val reading = refusing()
+        val reading = FakeClient { onRead(it.handle, bytes(), 0x0E) }
         assertEquals(0x0E, fails<ATTException.Refused>(manager(reading)) { read(ATTHandle.TRANSPARENCY) }.code)
-        assertTrue(reading.isClosed)
-        fails<ATTException.Refused>(manager(refusing())) { write(ATTHandle.LOUD_SOUND_REDUCTION, bytes(0)) }
+        assertEquals(1, reading.timesClosed)
+        val writing = FakeClient { onWritten(it.handle, 0x0E) }
+        fails<ATTException.Refused>(manager(writing)) { write(ATTHandle.LOUD_SOUND_REDUCTION, bytes(0)) }
+        assertEquals(1, writing.timesClosed)
     }
 
     @Test
     fun skipsWhatIsNotTheAnswer() = runBlocking {
-        val socket = FakeSocket {
-            send(0x1B, 0x18, 0x00, 0x05) // A notification
-            send(0x02, 0x00, 0x02) // A request of the AirPods
-            send(0x01, 0x12, 0x18, 0x00, 0x03) // An error for a write
-            send(0x0B, 0x07)
+        val client = FakeClient {
+            onOpened()
+            onRead(LOUD_SOUND_REDUCTION, bytes(1), 0)
+            onWritten(TRANSPARENCY, 0x0E)
+            onRead(TRANSPARENCY, bytes(7), 0)
         }
-        assertArrayEquals(bytes(7), manager(socket).read(ATTHandle.TRANSPARENCY))
+        assertArrayEquals(bytes(7), manager(client).read(ATTHandle.TRANSPARENCY))
     }
 
     @Test
     fun givesUpWithoutAnAnswer() {
-        val socket = FakeSocket()
-        fails<ATTException.TimedOut>(manager(socket)) { read(ATTHandle.TRANSPARENCY) }
-        assertTrue(socket.isClosed)
+        val client = FakeClient()
+        fails<ATTException.TimedOut>(manager(client)) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
-    fun givesUpWhenConnectingHangs() {
-        lateinit var socket: FakeSocket
-        socket = FakeSocket(connecting = { socket.waitUntilClosed(); throw IOException("closed") })
-        fails<ATTException.TimedOut>(manager(socket)) { read(ATTHandle.TRANSPARENCY) }
-        assertTrue(socket.isClosed)
+    fun aLateAnswerIsNotTakenForTheNextOne() {
+        val client = FakeClient()
+        fails<ATTException.Closed>(manager(client)) {
+            session {
+                assertThrows(ATTException.TimedOut::class.java) { runBlocking { read(ATTHandle.TRANSPARENCY) } }
+                read(ATTHandle.TRANSPARENCY)
+            }
+        }
+        assertEquals(1, client.requests.size)
     }
 
     @Test
-    fun saysWhenTheAirPodsDontOpenTheChannel() {
-        val socket = FakeSocket(connecting = { throw IOException("refused") })
-        fails<ATTException.NotOpen>(manager(socket)) { read(ATTHandle.TRANSPARENCY) }
-        assertTrue(socket.isClosed)
-        fails<ATTException.NotOpen>(manager { throw IllegalStateException("no such constructor") }) { read(ATTHandle.TRANSPARENCY) }
+    fun givesUpWhenOpeningHangs() {
+        val client = FakeClient(opening = {})
+        fails<ATTException.TimedOut>(manager(client)) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, client.timesClosed)
+        assertTrue(client.requests.isEmpty())
+    }
+
+    @Test
+    fun saysWhenTheChannelDoesntOpen() {
+        val refused = FakeClient(opening = { onClosed(133) })
+        fails<ATTException.NotOpen>(manager(refused)) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, refused.timesClosed)
+        val broken = FakeClient(opening = { throw IOException("no GATT client") })
+        fails<ATTException.NotOpen>(manager(broken)) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, broken.timesClosed)
     }
 
     @Test
     fun noticesThatTheChannelClosedDuringARequest() {
-        fails<ATTException.Closed>(manager(FakeSocket { close() })) { write(ATTHandle.TRANSPARENCY, bytes(1)) }
+        val client = FakeClient { onClosed(19) }
+        fails<ATTException.Closed>(manager(client)) { write(ATTHandle.TRANSPARENCY, bytes(1)) }
+        assertEquals(1, client.timesClosed)
+    }
+
+    @Test
+    fun noticesThatARequestCouldntBeSent() {
+        val client = FakeClient().apply { acceptsRequests = false }
+        fails<ATTException.Closed>(manager(client)) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
     fun disconnectingEndsARunningRequest() {
         lateinit var manager: ATTManager
-        manager = manager(FakeSocket { manager.disconnect() })
+        val client = FakeClient { manager.disconnect() }
+        manager = manager(client)
         fails<ATTException.Closed>(manager) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, client.timesClosed)
+    }
+
+    @Test
+    fun disconnectingEndsTheOpening() {
+        lateinit var manager: ATTManager
+        val client = FakeClient(opening = { manager.disconnect() })
+        manager = manager(client)
+        fails<ATTException.NotOpen>(manager) { read(ATTHandle.TRANSPARENCY) }
+        assertEquals(1, client.timesClosed)
+    }
+
+    @Test
+    fun closesTheChannelWhenTheCallerIsCancelled() = runBlocking {
+        val client = FakeClient()
+        val manager = ATTManager("test", { true }, { client }, connectTimeout = 10.seconds, answerTimeout = 10.seconds)
+        assertNull(withTimeoutOrNull(100.milliseconds) { manager.read(ATTHandle.TRANSPARENCY) })
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
     fun neverOpensTheChannelToAirPodsThatArentConnected() {
         val opened = AtomicInteger()
-        val manager = manager(isConnected = { false }) { opened.incrementAndGet(); FakeSocket() }
+        val manager = manager(isConnected = { false }) { opened.incrementAndGet(); FakeClient() }
         fails<ATTException.NotOpen>(manager) { read(ATTHandle.LOUD_SOUND_REDUCTION) }
         assertEquals(0, opened.get())
     }
@@ -144,9 +199,7 @@ class ATTManagerTest {
     fun opensOneChannelAtATime() = runBlocking {
         val open = AtomicInteger()
         val most = AtomicInteger()
-        val manager = manager {
-            FakeSocket { send(0x0B, 0x01) }
-        }
+        val manager = manager { FakeClient { onRead(it.handle, bytes(1), 0) } }
         List(8) {
             async {
                 manager.session {
@@ -163,22 +216,26 @@ class ATTManagerTest {
     @Test
     fun oneSessionReadsAndWrites() = runBlocking {
         var value = 1
-        val socket = FakeSocket {
-            if (it[0].toInt() == 0x0A) send(0x0B, value) else { value = it[3].toInt(); send(0x13) }
+        val client = FakeClient {
+            when (it) {
+                is Request.Read -> onRead(it.handle, bytes(value), 0)
+                is Request.Write -> { value = it.value.single().toInt(); onWritten(it.handle, 0) }
+            }
         }
-        manager(socket).session {
+        manager(client).session {
             assertArrayEquals(bytes(1), read(ATTHandle.LOUD_SOUND_REDUCTION))
             write(ATTHandle.LOUD_SOUND_REDUCTION, bytes(0))
             assertArrayEquals(bytes(0), read(ATTHandle.LOUD_SOUND_REDUCTION))
         }
-        assertEquals(3, socket.sent.size)
+        assertEquals(3, client.requests.size)
+        assertEquals(1, client.timesClosed)
     }
 
     @Test
     fun neverTouchesTheHearingAid() {
-        val socket = FakeSocket { send(0x0B, 0x00) }
-        assertThrows(IllegalStateException::class.java) { runBlocking { manager(socket).read(ATTHandle.HEARING_AID) } }
-        assertThrows(IllegalStateException::class.java) { runBlocking { manager(socket).write(ATTHandle.HEARING_AID, bytes(0)) } }
-        assertTrue(socket.sent.isEmpty())
+        val client = FakeClient { onRead(it.handle, bytes(0), 0) }
+        assertThrows(IllegalStateException::class.java) { runBlocking { manager(client).read(ATTHandle.HEARING_AID) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { manager(client).write(ATTHandle.HEARING_AID, bytes(0)) } }
+        assertTrue(client.requests.isEmpty())
     }
 }

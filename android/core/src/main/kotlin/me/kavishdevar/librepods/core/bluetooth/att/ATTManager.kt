@@ -18,7 +18,6 @@
 
 package me.kavishdevar.librepods.core.bluetooth.att
 
-import android.bluetooth.BluetoothSocket
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
 
 enum class ATTHandle(val value: Int) {
@@ -46,24 +46,25 @@ class ATTManager(
     private val tag: String,
     /** Opening the channel to AirPods that aren't connected could connect them. */
     private val isConnected: () -> Boolean,
-    private val createSocket: () -> ATTSocket,
+    private val createClient: () -> ATTClient,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val connectTimeout: Duration = 5.seconds,
-    private val answerTimeout: Duration = 3.seconds,
+    /** The first request after opening waits until Android has looked for services. */
+    private val answerTimeout: Duration = 10.seconds,
 ) {
     private val oneAtATime = Mutex()
 
     @Volatile
-    private var socket: ATTSocket? = null
+    private var channel: ATTChannel? = null
 
     inner class Session internal constructor(private val channel: ATTChannel) {
-        fun read(handle: ATTHandle): ByteArray {
+        suspend fun read(handle: ATTHandle): ByteArray {
             check(handle != ATTHandle.HEARING_AID)
             return channel.read(handle.value, answerTimeout)
         }
 
         /** Returns once the AirPods have accepted the value. */
-        fun write(handle: ATTHandle, value: ByteArray) {
+        suspend fun write(handle: ATTHandle, value: ByteArray) {
             check(handle != ATTHandle.HEARING_AID)
             channel.write(handle.value, value, answerTimeout)
         }
@@ -76,46 +77,26 @@ class ATTManager(
     suspend fun <T> session(block: suspend Session.() -> T): T = withContext(dispatcher) {
         oneAtATime.withLock {
             if (!isConnected()) throw ATTException.NotOpen("not connected")
-            val newSocket = try {
-                createSocket()
-            } catch (e: Exception) {
-                throw ATTException.NotOpen("couldn't create the socket", e)
-            }
-            socket = newSocket
+            val newChannel = ATTChannel(createClient())
+            channel = newChannel
             try {
-                val (channel, opening) = measureTimedValue { ATTChannel.open(newSocket, connectTimeout) }
-                val (result, using) = measureTimedValue { channel.use { Session(it).block() } }
-                Log.d(tag, "opened in ${opening.inWholeMilliseconds} ms, used for ${using.inWholeMilliseconds} ms")
-                result
+                newChannel.use {
+                    val opening = measureTime { it.open(connectTimeout) }
+                    val (result, using) = measureTimedValue { Session(it).block() }
+                    Log.d(tag, "opened in ${opening.inWholeMilliseconds} ms, used for ${using.inWholeMilliseconds} ms")
+                    result
+                }
             } catch (e: ATTException) {
                 Log.w(tag, "failed: ${e.message}")
                 throw e
             } finally {
-                socket = null
+                channel = null
             }
         }
     }
 
     /** Ends a running session, because the AirPods are disconnected. */
     fun disconnect() {
-        runCatching { socket?.close() }
+        channel?.close()
     }
-}
-
-/** [ATTSocket] on an Android socket. */
-internal class BluetoothATTSocket(private val socket: BluetoothSocket) : ATTSocket {
-    override fun connect() = socket.connect()
-
-    override fun read(): ByteArray? {
-        val buffer = ByteArray(1024)
-        val size = socket.inputStream.read(buffer)
-        return if (size < 0) null else buffer.copyOf(size)
-    }
-
-    override fun write(message: ByteArray) {
-        socket.outputStream.write(message)
-        socket.outputStream.flush()
-    }
-
-    override fun close() = socket.close()
 }

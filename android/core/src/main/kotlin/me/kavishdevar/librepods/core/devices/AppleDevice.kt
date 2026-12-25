@@ -5,7 +5,6 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.os.Build
-import android.os.ParcelUuid
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,9 +17,9 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.AACPManager
 import me.kavishdevar.librepods.core.bluetooth.aacp.rtbuddy.proto.SensorServiceType
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.AppleEvent
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
-import me.kavishdevar.librepods.core.bluetooth.att.ATTChannel
+import me.kavishdevar.librepods.core.bluetooth.att.ATTHandle
 import me.kavishdevar.librepods.core.bluetooth.att.ATTManager
-import me.kavishdevar.librepods.core.bluetooth.att.BluetoothATTSocket
+import me.kavishdevar.librepods.core.bluetooth.att.GattATTClient
 import me.kavishdevar.librepods.core.data.StemAction
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.data.audio.MicrophoneFrame
@@ -117,8 +116,8 @@ class AppleDevice(
     val att = ATTManager(
         tag = "ATTManager[${macAddress.toRedactedString()}]",
         isConnected = aacp::isConnected,
-        createSocket = {
-            BluetoothATTSocket(createSocket(ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"), ATTChannel.PSM))
+        createClient = {
+            GattATTClient(context, bluetoothDevice, listOf(ATTHandle.TRANSPARENCY.value, ATTHandle.LOUD_SOUND_REDUCTION.value))
         },
     )
 
