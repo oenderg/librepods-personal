@@ -374,14 +374,39 @@ class SettingRowsTest {
     }
 
     @Test
-    fun transparencySlidersFollowTheFingerWhenTheAirPodsAreSlow() {
+    fun transparencySlidersFollowTheFingerWhenTheAirPodsAreSlow() = followsTheFinger(
+        route = SubRoute.TransparencyCustomization,
+        index = 2,
+        range = -1f..1f,
+        known = { it.customTransparency?.levels?.get(TransparencyLevel.Tone) },
+        fromElsewhere = SettingChange.Transparency(TransparencyLevel.Tone, -0.5f) to -0.5f,
+    )
+
+    @Test
+    fun soundEffectsFollowTheFingerWhenTheAirPodsAreSlow() = followsTheFinger(
+        route = SubRoute.Accessibility,
+        index = 0,
+        range = ToneVolumeRange,
+        known = { it.toneVolume },
+        fromElsewhere = SettingChange.ToneVolume(30f) to 30f,
+    )
+
+    /** [index] is which slider of the page it is. */
+    private fun followsTheFinger(
+        route: SubRoute,
+        index: Int,
+        range: ClosedFloatingPointRange<Float>,
+        known: (DeviceSettings) -> Float?,
+        fromElsewhere: Pair<SettingChange, Float>,
+    ) {
         isDemo = false
         lag = 3
         showPages()
-        open(SubRoute.TransparencyCustomization)
-        val slider = compose.onAllNodes(sliders)[2]
+        open(route)
+        val slider = compose.onAllNodes(sliders)[index]
         fun shown() = slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
-        fun known() = devices.devices.single().settings.customTransparency?.levels?.get(TransparencyLevel.Tone)
+        fun fraction() = (shown() - range.start) / (range.endInclusive - range.start)
+        fun known() = known(devices.devices.single().settings)
         fun arrive() {
             compose.runOnUiThread { while (late.isNotEmpty()) apply(late.removeFirst()) }
             compose.waitForIdle()
@@ -392,21 +417,31 @@ class SettingRowsTest {
             slider.performTouchInput { moveTo(Offset(width * step / 10f, centerY)) }
             compose.waitForIdle()
         }
-        val atFinger = shown()
-        assertTrue("Under the finger, not at $atFinger", atFinger in 0.5f..0.75f)
+        val atFinger = fraction()
+        assertTrue("Under the finger, not at $atFinger", atFinger in 0.75f..0.875f)
         arrive()
         slider.performTouchInput { moveTo(Offset(width * 0.9f, centerY)) }
         slider.performTouchInput { up() }
         compose.waitForIdle()
         arrive()
-        assertTrue("Still follows after a value arrived", shown() > atFinger)
+        assertTrue("Still follows after a value arrived", fraction() > atFinger)
         assertEquals(shown(), known())
 
         // Another device's value counts again once the finger is gone
         compose.mainClock.advanceTimeBy(2_000)
-        compose.runOnUiThread { apply(SettingChange.Transparency(TransparencyLevel.Tone, -0.5f)) }
+        val (change, value) = fromElsewhere
+        compose.runOnUiThread { apply(change) }
         compose.waitForIdle()
-        assertEquals(-0.5f, shown())
+        assertEquals(value, shown())
+
+        // Like a change that couldn't be sent: the AirPods still have the old value
+        lag = 100
+        slider.performTouchInput { down(Offset(width * 0.5f, centerY)) }
+        slider.performTouchInput { moveTo(Offset(width * 0.9f, centerY)) }
+        slider.performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        assertEquals("Goes back", value, shown())
     }
 
     @Test

@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -1301,6 +1302,54 @@ private fun TransparencySubPage(state: LibrePodsUiState, device: DeviceUiState?,
     }
 }
 
+/**
+ * Keeps a slider under the finger while [value] follows a bit later, because it comes back from the AirPods. COUI's slider
+ * takes any value that isn't under the finger for a change from outside, and lets go of the finger.
+ *
+ * [rounded] turns a place on the slider into the value to send.
+ */
+@Composable
+private fun rememberSliderDrag(value: Float, usable: Boolean, rounded: (Float) -> Float): SliderDrag {
+    val current = rememberUpdatedState(value)
+    val drag = remember { SliderDrag(current, rounded) }
+    LaunchedEffect(drag.released, value, usable) {
+        if (usable) {
+            if (!drag.released) return@LaunchedEffect
+            if (rounded(value) != drag.finger) delay(1.seconds)
+        }
+        drag.finger = null
+    }
+    return drag
+}
+
+private class SliderDrag(value: State<Float>, private val rounded: (Float) -> Float) {
+    private val value by value
+
+    /** Stays for a moment after the finger is gone, until [value] is there too. */
+    var finger by mutableStateOf<Float?>(null)
+    var released by mutableStateOf(false)
+        private set
+
+    /** For the slider itself. */
+    val position get() = finger ?: rounded(value)
+
+    /** For everything else. */
+    val shown get() = rounded(finger ?: value)
+
+    /** True if that is another value than before. */
+    fun moveTo(position: Float): Boolean {
+        val before = shown
+        finger = position
+        released = false
+        return shown != before
+    }
+
+    fun release() {
+        finger = finger?.let(rounded)
+        released = true
+    }
+}
+
 /** Shows the percentage, or [ends] for a slider with two directions. [value] is null while it isn't known. */
 @Composable
 private fun TransparencySlider(
@@ -1316,21 +1365,9 @@ private fun TransparencySlider(
     val view = LocalView.current
     var lastStep by remember { mutableIntStateOf(-1) }
 
-    // [value] follows a bit later. The slider takes any value that isn't under the finger for a change from outside, and
-    // lets go of the finger.
-    var dragged by remember { mutableStateOf<Float?>(null) }
-    var released by remember { mutableStateOf(false) }
-    val shown = dragged?.let(level::snapped) ?: level.shown(value)
-
     SettingSlot(setting, dark) {
         val usable = enabled && LocalPageEnabled.current
-        LaunchedEffect(released, value, usable) {
-            if (usable) {
-                if (!released) return@LaunchedEffect
-                if (value?.let(level::snapped) != dragged) delay(1.seconds)
-            }
-            dragged = null
-        }
+        val drag = rememberSliderDrag(level.shown(value), usable, level::snapped)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1341,7 +1378,7 @@ private fun TransparencySlider(
                 CouiText(text = stringResource(setting.title), kind = CouiTextKind.ItemTitle, color = pageColors.title)
                 if (ends == null && value != null) {
                     CouiText(
-                        text = percentText((level.positionOf(shown) * 100).roundToInt()),
+                        text = percentText((level.positionOf(drag.shown) * 100).roundToInt()),
                         kind = CouiTextKind.ItemValue,
                         color = pageColors.summary,
                     )
@@ -1349,27 +1386,19 @@ private fun TransparencySlider(
             }
             Slider(
                 modifier = Modifier.fillMaxWidth(),
-                value = dragged ?: shown,
+                value = drag.position,
                 valueRange = level.range,
                 enabled = usable,
                 hapticEnabled = false,
                 onValueChange = { position ->
-                    val next = level.snapped(position)
-                    // Not [shown], which can be a frame old
-                    val last = dragged?.let(level::snapped) ?: level.shown(value)
-                    dragged = position
-                    released = false
-                    if (next != last) onValueChange(next)
-                    val step = (level.positionOf(next) * 20f).roundToInt()
+                    if (drag.moveTo(position)) onValueChange(drag.shown)
+                    val step = (level.positionOf(drag.shown) * 20f).roundToInt()
                     if (step != lastStep) {
                         lastStep = step
                         view.couiSliderTick()
                     }
                 },
-                onValueChangeFinished = {
-                    dragged = dragged?.let(level::snapped)
-                    released = true
-                },
+                onValueChangeFinished = drag::release,
                 dark = dark,
             )
             ends?.let { (from, to) ->
@@ -1636,6 +1665,8 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, device: DeviceUiState?
             row(SettingSpecs.ToneVolume) {
                 SettingSlot(SettingSpecs.ToneVolume, dark) {
                     val enabled = LocalPageEnabled.current
+                    // The AirPods only know whole percents
+                    val drag = rememberSliderDrag(tone, enabled) { it.roundToInt().toFloat() }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1654,25 +1685,26 @@ private fun AccessibilitySubPage(state: LibrePodsUiState, device: DeviceUiState?
                                 color = pageColors.title,
                             )
                             CouiText(
-                                text = percentText(tone.roundToInt()),
+                                text = percentText(drag.shown.roundToInt()),
                                 kind = CouiTextKind.ItemValue,
                                 color = pageColors.summary,
                             )
                         }
                         Slider(
                             modifier = Modifier.fillMaxWidth(),
-                            value = tone.coerceIn(ToneVolumeRange),
+                            value = drag.position.coerceIn(ToneVolumeRange),
                             valueRange = ToneVolumeRange,
                             enabled = enabled,
                             hapticEnabled = false,
-                            onValueChange = { next ->
-                                change(SettingChange.ToneVolume(next))
-                                val step = (next / 5f).roundToInt()
+                            onValueChange = { position ->
+                                if (drag.moveTo(position)) change(SettingChange.ToneVolume(drag.shown))
+                                val step = (position / 5f).roundToInt()
                                 if (step != lastToneStep) {
                                     lastToneStep = step
                                     view.couiSliderTick()
                                 }
                             },
+                            onValueChangeFinished = drag::release,
                             dark = dark,
                         )
                     }
