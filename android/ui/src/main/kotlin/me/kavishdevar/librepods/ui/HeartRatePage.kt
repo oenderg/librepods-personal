@@ -35,7 +35,7 @@ sealed interface LiveHeartRate {
     /** The sensors need skin. */
     data object NotInEar : LiveHeartRate
 
-    /** The host app gets no values while another device has the AirPods. */
+    /** The host app gets no values, because another device has the AirPods and keeps them. */
     data object OtherDevice : LiveHeartRate
 
     /** No value yet. */

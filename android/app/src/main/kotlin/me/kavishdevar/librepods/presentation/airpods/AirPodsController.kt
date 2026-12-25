@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -99,7 +98,9 @@ internal class AirPodsController(
         ).also { lastPage = it }
     }
 
-    fun heartRate(): Flow<LiveHeartRate> = link.state.map { it.toLiveHeartRate() }.distinctUntilChanged()
+    /** [canClaim]: LibrePods gets the AirPods from the other device by itself. */
+    fun heartRate(canClaim: Flow<Boolean>): Flow<LiveHeartRate> =
+        link.state.combine(canClaim) { state, claims -> state.toLiveHeartRate(claims) }.distinctUntilChanged()
 
     fun hearing(): Flow<Unit> = hearing.watch()
 

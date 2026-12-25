@@ -54,6 +54,8 @@ internal class AllAirPods(
     private val openBluetoothSettings: () -> Unit,
     /** The AirPods measure while this is collected. */
     private val measuring: Flow<Unit>,
+    /** Another device has the AirPods, but the heart rate page gets them by itself. */
+    private val canClaim: StateFlow<Boolean>,
 ) : DeviceActions {
     private val allControllers = MutableStateFlow<Map<String, AirPodsController>>(emptyMap())
     private val controllers: Map<String, AirPodsController> get() = allControllers.value
@@ -132,7 +134,7 @@ internal class AllAirPods(
     override fun change(deviceId: String, change: SettingChange) = on(deviceId) { change(change) }
 
     override fun heartRate(deviceId: String): Flow<LiveHeartRate?> {
-        val values = controllers[deviceId]?.heartRate() ?: return emptyFlow()
+        val values = controllers[deviceId]?.heartRate(canClaim) ?: return emptyFlow()
         return channelFlow {
             launch { measuring.collect {} }
             values.collect { send(it) }

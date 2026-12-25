@@ -91,6 +91,7 @@ class AllAirPodsTest {
     private var openedSettings = 0
 
     private var measuring = 0
+    private val canClaim = MutableStateFlow(false)
 
     private fun TestScope.airPods(last: String? = idOne) = AllAirPods(
         links = links,
@@ -113,6 +114,7 @@ class AllAirPodsTest {
                 measuring--
             }
         },
+        canClaim = canClaim,
     )
 
     private fun TestScope.show(airPods: AllAirPods) = backgroundScope.launch { airPods.state.collect {} }.also { runCurrent() }
@@ -145,6 +147,14 @@ class AllAirPodsTest {
         change { it.copy(reportedOwner = false) }
         change { it.copy(connectedDevices = two.take(1)) }
         assertEquals(listOf(LiveHeartRate.OtherDevice, LiveHeartRate.Waiting, LiveHeartRate.OtherDevice, LiveHeartRate.Waiting), seen)
+        seen.clear()
+        // LibrePods gets them by itself, then that didn't help
+        canClaim.value = true
+        change { it.copy(connectedDevices = two) }
+        assertEquals(emptyList<LiveHeartRate?>(), seen)
+        canClaim.value = false
+        runCurrent()
+        assertEquals(listOf(LiveHeartRate.OtherDevice), seen)
         page.cancel()
         runCurrent()
         assertEquals(0, measuring)

@@ -228,11 +228,16 @@ private fun Battery.toReading(): BatteryReading? {
     )
 }
 
-internal fun AppleState.toLiveHeartRate(): LiveHeartRate {
+/** [canClaim]: LibrePods gets the AirPods from the other device by itself. */
+internal fun AppleState.toLiveHeartRate(canClaim: Boolean): LiveHeartRate {
     if (componentState.none { it.status == ComponentStatus.IN_EAR }) return LiveHeartRate.NotInEar
-    if (sensorAccess == SensorAccess.No) return LiveHeartRate.OtherDevice
-    // Something that is still running may bring values
-    if (sensorAccess == SensorAccess.Unlikely && hrmState == BuddyState.INACTIVE) return LiveHeartRate.OtherDevice
+    val isAway = when (sensorAccess) {
+        SensorAccess.No -> true
+        // Something that is still running may bring values
+        SensorAccess.Unlikely -> hrmState == BuddyState.INACTIVE
+        SensorAccess.NotYet, SensorAccess.Yes -> false
+    }
+    if (isAway) return if (canClaim) LiveHeartRate.Waiting else LiveHeartRate.OtherDevice
     val sample = currentHeartRate?.takeIf { hrmState == BuddyState.ACTIVE } ?: return LiveHeartRate.Waiting
     return LiveHeartRate.Value(sample.bpm)
 }

@@ -162,6 +162,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         saveLast = { uiPrefs.edit { putString(PREF_LAST_AIRPODS, it) } },
         openBluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
         measuring = heartRatePage,
+        canClaim = ExternalHrm.coordinator.canClaim,
     )
 
     val state = LibrePodsUiState(prefs = uiPrefs, host = Host(), app = appSettings, common = commonSettings)

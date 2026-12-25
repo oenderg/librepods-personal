@@ -18,6 +18,9 @@
 
 package me.kavishdevar.librepods.external
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import me.kavishdevar.librepods.core.data.apple.BuddyState
 import me.kavishdevar.librepods.core.devices.SensorAccess
 import me.kavishdevar.librepods.services.AirPodsPreferences
@@ -38,8 +41,14 @@ interface HrmTarget {
 
     /** Whether they send values to this phone, or to another device. */
     val access: SensorAccess
+
+    /** Another device plays something on them. */
+    val isOtherPlaying: Boolean
     fun startHr(): Boolean
     fun stopHr(): Boolean
+
+    /** Asks them to make this phone their owner. If they do, [access] changes. */
+    fun claim(): Boolean
 }
 
 enum class ExternalHrmState {
@@ -79,7 +88,9 @@ data class ExternalHrmSnapshot(
  *    also survive LibrePodsService restarting.
  *  - Each owner gets one deadline, set when it first asks. Asking again does not push it back.
  *  - Nothing is started while another device has the AirPods, since LibrePods gets no reading then. It starts right
- *    away once this phone has them again, with one round at most. Taking them over isn't up to this.
+ *    away once this phone has them again, with one round at most.
+ *  - Only the heart rate page claims them, never anything in the background: once each time it's opened, and only after no
+ *    other device played for [QUIET_MS]. If another device takes them back, it keeps them.
  *  - If monitoring ends by itself (no reading came, or LibrePods reopened its channel), it is started
  *    again after a pause that grows with every failure. A round just waits for the next one.
  */
@@ -117,6 +128,17 @@ internal class HrmSessionCoordinator(
 
     private var round: Round? = null
     private var nextRoundAt = 0L
+
+    private var lastAccess: SensorAccess? = null
+
+    /** Since when another device has them without playing, as far as the AirPods said. */
+    private var quietSince: Long? = null
+    private var claimedAt: Long? = null
+
+    private val _canClaim = MutableStateFlow(false)
+
+    /** This phone doesn't have the AirPods, but the page gets them, or just asked for them. */
+    val canClaim: StateFlow<Boolean> = _canClaim.asStateFlow()
 
     /** Called (while holding the lock, so it must not block) when requests were dropped because apps aren't allowed anymore. */
     @Volatile
@@ -171,6 +193,7 @@ internal class HrmSessionCoordinator(
     @Synchronized
     fun setPageVisible(isVisible: Boolean) {
         isPageVisible = isVisible
+        if (!isVisible) claimedAt = null
         changed()
     }
 
@@ -226,9 +249,15 @@ internal class HrmSessionCoordinator(
             retryAt = 0
             round = null
             wishes = emptySet()
+            lastAccess = null
+            quietSince = null
+            claimedAt = null
             if (target == null) isStartedOnOldPage = false
         }
-        if (target == null) return null
+        if (target == null) {
+            _canClaim.value = false
+            return null
+        }
 
         val state = target.hrmState
         val hasEnded = isRunning && state == BuddyState.INACTIVE
@@ -275,7 +304,36 @@ internal class HrmSessionCoordinator(
                 fail(now)
             }
         }
-        return next(now, hasRounds, canStart, isTaken)
+        val claim = updateClaim(now, target)
+        return next(now, hasRounds, canStart, isTaken) ?: claim
+    }
+
+    /** Claims the AirPods when it's time to, and returns when to look again. */
+    private fun updateClaim(now: Long, target: HrmTarget): Next? {
+        val access = target.access
+        val isAway = access == SensorAccess.No || access == SensorAccess.Unlikely
+        if (!isAway || target.isOtherPlaying) {
+            quietSince = null
+        } else if (quietSince == null || access != lastAccess) {
+            // A device that takes them starts playing a moment later
+            quietSince = now
+        }
+        lastAccess = access
+
+        val quietSince = quietSince
+        // What still runs may bring values
+        if (quietSince != null && claimedAt == null && Wish.Page in wishes && !isRunning && now - quietSince >= QUIET_MS) {
+            claimedAt = now
+            log("claiming the AirPods for the page, sent: ${target.claim()}")
+        }
+        val answerUntil = claimedAt?.plus(ANSWER_MS)
+        _canClaim.value = quietSince != null && (answerUntil == null || now < answerUntil)
+        return when {
+            quietSince == null || isRunning -> null
+            answerUntil != null -> Next(answerUntil - now, wakesPhone = false).takeIf { now < answerUntil }
+            Wish.Page in wishes -> Next(quietSince + QUIET_MS - now, wakesPhone = false)
+            else -> null
+        }
     }
 
     private fun fail(now: Long) {
@@ -348,5 +406,14 @@ internal class HrmSessionCoordinator(
 
         val RETRIES_MS = listOf(5_000L, 15_000L, 60_000L, 300_000L)
         const val STOP_RETRY_MS = 5_000L
+
+        /**
+         * Longer than the gap between two songs. After connecting, a device that was already playing is reported within
+         * 2.3 s, so no report at all in this time counts as nobody playing.
+         */
+        const val QUIET_MS = 10_000L
+
+        /** The AirPods usually answer a claim within 0.3 s. */
+        const val ANSWER_MS = 3_000L
     }
 }

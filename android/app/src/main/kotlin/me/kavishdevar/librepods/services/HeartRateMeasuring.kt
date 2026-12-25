@@ -119,7 +119,12 @@ internal class HeartRateMeasuring(
             combine(
                 device.connectionState,
                 device.state.map { state ->
-                    Triple(state.hrmState, state.componentState.any { it.status == ComponentStatus.IN_EAR }, state.sensorAccess)
+                    listOf(
+                        state.hrmState,
+                        state.componentState.any { it.status == ComponentStatus.IN_EAR },
+                        state.sensorAccess,
+                        ExternalHrm.isOtherPlaying(state),
+                    )
                 }.distinctUntilChanged(),
                 ::Pair,
             ).collect { signals.trySend(Unit) }

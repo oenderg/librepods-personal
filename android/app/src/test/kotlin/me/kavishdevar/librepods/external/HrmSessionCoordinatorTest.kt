@@ -33,12 +33,14 @@ private class FakeTarget(
     override var hrmState: BuddyState = BuddyState.INACTIVE,
     override var isWorn: Boolean = true,
     override var access: SensorAccess = SensorAccess.Yes,
+    override var isOtherPlaying: Boolean = false,
 ) : HrmTarget {
     override val id: Any get() = this
     var starts = 0
     var stops = 0
     var startSucceeds = true
     var stopSucceeds = true
+    var claims = 0
 
     override fun startHr(): Boolean {
         starts++
@@ -50,6 +52,11 @@ private class FakeTarget(
         stops++
         if (stopSucceeds) hrmState = BuddyState.INACTIVE
         return stopSucceeds
+    }
+
+    override fun claim(): Boolean {
+        claims++
+        return true
     }
 }
 
@@ -403,6 +410,7 @@ class HrmSessionCoordinatorTest {
 
     // Every 5 Minutes
 
+    private val SECOND = 1_000L
     private val MINUTE = 60_000L
 
     private fun rounds() {
@@ -532,7 +540,6 @@ class HrmSessionCoordinatorTest {
     fun nothingStartsWhileAnotherDeviceHasThem() {
         for (access in listOf(SensorAccess.No, SensorAccess.Unlikely, SensorAccess.NotYet)) {
             val wishes = listOf<Pair<AirPodsPreferences, (HrmSessionCoordinator) -> Unit>>(
-                HOLDS_NOTHING to { it.setPageVisible(true) },
                 HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Always) to { it.update() },
                 HOLDS_NOTHING.copy(heartRateBackground = HeartRateBackground.Every5Minutes) to { it.update() },
                 HOLDS_NOTHING.copy(allowAppsToMeasure = true) to { it.request(gymmane) },
@@ -545,6 +552,7 @@ class HrmSessionCoordinatorTest {
                 now += 20 * MINUTE
                 assertNull("$access $index: nothing to wake up for", c.update())
                 assertEquals("$access $index", 0, t.starts)
+                assertEquals("$access $index: only the page claims", 0, t.claims)
                 t.access = SensorAccess.Yes
                 c.update()
                 assertEquals("$access $index: right away", 1, t.starts)
@@ -643,5 +651,167 @@ class HrmSessionCoordinatorTest {
         now += MINUTE
         c.update()
         assertEquals(2, t.starts)
+    }
+
+    // The page claims the AirPods
+
+    @Test
+    fun theOpenPageClaimsThemOnceNobodyPlayed() {
+        preferences = HOLDS_NOTHING
+        for (access in listOf(SensorAccess.Unlikely, SensorAccess.No)) {
+            val t = FakeTarget(access = access)
+            val c = coordinator(t)
+            c.setPageVisible(true)
+            assertTrue(c.canClaim.value)
+            assertEquals(10 * SECOND, c.update()!!.inMs)
+            now += 9 * SECOND
+            c.update()
+            assertEquals("$access", 0, t.claims)
+            now += SECOND
+            c.update()
+            assertEquals("$access", 1, t.claims)
+            assertEquals("Not before they answered", 0, t.starts)
+            assertTrue(c.canClaim.value)
+            t.access = SensorAccess.Yes
+            c.update()
+            assertEquals(1, t.starts)
+        }
+    }
+
+    @Test
+    fun aPageThatOpensLaterDoesNotWait() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.No)
+        val c = coordinator(t)
+        assertNull("Nothing to wake up for without the page", c.update())
+        now += MINUTE
+        c.setPageVisible(true)
+        assertEquals(1, t.claims)
+    }
+
+    @Test
+    fun anotherDeviceThatPlaysKeepsThem() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.No, isOtherPlaying = true)
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        assertFalse(c.canClaim.value)
+        now += 20 * MINUTE
+        assertNull(c.update())
+        // Between two songs
+        t.isOtherPlaying = false
+        c.update()
+        now += 5 * SECOND
+        t.isOtherPlaying = true
+        c.update()
+        now += 5 * SECOND
+        t.isOtherPlaying = false
+        c.update()
+        now += 9 * SECOND
+        c.update()
+        assertEquals(0, t.claims)
+        now += SECOND
+        c.update()
+        assertEquals(1, t.claims)
+    }
+
+    @Test
+    fun nothingIsClaimedWithoutAReasonToMeasure() {
+        val cases = listOf<Pair<AirPodsPreferences, (FakeTarget) -> Unit>>(
+            HOLDS_NOTHING.copy(measureHeartRate = false) to {},
+            HOLDS_NOTHING to { it.isWorn = false },
+            HOLDS_NOTHING to { it.access = SensorAccess.NotYet },
+            HOLDS_NOTHING to { it.access = SensorAccess.Yes },
+            HOLDS_NOTHING to { it.isConnected = false },
+        )
+        cases.forEachIndexed { index, (saved, change) ->
+            preferences = saved
+            val t = FakeTarget(access = SensorAccess.Unlikely).also(change)
+            val c = coordinator(t)
+            c.setPageVisible(true)
+            now += 20 * MINUTE
+            c.update()
+            now += 20 * MINUTE
+            c.update()
+            assertEquals("$index", 0, t.claims)
+        }
+    }
+
+    @Test
+    fun claimingIsTriedOnceForEachVisit() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.Unlikely)
+        val c = coordinator(t)
+        c.update()
+        now += MINUTE
+        c.setPageVisible(true)
+        assertEquals(3 * SECOND, c.update()!!.inMs)
+        now += 3 * SECOND
+        assertNull("No answer", c.update())
+        assertFalse(c.canClaim.value)
+        now += 20 * MINUTE
+        c.update()
+        assertEquals(1, t.claims)
+        c.setPageVisible(false)
+        c.setPageVisible(true)
+        assertEquals(2, t.claims)
+    }
+
+    @Test
+    fun aDeviceThatTakesThemBackKeepsThem() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.Unlikely)
+        val c = coordinator(t)
+        c.update()
+        now += MINUTE
+        c.setPageVisible(true)
+        t.access = SensorAccess.Yes
+        c.update()
+        c.values(t, 3)
+        t.access = SensorAccess.No
+        c.update()
+        assertEquals(1, t.stops)
+        assertFalse(c.canClaim.value)
+        now += 20 * MINUTE
+        c.update()
+        assertEquals(1, t.claims)
+    }
+
+    @Test
+    fun aDeviceThatTakesThemGetsTheTimeToStartPlaying() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        c.values(t, 3)
+        now += 20 * MINUTE
+        // The AirPods say who plays up to four seconds later
+        t.access = SensorAccess.No
+        c.update()
+        now += 4 * SECOND
+        c.update()
+        t.isOtherPlaying = true
+        c.update()
+        now += 20 * MINUTE
+        c.update()
+        assertEquals(0, t.claims)
+    }
+
+    @Test
+    fun whatStillRunsNeedsNoClaim() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget()
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        c.values(t, 3)
+        t.access = SensorAccess.Unlikely
+        c.update()
+        now += MINUTE
+        c.values(t, 3)
+        c.update()
+        assertEquals(0, t.claims)
+        t.hrmState = BuddyState.INACTIVE
+        c.update()
+        assertEquals(1, t.claims)
     }
 }

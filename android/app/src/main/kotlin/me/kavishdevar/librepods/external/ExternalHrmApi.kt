@@ -20,12 +20,16 @@ package me.kavishdevar.librepods.external
 
 import android.os.SystemClock
 import android.util.Log
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
+import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.BaseCapability
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.Device
+import me.kavishdevar.librepods.core.devices.isAnotherDevicePlaying
 import me.kavishdevar.librepods.core.devices.sensorAccess
 import me.kavishdevar.librepods.services.AirPodsPreferences
 
@@ -71,9 +75,16 @@ internal object ExternalHrm {
 
     val isAttached: Boolean get() = provider != null
 
-    fun attach(devices: () -> Iterable<Device<*, *, *>>) {
+    /** This phone's Bluetooth address. */
+    @Volatile
+    private var phone: MacAddress? = null
+
+    fun attach(phoneAddress: String?, devices: () -> Iterable<Device<*, *, *>>) {
+        phone = phoneAddress?.let(::MacAddress)
         provider = devices
     }
+
+    fun isOtherPlaying(state: AppleState) = state.isAnotherDevicePlaying(phone)
 
     fun detach() {
         provider = null
@@ -95,7 +106,9 @@ internal object ExternalHrm {
         override val hrmState get() = device.state.value.hrmState
         override val isWorn get() = device.state.value.componentState.any { it.status == ComponentStatus.IN_EAR }
         override val access get() = device.state.value.sensorAccess
+        override val isOtherPlaying get() = isOtherPlaying(device.state.value)
         override fun startHr() = device.startHr()
         override fun stopHr() = device.stopHr()
+        override fun claim() = device.setControlCommand(ControlCommandIdentifier.OWNS_CONNECTION, true)
     }
 }

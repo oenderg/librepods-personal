@@ -94,3 +94,11 @@ val AppleState.sensorAccess: SensorAccess
         reportedOwner == false -> SensorAccess.No
         else -> SensorAccess.Unlikely
     }
+
+/**
+ * The AirPods name the device they play from, calls included. If one was already playing when this phone connected, they
+ * named it within 2.3 s of the list of devices in two weeks of logs. Until they name one, this is false.
+ * Without [phone], this phone's own address, everything counts as another device.
+ */
+fun AppleState.isAnotherDevicePlaying(phone: MacAddress?): Boolean =
+    audioSource.type != AudioSourceType.NONE && !audioSource.mac.value.equals(phone?.value, ignoreCase = true)
