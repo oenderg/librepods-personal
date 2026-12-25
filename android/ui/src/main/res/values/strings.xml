@@ -272,7 +272,7 @@
 
     <!-- Hearing Health -->
     <string name="lpui_hearing_health">Hearing Health</string>
-    <string name="lpui_hearing_health_footer">AirPods Pro can help protect your hearing. You can also use them with an audiogram to match your unique ability to hear.</string>
+    <string name="lpui_hearing_health_footer">AirPods Pro can help protect your hearing.</string>
     <string name="lpui_take_hearing_test">Take a Hearing Test</string>
     <string name="lpui_hearing_protection">Hearing Protection</string>
     <string name="lpui_hearing_protection_keywords">loud sound, en 352, en352, ppe, workplace, 82 dba</string>
