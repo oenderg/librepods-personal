@@ -395,6 +395,7 @@
     <string name="lpui_heart_rate_waiting">Measuring…</string>
     <string name="lpui_heart_rate_not_in_ear">Put an AirPod in your ear</string>
     <string name="lpui_heart_rate_other_device">Another device is using the AirPods</string>
+    <string name="lpui_heart_rate_use_here">Use Here</string>
     <string name="lpui_heart_rate_not_connected">AirPods aren’t connected</string>
     <string name="lpui_heart_rate_in_background">In the Background</string>
     <string name="lpui_heart_rate_in_background_keywords">heart rate, interval, every 5 minutes, always, battery</string>

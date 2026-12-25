@@ -145,6 +145,9 @@ class SettingRowsTest {
                 measuring--
             }
         }
+        override fun measureHere(deviceId: String) {
+            measuredHere++
+        }
         override fun hearing(deviceId: String) = flow<Unit> {
             asking++
             try {
@@ -165,6 +168,9 @@ class SettingRowsTest {
 
     /** How often the page collects the live value right now. */
     private var measuring = 0
+
+    /** How often "Use Here" was tapped. */
+    private var measuredHere = 0
 
     /** How many pages want the hearing settings right now. */
     private var asking = 0
@@ -750,9 +756,14 @@ class SettingRowsTest {
         changeHeartRate { it.copy(measure = true) }
         assertEquals(1, rowsWith(R.string.lpui_heart_rate_other_device))
         assertEquals(0, rowsWith(R.string.lpui_heart_rate_waiting))
+        assertEquals("Only the button takes them", 0, measuredHere)
+        compose.onNode(hasText(context.getString(R.string.lpui_heart_rate_use_here)) and hasClickAction())
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, measuredHere)
         live.value = LiveHeartRate.Waiting
         compose.waitForIdle()
         assertEquals(0, rowsWith(R.string.lpui_heart_rate_other_device))
+        assertEquals(0, rowsWith(R.string.lpui_heart_rate_use_here))
         assertEquals(1, rowsWith(R.string.lpui_heart_rate_waiting))
     }
 

@@ -56,6 +56,8 @@ internal class AllAirPods(
     private val measuring: Flow<Unit>,
     /** Another device has the AirPods, but the heart rate page gets them by itself. */
     private val canClaim: StateFlow<Boolean>,
+    /** Takes the AirPods from the other device for the heart rate page. */
+    private val takeOver: () -> Unit,
 ) : DeviceActions {
     private val allControllers = MutableStateFlow<Map<String, AirPodsController>>(emptyMap())
     private val controllers: Map<String, AirPodsController> get() = allControllers.value
@@ -139,6 +141,10 @@ internal class AllAirPods(
             launch { measuring.collect {} }
             values.collect { send(it) }
         }
+    }
+
+    override fun measureHere(deviceId: String) {
+        scope.launch(io) { takeOver() }
     }
 
     // Moves on to the new controller when LibrePodsService restarts

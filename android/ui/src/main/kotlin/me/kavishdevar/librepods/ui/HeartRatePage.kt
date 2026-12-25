@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itos.coui.button.Button
+import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.slider.Slider
 import com.itos.coui.text.CouiTextKind
@@ -67,7 +69,14 @@ internal fun PrivacyAndSensorsSubPage(state: LibrePodsUiState, device: DeviceUiS
                     dark = dark,
                 )
             }
-            if (heartRate.measure) row { LiveHeartRateRow(live.takeIf { measured != null }, isConnected = measured != null, dark) }
+            if (heartRate.measure) row {
+                LiveHeartRateRow(
+                    live = live.takeIf { measured != null },
+                    isConnected = measured != null,
+                    onUseHere = { measured?.let(actions::measureHere) },
+                    dark = dark,
+                )
+            }
         }
 
         SettingGroup {
@@ -130,7 +139,8 @@ internal fun PrivacyAndSensorsSubPage(state: LibrePodsUiState, device: DeviceUiS
 }
 
 @Composable
-private fun LiveHeartRateRow(live: LiveHeartRate?, isConnected: Boolean, dark: Boolean) {
+private fun LiveHeartRateRow(live: LiveHeartRate?, isConnected: Boolean, onUseHere: () -> Unit, dark: Boolean) {
+    val view = LocalView.current
     val pageColors = CouiPageDefaults.themeColors(dark)
     Row(
         modifier = Modifier
@@ -166,7 +176,20 @@ private fun LiveHeartRateRow(live: LiveHeartRate?, isConnected: Boolean, dark: B
                 ),
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
+                modifier = Modifier.weight(1f),
             )
+        }
+        if (live == LiveHeartRate.OtherDevice) {
+            Button(
+                onClick = {
+                    view.couiTick()
+                    onUseHere()
+                },
+                dark = dark,
+                style = CouiButtonStyle.Secondary,
+            ) {
+                CouiText(text = stringResource(R.string.lpui_heart_rate_use_here), kind = CouiTextKind.Button)
+            }
         }
     }
 }

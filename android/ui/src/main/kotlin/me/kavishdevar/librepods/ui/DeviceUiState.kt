@@ -361,6 +361,9 @@ interface DeviceActions {
     /** The AirPods measure while this is collected, if [HeartRateSettings.measure] is on. Null while nothing is known. */
     fun heartRate(deviceId: String): Flow<LiveHeartRate?> = emptyFlow()
 
+    /** Takes the AirPods from the other device, also while it plays, so that they measure: [LiveHeartRate.OtherDevice]. */
+    fun measureHere(deviceId: String) = Unit
+
     /**
      * The AirPods don't report [DeviceSettings.loudSoundReduction] and [DeviceSettings.customTransparency], they have to
      * be asked. Collected while a page with them is visible.

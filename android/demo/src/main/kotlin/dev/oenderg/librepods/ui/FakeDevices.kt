@@ -11,6 +11,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.ui.BatteryCharge
@@ -119,7 +121,7 @@ internal class FakeDevices(
         it.copy(settings = it.settings.with(change))
     }
 
-    /** Resting, a bit different every second. Now and then another device has the AirPods for a moment. */
+    /** Resting, a bit different every second. After a while another device takes the AirPods, until they're used here again. */
     override fun heartRate(deviceId: String): Flow<LiveHeartRate?> = flow {
         while (true) {
             emit(LiveHeartRate.Waiting)
@@ -129,8 +131,14 @@ internal class FakeDevices(
                 delay(1.seconds)
             }
             emit(LiveHeartRate.OtherDevice)
-            delay(6.seconds)
+            measuredHere.first()
         }
+    }
+
+    private val measuredHere = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    override fun measureHere(deviceId: String) {
+        measuredHere.tryEmit(Unit)
     }
 
     private val previewSteps = mutableMapOf<BatteryPart, Int>()

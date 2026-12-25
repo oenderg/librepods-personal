@@ -91,6 +91,7 @@ data class ExternalHrmSnapshot(
  *    away once this phone has them again, with one round at most.
  *  - Only the heart rate page claims them, never anything in the background: once each time it's opened, and only after no
  *    other device played for [QUIET_MS]. If another device takes them back, it keeps them.
+ *  - The page's button claims them as well, also from a device that plays. That counts as the page's claim.
  *  - If monitoring ends by itself (no reading came, or LibrePods reopened its channel), it is started
  *    again after a pause that grows with every failure. A round just waits for the next one.
  */
@@ -137,7 +138,7 @@ internal class HrmSessionCoordinator(
 
     private val _canClaim = MutableStateFlow(false)
 
-    /** This phone doesn't have the AirPods, but the page gets them, or just asked for them. */
+    /** This phone doesn't have the AirPods, but the page gets them by itself, or just asked for them. */
     val canClaim: StateFlow<Boolean> = _canClaim.asStateFlow()
 
     /** Called (while holding the lock, so it must not block) when requests were dropped because apps aren't allowed anymore. */
@@ -196,6 +197,21 @@ internal class HrmSessionCoordinator(
         if (!isVisible) claimedAt = null
         changed()
     }
+
+    /** The user wants to measure here, even if another device plays. */
+    @Synchronized
+    fun takeOver() {
+        val target = targetProvider()?.takeIf { it.isConnected } ?: return
+        if (isPageVisible && target.isAway && preferences().measureHeartRate) claim(target, "asked by the user")
+        changed()
+    }
+
+    private fun claim(target: HrmTarget, reason: String) {
+        claimedAt = clockMs()
+        log("claiming the AirPods, $reason, sent: ${target.claim()}")
+    }
+
+    private val HrmTarget.isAway get() = access == SensorAccess.No || access == SensorAccess.Unlikely
 
     /** The old Heart Rate page has a button instead: it measures until it's stopped or the AirPods disconnect. */
     @Synchronized
@@ -311,7 +327,7 @@ internal class HrmSessionCoordinator(
     /** Claims the AirPods when it's time to, and returns when to look again. */
     private fun updateClaim(now: Long, target: HrmTarget): Next? {
         val access = target.access
-        val isAway = access == SensorAccess.No || access == SensorAccess.Unlikely
+        val isAway = target.isAway
         if (!isAway || target.isOtherPlaying) {
             quietSince = null
         } else if (quietSince == null || access != lastAccess) {
@@ -323,15 +339,16 @@ internal class HrmSessionCoordinator(
         val quietSince = quietSince
         // What still runs may bring values
         if (quietSince != null && claimedAt == null && Wish.Page in wishes && !isRunning && now - quietSince >= QUIET_MS) {
-            claimedAt = now
-            log("claiming the AirPods for the page, sent: ${target.claim()}")
+            claim(target, "nobody else plays")
         }
-        val answerUntil = claimedAt?.plus(ANSWER_MS)
-        _canClaim.value = quietSince != null && (answerUntil == null || now < answerUntil)
+        val answerIn = claimedAt?.let { it + ANSWER_MS - now }
+        val isAsking = isAway && answerIn != null && answerIn > 0
+        val claimsLater = quietSince != null && claimedAt == null
+        _canClaim.value = isAsking || claimsLater
         return when {
-            quietSince == null || isRunning -> null
-            answerUntil != null -> Next(answerUntil - now, wakesPhone = false).takeIf { now < answerUntil }
-            Wish.Page in wishes -> Next(quietSince + QUIET_MS - now, wakesPhone = false)
+            isRunning -> null
+            isAsking -> Next(answerIn, wakesPhone = false)
+            claimsLater && Wish.Page in wishes -> Next(quietSince + QUIET_MS - now, wakesPhone = false)
             else -> null
         }
     }

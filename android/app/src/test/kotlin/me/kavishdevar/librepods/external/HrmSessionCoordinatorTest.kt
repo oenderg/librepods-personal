@@ -814,4 +814,57 @@ class HrmSessionCoordinatorTest {
         c.update()
         assertEquals(1, t.claims)
     }
+
+    @Test
+    fun theButtonTakesThemFromADeviceThatPlays() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.No, isOtherPlaying = true)
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        c.takeOver()
+        assertEquals(1, t.claims)
+        assertTrue("Waits for the answer", c.canClaim.value)
+        assertEquals(3 * SECOND, c.update()!!.inMs)
+        t.access = SensorAccess.Yes
+        c.update()
+        assertEquals(1, t.starts)
+        // The other device takes them back and stops playing
+        t.access = SensorAccess.No
+        c.update()
+        t.isOtherPlaying = false
+        now += 20 * MINUTE
+        c.update()
+        assertEquals("It keeps them", 1, t.claims)
+        c.takeOver()
+        assertEquals("Unless the user asks again", 2, t.claims)
+    }
+
+    @Test
+    fun theButtonComesBackWithoutAnAnswer() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.No, isOtherPlaying = true)
+        val c = coordinator(t)
+        c.setPageVisible(true)
+        c.takeOver()
+        now += 3 * SECOND
+        assertNull(c.update())
+        assertFalse(c.canClaim.value)
+        assertEquals(1, t.claims)
+    }
+
+    @Test
+    fun theButtonOnlyWorksOnTheOpenPage() {
+        preferences = HOLDS_NOTHING
+        val t = FakeTarget(access = SensorAccess.No, isOtherPlaying = true)
+        val c = coordinator(t)
+        c.takeOver()
+        c.setPageVisible(true)
+        t.access = SensorAccess.Yes
+        c.takeOver()
+        assertEquals("It has them already", 0, t.claims)
+        t.access = SensorAccess.No
+        preferences = AirPodsPreferences()
+        c.takeOver()
+        assertEquals("Measuring is off", 0, t.claims)
+    }
 }

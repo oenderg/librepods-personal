@@ -92,6 +92,7 @@ class AllAirPodsTest {
 
     private var measuring = 0
     private val canClaim = MutableStateFlow(false)
+    private var takenOver = 0
 
     private fun TestScope.airPods(last: String? = idOne) = AllAirPods(
         links = links,
@@ -115,6 +116,7 @@ class AllAirPodsTest {
             }
         },
         canClaim = canClaim,
+        takeOver = { takenOver++ },
     )
 
     private fun TestScope.show(airPods: AllAirPods) = backgroundScope.launch { airPods.state.collect {} }.also { runCurrent() }
@@ -155,6 +157,10 @@ class AllAirPodsTest {
         canClaim.value = false
         runCurrent()
         assertEquals(listOf(LiveHeartRate.OtherDevice), seen)
+        assertEquals("Only the button does that", 0, takenOver)
+        airPods.measureHere(idOne)
+        runCurrent()
+        assertEquals(1, takenOver)
         page.cancel()
         runCurrent()
         assertEquals(0, measuring)
