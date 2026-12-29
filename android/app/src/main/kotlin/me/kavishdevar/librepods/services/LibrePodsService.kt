@@ -26,6 +26,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.graphics.Color
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.os.BatteryManager
 import android.os.Binder
 import android.os.Build
@@ -107,6 +108,7 @@ import me.kavishdevar.librepods.utils.isGranted
 import me.kavishdevar.librepods.utils.notIn
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.collections.getOrNull
 
 private const val TAG = "LibrePodsService"
@@ -128,6 +130,10 @@ private const val CLAIM_AFTER_A2DP_CONNECT_MS = 10_000L
 private const val REJOIN_AUDIO_TIMEOUT_MS = 15_000L
 // The AirPods say who plays right after AACP connects; a claim without playing waits for that
 private const val CLAIM_SETTLE_MS = 1_000L
+// Playback changes come in bursts (a track change, a pause right before a play); report once they settle
+private const val CATEGORY_SETTLE_MS = 1_000L
+// Media that just asked for the AirPods counts as playing before Android says it does
+private const val MEDIA_JUST_STARTED_MS = 500L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -374,6 +380,53 @@ class LibrePodsService: Service() {
         updateSpot(device.macAddress) { it.advertChanged(old, new, SystemClock.elapsedRealtime()) }
     }
 
+    // What each pair of AirPods' other devices were last told this phone plays
+    private val reportedCategory = ConcurrentHashMap<MacAddress, Int>()
+    private val categoryReportPending = AtomicBoolean(false)
+
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) = reportAudioCategorySoon()
+    }
+    private val modeListener = AudioManager.OnModeChangedListener { reportAudioCategorySoon() }
+
+    private fun currentAudioCategory(device: AppleDevice): Int {
+        val audioManager = getSystemService(AudioManager::class.java)
+        val mode = audioManager.mode
+        return audioCategory(
+            gaveUp = device.macAddress in audioYieldedToOtherDevice ||
+                (device.macAddress in audioReleasedByLibrePods &&
+                    earPresenceOf(device.state.value.componentState) == EarPresence.NONE),
+            inCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION,
+            // A session can say "playing" for a speaker elsewhere (Spotify Connect), so sound has to come from here
+            playing = (MediaController.isPhoneMediaPlaying() && audioManager.isMusicActive) ||
+                SystemClock.elapsedRealtime() - phoneMediaStartedAt < MEDIA_JUST_STARTED_MS
+        )
+    }
+
+    /**
+     * Tells the other devices what this phone plays, if that changed. A takeover sends it either way ([evenIfSame]).
+     * Left saying "media", the Mac refused to play its own sounds.
+     */
+    private fun reportAudioCategory(device: AppleDevice, category: Int = currentAudioCategory(device), evenIfSame: Boolean = false) {
+        if (device.connectionState.value != ConnectionState.CONNECTED) return
+        val localMac = getLocalBluetoothMac() ?: return
+        if (!evenIfSame && reportedCategory[device.macAddress] == category) return
+        if (device.state.value.connectedDevices.all { it.macAddress.value.equals(localMac, ignoreCase = true) }) return
+        if (device.aacp.sendMediaInformation(localMac, category)) {
+            reportedCategory[device.macAddress] = category
+            Log.i(TAG, "Smart Routing: told the other devices of ${device.macAddress.toRedactedString()} that this phone plays $category")
+        }
+    }
+
+    private fun reportAudioCategorySoon() {
+        if (!categoryReportPending.compareAndSet(false, true)) return
+        serviceCoroutineScope.launch {
+            delay(CATEGORY_SETTLE_MS)
+            categoryReportPending.set(false)
+            devices.value.values.filterIsInstance<AppleDevice>().forEach { reportAudioCategory(it) }
+        }
+    }
+
     private fun isAnotherDevicePlaying(device: AppleDevice): Boolean {
         val source = device.state.value.audioSource
         val localMac = getLocalBluetoothMac() ?: return false
@@ -401,6 +454,7 @@ class LibrePodsService: Service() {
 
     /** A rejoin that resumed the phone's media also takes the AirPods over, or their stem stays with the Mac. */
     private fun claimAfterRejoin(device: Device<*, *, *>) {
+        phoneMediaStartedAt = SystemClock.elapsedRealtime()
         if (device.connectionState.value == ConnectionState.CONNECTED) {
             restoreYieldedAudioDevice(forceHijack = true)
         } else {
@@ -603,6 +657,10 @@ class LibrePodsService: Service() {
         registerHiResDebugReceiver()
         observeHiResMic()
         watchDisconnectReasons()
+        getSystemService(AudioManager::class.java).let {
+            it.registerAudioPlaybackCallback(playbackCallback, null)
+            it.addOnModeChangedListener(mainExecutor, modeListener)
+        }
 
         registerAudioProfileProxies()
 
@@ -627,7 +685,7 @@ class LibrePodsService: Service() {
                 attemptConnect("media")
             },
             musicStopped = {
-                notifyMediaStoppedToPeers()
+                reportAudioCategorySoon()
             }
         )
 
@@ -733,6 +791,10 @@ class LibrePodsService: Service() {
         airPodsPrefs.unregisterOnSharedPreferenceChangeListener(airPodsPrefsListener)
         runCatching { unregisterReceiver(hiResDebugReceiver) }
         stopWatchingDisconnects?.run()
+        getSystemService(AudioManager::class.java).let {
+            it.unregisterAudioPlaybackCallback(playbackCallback)
+            it.removeOnModeChangedListener(modeListener)
+        }
         hiResMic.release()
         pendingAudioReleaseChecks.values.forEach { it.cancel() }
         pendingAudioReleaseChecks.clear()
@@ -1196,6 +1258,9 @@ class LibrePodsService: Service() {
         val hasOtherPeer = localMac != null &&
             connectedApple.state.value.connectedDevices.any { !it.macAddress.value.equals(localMac, ignoreCase = true) }
 
+        // Read now: the audio may be released and re-enabled below while the claim is sent
+        val category = currentAudioCategory(connectedApple)
+
         // Claim ownership & send hijack BEFORE clearing preferred strategies:
         // removePreferredDeviceForStrategy() blocks on AudioFlinger's A2DP start
         // handshake, so sending AACP ownership first lets the AirPods begin
@@ -1205,7 +1270,7 @@ class LibrePodsService: Service() {
             Log.i(TAG, "Smart Routing: claiming ownership & sending hijack request for ${connectedApple.macAddress.toRedactedString()}")
             serviceCoroutineScope.launch {
                 connectedApple.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
-                connectedApple.aacp.sendMediaInformataion(localMac, streamingState = false)
+                reportAudioCategory(connectedApple, category, evenIfSame = true)
                 if (forceHijack || wasYielded || !connectedApple.state.value.owns) {
                     connectedApple.aacp.sendSmartRoutingShowUI(localMac)
                     connectedApple.aacp.sendHijackRequest(localMac)
@@ -1252,20 +1317,6 @@ class LibrePodsService: Service() {
         }
     }
 
-    private fun notifyMediaStoppedToPeers() {
-        val localMac = getLocalBluetoothMac() ?: return
-        val connectedApple = devices.value.values
-            .filterIsInstance<AppleDevice>()
-            .firstOrNull {
-                it.connectionState.value == ConnectionState.CONNECTED &&
-                    it.state.value.connectedDevices.any { peer -> !peer.macAddress.value.equals(localMac, ignoreCase = true) }
-            } ?: return
-        Log.d(TAG, "Smart Routing: notifying peers that phone stopped streaming")
-        serviceCoroutineScope.launch {
-            connectedApple.aacp.sendMediaInformataion(localMac, streamingState = false)
-        }
-    }
-
     private fun resolvePeerDeviceName(device: AppleDevice, peerMac: String? = null): String {
         val localMac = getLocalBluetoothMac()
         val connectedDevices = device.state.value.connectedDevices
@@ -1293,7 +1344,7 @@ class LibrePodsService: Service() {
         if (localMac != null) {
             serviceCoroutineScope.launch {
                 device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
-                device.aacp.sendMediaInformataion(localMac, streamingState = false)
+                reportAudioCategory(device, evenIfSame = true)
                 device.aacp.sendSmartRoutingShowUI(localMac)
                 device.aacp.sendHijackReversed(localMac)
             }
@@ -1318,6 +1369,7 @@ class LibrePodsService: Service() {
             removeActiveAudioDevice()
         }
         scheduleMuteSpeakerWhileYielded()
+        reportAudioCategory(device)
         showIsland(
             device = device,
             type = IslandType.MOVED_TO_OTHER_DEVICE,
@@ -1420,6 +1472,7 @@ class LibrePodsService: Service() {
         audioConnectedAt.remove(mac)
         pendingAudioReleaseChecks.remove(mac)?.cancel()
         spotHeldChecks.remove(mac)?.cancel()
+        reportedCategory.remove(mac)
         cancelPendingA2dpReceiver(mac)
         // Every ACL disconnect lands here, also short LE links other apps open to trackers. Keep phone audio
         // on the speaker while AirPods are still handed to another device: undoing it sent the next
@@ -1512,6 +1565,7 @@ class LibrePodsService: Service() {
                         // respect that and stop treating them as yielded.
                         audioYieldedToOtherDevice.remove(mac)
                         speakerVolumeJob?.cancel()
+                        reportAudioCategorySoon()
                     }
                 } else {
                     if (audioYieldedToOtherDevice.isNotEmpty()) {
@@ -1947,9 +2001,12 @@ class LibrePodsService: Service() {
                             !it.macAddress.value.equals(localMac, ignoreCase = true) &&
                                 it.macAddress.value.uppercase() !in previousMacs
                         }
+                        val category = currentAudioCategory(device)
                         for (peer in newPeers) {
                             Log.i(TAG, "Smart Routing: registering TiPi/MediaInfo with new peer ${peer.macAddress.toRedactedString()}")
-                            device.aacp.sendMediaInformationNewDevice(localMac, peer.macAddress.value)
+                            if (device.aacp.sendMediaInformationNewDevice(localMac, peer.macAddress.value, category)) {
+                                reportedCategory[device.macAddress] = category
+                            }
                             device.aacp.sendAddTiPiDevice(localMac, peer.macAddress.value)
                         }
                         val pendingSince = claimPendingSince
@@ -1964,7 +2021,7 @@ class LibrePodsService: Service() {
                                     restoreYieldedAudioDevice(forceHijack = true)
                                 } else {
                                     device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
-                                    device.aacp.sendMediaInformataion(localMac, streamingState = false)
+                                    reportAudioCategory(device, evenIfSame = true)
                                     device.aacp.sendSmartRoutingShowUI(localMac)
                                     device.aacp.sendHijackRequest(localMac)
                                 }
@@ -2014,6 +2071,7 @@ class LibrePodsService: Service() {
                             // Silence the speaker until the AirPods are claimed back, so the next play on the
                             // phone doesn't leak ~1 s to it while A2DP reopens (2026-12-03 00:09).
                             scheduleMuteSpeakerWhileYielded()
+                            reportAudioCategory(device)
                             showIsland(
                                 device = device,
                                 type = IslandType.MOVED_TO_OTHER_DEVICE,
@@ -2036,6 +2094,7 @@ class LibrePodsService: Service() {
                                 "Smart Routing: ${device.macAddress.toRedactedString()} made this phone its audio source while yielded; undoing the yield"
                             )
                             speakerVolumeJob?.cancel()
+                            reportAudioCategorySoon()
                             clearYieldedAudioStrategies()
                             if (!hasActiveA2dpDevice()) setActiveAudioDevice(device.bluetoothDevice)
                         }
@@ -2742,6 +2801,7 @@ class LibrePodsService: Service() {
     private fun endHandover(device: Device<*, *, *>, why: String = "no other device has them anymore") {
         Log.i(TAG, "Smart Routing: ending the handover of ${device.macAddress.toRedactedString()}: $why")
         audioYieldedToOtherDevice.remove(device.macAddress)
+        reportAudioCategorySoon()
         speakerVolumeJob?.cancel()
         clearYieldedAudioStrategies()
         scheduleRestoreSpeakerVolume()
@@ -2945,6 +3005,7 @@ class LibrePodsService: Service() {
                     )
                     audioYieldedToOtherDevice.remove(device.macAddress)
                     audioReleasedByLibrePods.add(device.macAddress)
+                    reportAudioCategorySoon()
                     clearYieldedAudioStrategies()
                     device.disableAudio()
                     device.disconnectAudio()

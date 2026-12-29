@@ -28,6 +28,13 @@ Upstream `android/rewrite` parses incoming `OWNS_CONNECTION` and `SetOwnershipTo
 - **Claim after connecting for media (`PendingClaimRule.kt`):** When LibrePods connects the AirPods because this phone plays media, the takeover (`OWNS_CONNECTION` = 1 and the hijack request) goes out once the AirPods have listed their other devices, within 15 s and only while the phone is still playing. Before, the phone connected but never claimed, and volume swipes and stem presses kept going to the Mac. If the AirPods are still marked as handed over to another device, the claim also brings the phone's audio back to them. Connecting for a call doesn't claim this way.
 - **Takeover gating (`56121a4`):** *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`) defaults to **off**. When off, audio takeover requires an active `STATE_PLAYING` `MediaSession` (observed via `LibrePodsNotificationListener` + `MediaSessionManager`), preventing muted YouTube feed previews or games from hijacking the AirPods.
 
+## Messages to the other devices (`SmartRoutingPayloads.kt`)
+The AirPods pass them on (AACP `0x10`). Each is the target's address, the length of the rest, `0x01` and an OPACK dictionary; the tests decode them by their length bytes, as the receiver has to. Key names are the ones macOS uses (`playingApp`, `hostStreamingState`, …).
+
+Two never arrived as meant: the one saying what the phone plays missed a length byte (the Mac logged "Unable to decode"), and the takeover banner's `localscore` was cut off, with `hijackv2` where Apple writes `Hijackv2`.
+
+**What the phone says it plays (`AudioCategoryRule.kt`):** 100 nothing, 301 media, 501 a phone or internet call. 100 once the AirPods are handed to another device or released because the buds came out. Another device takes them over only for the same value or higher, so a stale 301 keeps the Mac from playing its own sounds. It is sent when it changes (looked at 1 s after playback or the audio mode changes), to every other listed device, with each takeover, and to a device that just joined.
+
 ## The advert's state byte
 A bit field: bits 2 and 3 count the connected devices, bits 0 and 1 say what plays (silent, media, call, other call audio). As AirPods Pro 3 send it (proven from Apple's programs, observed 2026-12-29):
 

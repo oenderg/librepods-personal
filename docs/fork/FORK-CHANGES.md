@@ -14,6 +14,8 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Ear detection plays or pauses the phone only while it has the AirPods' audio, or is reconnecting them for that put-in. It used to press play half an hour after the AirPods had moved to a Mac.
   - When LibrePods connects the AirPods for the phone's own media, it now also claims them once they've listed their other devices; before, the stem controls stayed with the Mac.
   - After a break long enough for the AirPods to drop it, a bud going in takes the phone's place back, also while another device is connected: only after a link timeout, only when the AirPods have a place free, and quietly if the other device is playing. Needs `BLUETOOTH_PRIVILEGED`.
+  - With both buds out, ear detection resumes only within 15 s, as on the Mac.
+  - The other devices now get what the phone plays (media, call or nothing) and an intact takeover banner message; both arrived broken before, and the Mac could refuse to play its own sounds after a takeover.
   - Details in [`SMART-ROUTING.md`](SMART-ROUTING.md).
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
   - Adds *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`, **off by default**).
