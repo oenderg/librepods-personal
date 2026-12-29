@@ -2596,6 +2596,18 @@ class LibrePodsService: Service() {
         }
     }
 
+    /** The device the AirPods were handed to is gone, so the phone's sound goes back to them. No claim is needed. */
+    private fun endHandover(device: Device<*, *, *>) {
+        Log.i(TAG, "Smart Routing: no other device has ${device.macAddress.toRedactedString()} anymore; ending the handover")
+        audioYieldedToOtherDevice.remove(device.macAddress)
+        speakerVolumeJob?.cancel()
+        clearYieldedAudioStrategies()
+        scheduleRestoreSpeakerVolume()
+        if (isAudioConnected(device.bluetoothDevice) == true && !hasActiveA2dpDevice()) {
+            setActiveAudioDevice(device.bluetoothDevice)
+        }
+    }
+
     /**
      * A bud going in reconnects audio only if this phone had the AirPods before they came out (LibrePods released
      * the audio then, or it's still connected), or if the AirPods are connected to no device and the "Connect when
@@ -2641,14 +2653,29 @@ class LibrePodsService: Service() {
 
         // Read before the code below changes them
         val audioConnected = isAudioConnected(device.bluetoothDevice)
-        val yielded = device.macAddress in audioYieldedToOtherDevice
+        var yielded = device.macAddress in audioYieldedToOtherDevice
+        val handedOver = isHandedOver(
+            yielded,
+            (device as? AppleDevice)?.state?.value?.connectedDevices.orEmpty().map { it.macAddress.value },
+            getLocalBluetoothMac()
+        )
         val accessoryState = (device as? AppleDevice)?.state?.value?.state ?: AccessoryState.Unknown
         val reconnectPending = pendingA2dpReceivers.containsKey(device.macAddress)
         fun earMedia() = earDetectionMedia(audioConnected, yielded, justEnabledA2dp || reconnectPending, accessoryState)
 
+        // The other device left while the buds were out: nothing holds the handover anymore
+        if (old == EarPresence.NONE && yielded && !handedOver) {
+            endHandover(device)
+            yielded = false
+        }
+
         when {
             old == EarPresence.NONE -> {
-                if (device.macAddress !in audioReleasedByLibrePods &&
+                if (handedOver) {
+                    // Connecting audio here makes Android switch the phone to the AirPods, and the next notification
+                    // sound then takes them from the device that is using them.
+                    Log.d(TAG, "Bud went in while ${device.macAddress.toRedactedString()} is handed over to another device; leaving the phone as it is")
+                } else if (device.macAddress !in audioReleasedByLibrePods &&
                     (device.macAddress in audioDisconnectingDevices || pendingAudioReleaseChecks.containsKey(device.macAddress))
                 ) {
                     Log.d(
@@ -2719,7 +2746,11 @@ class LibrePodsService: Service() {
                 cancelPendingA2dpReceiver(device.macAddress)
                 // Without the AirPods' audio this would pause the phone's speaker while a Mac has them
                 if (earMedia() == EarDetectionMedia.FOLLOW) MediaController.sendPause(force = true)
-                if (disconnectWhenNotWearing && isAudioConnected(device.bluetoothDevice) == false) {
+                if (handedOver) {
+                    // The profiles can be connected without carrying anything: releasing them dropped the handover,
+                    // and the next put-in connected the phone again.
+                    Log.d(TAG, "All components out of ${device.macAddress.toRedactedString()} while it's handed over to another device; releasing nothing")
+                } else if (disconnectWhenNotWearing && isAudioConnected(device.bluetoothDevice) == false) {
                     // Ear state also arrives over BLE while another device has the AirPods. Marking audio as
                     // released here made the next put-in connect this phone, which never had them.
                     Log.d(TAG, "All components out of ${device.macAddress.toRedactedString()}, but this phone has no audio connection to them; nothing to release")
