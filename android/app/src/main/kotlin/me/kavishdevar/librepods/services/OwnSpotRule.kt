@@ -2,8 +2,12 @@ package me.kavishdevar.librepods.services
 
 import me.kavishdevar.librepods.core.data.apple.AccessoryState
 
-/** What ear detection paused resumes on a rejoin only if the buds were out for less than this. */
-internal const val RESUME_WITHIN_MS = 15 * 60_000L
+/**
+ * With both buds out, what ear detection paused resumes only if one goes back in within this; the one place to change
+ * it. Apple's value on the Mac, chosen by the owner on 2026-12-29 (first planned as 15 minutes), may change. A break
+ * with one bud still in has no limit.
+ */
+internal const val RESUME_WITHIN_MS = 15_000L
 
 /** Audio still connected this long after it connected is a return, not an attach that drops again. */
 internal const val SPOT_HELD_AFTER_MS = 10_000L
@@ -25,7 +29,7 @@ internal data class OwnSpot(
     val hadAudio: Boolean = false,
     /** A link with audio ended in a timeout, and the phone hasn't been back on them since. */
     val lost: Boolean = false,
-    /** When the buds came out of AirPods whose audio was here. */
+    /** When the buds last came out of AirPods whose audio was here, so when ear detection paused. */
     val outSince: Long? = null,
     /** Another device played or called on them since. */
     val usedElsewhere: Boolean = false
@@ -43,7 +47,8 @@ internal data class OwnSpot(
     fun disconnected(reason: Int) = when (reason) {
         DISCONNECT_REASON_TIMEOUT -> copy(lost = lost || hadAudio)
         DISCONNECT_REASON_LOCAL_REQUEST -> if (lost) this else copy(hadAudio = false)
-        else -> OwnSpot()
+        // The place is gone, but when the phone paused still counts
+        else -> OwnSpot(outSince = outSince, usedElsewhere = usedElsewhere)
     }
 
     /**
@@ -65,18 +70,22 @@ internal data class OwnSpot(
         return if (old.showsUse() || new.showsUse()) usedByAnother() else this
     }
 
-    fun mayResume(now: Long): Boolean {
+    fun withinResumeLimit(now: Long): Boolean {
         val since = outSince ?: return false
-        return !usedElsewhere && now - since < RESUME_WITHIN_MS
+        return now - since < RESUME_WITHIN_MS
     }
+
+    /** On a rejoin, another device having used the AirPods ends the pause too. */
+    fun mayResumeAfterRejoin(now: Long) = withinResumeLimit(now) && !usedElsewhere
 }
 
 /*
- * The advert's state byte, as AirPods Pro 3 send it:
- * - one device connected: Idle (0x04), Music (0x05) while it plays, presumably Call (0x06) and Ringing (0x07)
- * - two devices connected: Unknown (0x08) while neither plays, "HangingUp" (0x09) while one does
+ * The advert's state byte is a bit field: bits 2 and 3 count the connected devices, bits 0 and 1 say what plays
+ * (silent, media, call, other call audio). As AirPods Pro 3 send it, in AccessoryState's upstream names:
+ * - one device connected: Idle (0x04), Music (0x05), Call (0x06), Ringing (0x07)
+ * - two devices connected: Unknown (0x08) while neither plays, "HangingUp" (0x09) for media
  * - none: Disconnected (0x00)
- * So Unknown and HangingUp mean no place is free. Seen on 2026-12-29; other models may differ.
+ * So Unknown and HangingUp mean no place is free. Proven from Apple's programs and seen on 2026-12-29.
  */
 private fun AccessoryState.showsUse() =
     this == AccessoryState.Music || this == AccessoryState.Call || this == AccessoryState.Ringing ||
@@ -107,3 +116,10 @@ internal fun putInRejoin(lost: Boolean, advert: AccessoryState, connectWhenAlone
     advert == AccessoryState.Music -> PutInRejoin.HANDED_OVER
     else -> PutInRejoin.BOTH_SPOTS_TAKEN
 }
+
+/**
+ * Whether a rejoin takes the AirPods over without playing: after a break too long to resume by itself, one squeeze
+ * should still continue on the phone what ear detection [paused], unless another device used the AirPods since.
+ */
+internal fun claimsWithoutPlaying(rejoin: PutInRejoin, paused: Boolean, resumes: Boolean, usedElsewhere: Boolean) =
+    rejoin == PutInRejoin.NORMAL && paused && !resumes && !usedElsewhere

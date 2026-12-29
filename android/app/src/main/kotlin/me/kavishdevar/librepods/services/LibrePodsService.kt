@@ -54,11 +54,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.audio.EldDecoder
@@ -124,6 +126,8 @@ private const val CLAIM_AFTER_MEDIA_START_MS = 5_000L
 private const val CLAIM_AFTER_A2DP_CONNECT_MS = 10_000L
 // A rejoin that brought no audio by then failed, and its handover mustn't keep the phone on a muted speaker
 private const val REJOIN_AUDIO_TIMEOUT_MS = 15_000L
+// The AirPods say who plays right after AACP connects; a claim without playing waits for that
+private const val CLAIM_SETTLE_MS = 1_000L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -368,6 +372,31 @@ class LibrePodsService: Service() {
         val spot = ownSpots[device.macAddress] ?: return
         if (spot.outSince == null || spot.usedElsewhere || isAudioConnected(device.bluetoothDevice) != false) return
         updateSpot(device.macAddress) { it.advertChanged(old, new, SystemClock.elapsedRealtime()) }
+    }
+
+    private fun isAnotherDevicePlaying(device: AppleDevice): Boolean {
+        val source = device.state.value.audioSource
+        val localMac = getLocalBluetoothMac() ?: return false
+        return source.type != me.kavishdevar.librepods.core.bluetooth.aacp.types.AudioSourceType.NONE &&
+            source.mac.value != "00:00:00:00:00:00" && !source.mac.value.equals(localMac, ignoreCase = true)
+    }
+
+    /**
+     * Makes this phone the AirPods' owner once AACP is up, so their stem controls it. Only the owner flag: nothing
+     * plays, and no other device is told that this phone does.
+     */
+    private fun claimWithoutPlaying(device: AppleDevice) {
+        serviceCoroutineScope.launch {
+            withTimeoutOrNull(REJOIN_AUDIO_TIMEOUT_MS) {
+                device.connectionState.first { it == ConnectionState.CONNECTED }
+            } ?: return@launch
+            delay(CLAIM_SETTLE_MS)
+            if (device.connectionState.value != ConnectionState.CONNECTED || isAnotherDevicePlaying(device)) return@launch
+            // A handover from the AirPods only naming their last owner, who plays nothing
+            if (device.macAddress in audioYieldedToOtherDevice) endHandover(device, "taking them back after a break")
+            Log.i(TAG, "Claiming ${device.macAddress.toRedactedString()} without playing, so the stem continues the phone's media")
+            device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
+        }
     }
 
     /** A rejoin that resumed the phone's media also takes the AirPods over, or their stem stays with the Mac. */
@@ -2774,8 +2803,8 @@ class LibrePodsService: Service() {
         )
         val accessoryState = (device as? AppleDevice)?.state?.value?.state ?: AccessoryState.Unknown
         if (new == EarPresence.NONE) {
-            updateSpot(device.macAddress) {
-                it.budsOut(SystemClock.elapsedRealtime(), audioHere = audioConnected != false, handedOver = handedOver)
+            ownSpots.compute(device.macAddress) { _, spot ->
+                (spot ?: OwnSpot()).budsOut(SystemClock.elapsedRealtime(), audioHere = audioConnected != false, handedOver = handedOver)
             }
         }
         val reconnectPending = pendingA2dpReceivers.containsKey(device.macAddress)
@@ -2792,6 +2821,16 @@ class LibrePodsService: Service() {
                 val rejoin = rejoinAtPutIn(device)
                 val advertByte = (device as? AppleDevice)?.state?.value?.advertByte?.let { "0x%02x".format(it) }
                 Log.i(TAG, "Bud went in: ${device.macAddress.toRedactedString()} (AirPods: $accessoryState, advert byte $advertByte, rejoin: $rejoin)")
+                // Both buds were out. Past the limit nothing presses play; forgetting the pause at this first bud also
+                // keeps the second one from counting as "one stayed in".
+                val spot = ownSpots[device.macAddress]
+                val now = SystemClock.elapsedRealtime()
+                val resumes = if (rejoin == PutInRejoin.NORMAL) spot?.mayResumeAfterRejoin(now) == true else spot?.withinResumeLimit(now) == true
+                val claimOnly = claimsWithoutPlaying(rejoin, MediaController.iPausedTheMedia, resumes, spot?.usedElsewhere == true)
+                if (!resumes && MediaController.iPausedTheMedia) {
+                    Log.i(TAG, "Out for too long, or another device used the AirPods since; not resuming")
+                    MediaController.iPausedTheMedia = false
+                }
                 if (handedOver) {
                     // Connecting audio here makes Android switch the phone to the AirPods, and the next notification
                     // sound then takes them from the device that is using them.
@@ -2834,10 +2873,7 @@ class LibrePodsService: Service() {
                             type = IslandType.CONNECTED
                         )
                         Log.i(TAG, "User put in at least one component, showing island.")
-                        if (rejoin == PutInRejoin.NORMAL && ownSpots[device.macAddress]?.mayResume(SystemClock.elapsedRealtime()) != true) {
-                            Log.i(TAG, "The break was too long, or another device used the AirPods; not resuming")
-                            MediaController.iPausedTheMedia = false
-                        }
+                        if (claimOnly && device is AppleDevice) claimWithoutPlaying(device)
                     }
                     Log.d(
                         TAG,

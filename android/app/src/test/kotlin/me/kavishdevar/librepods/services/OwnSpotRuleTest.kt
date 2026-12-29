@@ -43,7 +43,7 @@ class OwnSpotRuleTest {
         // 18:24:43: timeout, attached again at once, closed by the phone 4 s later
         val after = lost.audioConnected().disconnected(DISCONNECT_REASON_LOCAL_REQUEST)
         assertTrue(after.lost)
-        assertTrue(after.mayResume(now = 60_000))
+        assertTrue(after.mayResumeAfterRejoin(now = 6_000))
     }
 
     @Test
@@ -53,27 +53,34 @@ class OwnSpotRuleTest {
 
     @Test
     fun resumesWithinTheLimitOnly() {
-        assertTrue(lost.mayResume(now = 1_000 + RESUME_WITHIN_MS - 1))
-        assertFalse(lost.mayResume(now = 1_000 + RESUME_WITHIN_MS))
-        assertFalse(connected.mayResume(now = 1_000))
+        assertTrue(out.withinResumeLimit(now = 1_000 + RESUME_WITHIN_MS - 1))
+        assertFalse(out.withinResumeLimit(now = 1_000 + RESUME_WITHIN_MS))
+        assertFalse(connected.withinResumeLimit(now = 1_000))
+    }
+
+    @Test
+    fun aDroppedLinkKeepsWhenThePhonePaused() {
+        for (reason in listOf(DISCONNECT_REASON_TIMEOUT, DISCONNECT_REASON_LOCAL_REQUEST, REMOTE_REQUEST, UNKNOWN_REASON)) {
+            assertTrue(out.disconnected(reason).withinResumeLimit(now = 6_000))
+        }
     }
 
     @Test
     fun budsMovingWithoutTheAudioKeepTheBreaksStart() {
         val again = lost.budsOut(now = RESUME_WITHIN_MS, audioHere = false, handedOver = false)
-        assertFalse(again.mayResume(now = 1_000 + RESUME_WITHIN_MS))
+        assertFalse(again.withinResumeLimit(now = 1_000 + RESUME_WITHIN_MS))
     }
 
     @Test
-    fun noResumeOnceAnotherDeviceHadThem() {
-        assertFalse(lost.usedByAnother().mayResume(now = 60_000))
-        assertFalse(connected.budsOut(now = 1_000, audioHere = true, handedOver = true).mayResume(now = 60_000))
+    fun noResumeOnARejoinOnceAnotherDeviceHadThem() {
+        assertFalse(lost.usedByAnother().mayResumeAfterRejoin(now = 6_000))
+        assertFalse(connected.budsOut(now = 1_000, audioHere = true, handedOver = true).mayResumeAfterRejoin(now = 6_000))
     }
 
     @Test
     fun aNewBreakForgetsEarlierUse() {
         val next = out.usedByAnother().budsOut(now = 5_000, audioHere = true, handedOver = false)
-        assertTrue(next.mayResume(now = 6_000))
+        assertTrue(next.mayResumeAfterRejoin(now = 6_000))
     }
 
     @Test
@@ -95,6 +102,16 @@ class OwnSpotRuleTest {
     fun twoIdleDevicesAreNoUse() {
         val later = 1_000 + ADVERT_SETTLE_MS
         assertFalse(out.advertChanged(AccessoryState.Idle, AccessoryState.Unknown, later).usedElsewhere)
+    }
+
+    @Test
+    fun claimsWithoutPlayingAfterALongBreakOnly() {
+        assertTrue(claimsWithoutPlaying(PutInRejoin.NORMAL, paused = true, resumes = false, usedElsewhere = false))
+        assertFalse(claimsWithoutPlaying(PutInRejoin.NORMAL, paused = true, resumes = true, usedElsewhere = false))
+        assertFalse(claimsWithoutPlaying(PutInRejoin.NORMAL, paused = false, resumes = false, usedElsewhere = false))
+        assertFalse(claimsWithoutPlaying(PutInRejoin.NORMAL, paused = true, resumes = false, usedElsewhere = true))
+        assertFalse(claimsWithoutPlaying(PutInRejoin.HANDED_OVER, paused = true, resumes = false, usedElsewhere = false))
+        assertFalse(claimsWithoutPlaying(PutInRejoin.NOT_OURS, paused = true, resumes = false, usedElsewhere = false))
     }
 
     @Test
