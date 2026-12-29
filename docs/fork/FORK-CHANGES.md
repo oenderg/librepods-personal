@@ -12,6 +12,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Implements the Smart Routing handshake (TiPi/MediaInfo registration, `OWNS_CONNECTION`, `sendSmartRoutingShowUI` for macOS *"Moved to iPhone"* banner, `sendHijackRequest`, and `OwnershipToFalseRequest` yield + pause).
   - Doesn't trust a stale audio-source report (`c4dca0c`): right after the phone starts media or A2DP connects, the AirPods can still name the device they were on before. While the phone is playing, within 5 s of media starting or 10 s of A2DP connecting, LibrePods claims the AirPods instead of yielding. A real yield now pauses phone playback and mutes the speaker until the claim back.
   - Ear detection plays or pauses the phone only while it has the AirPods' audio, or is reconnecting them for that put-in. It used to press play half an hour after the AirPods had moved to a Mac.
+  - When LibrePods connects the AirPods for the phone's own media, it now also claims them once they've listed their other devices; before, the stem controls stayed with the Mac.
   - Details in [`SMART-ROUTING.md`](SMART-ROUTING.md).
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
   - Adds *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`, **off by default**).

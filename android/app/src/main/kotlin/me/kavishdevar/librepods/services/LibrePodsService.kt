@@ -122,7 +122,6 @@ private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
 // their audio source counts as stale while the phone is playing (see shouldClaimInsteadOfYield).
 private const val CLAIM_AFTER_MEDIA_START_MS = 5_000L
 private const val CLAIM_AFTER_A2DP_CONNECT_MS = 10_000L
-private const val PENDING_CLAIM_MAX_AGE_MS = 15_000L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -283,6 +282,7 @@ class LibrePodsService: Service() {
     // Phone playback that started before the AirPods listed their other devices: the takeover message goes to those
     // devices, so it waits until they're known. Without it the Mac never learned the phone took the AirPods, answered
     // its own play with "Device already routed" and stayed silent (2026-12-10 16:10: play 2 s after connecting).
+    // Also set when LibrePods connects the AirPods because this phone plays media.
     @Volatile
     private var claimPendingSince = 0L
 
@@ -453,6 +453,9 @@ class LibrePodsService: Service() {
                     TAG,
                     "Connecting to ${device.macAddress.toRedactedString()} (state state: $accessoryState) for $trigger"
                 )
+                // Set before connecting, so the claim can't miss the first list of other devices. Without it the
+                // phone connected for its own music but never claimed, and the stem controls stayed with the Mac.
+                if (claimsAfterConnecting(trigger)) claimPendingSince = SystemClock.elapsedRealtime()
                 device.connect()
                 break
             }
@@ -1816,12 +1819,18 @@ class LibrePodsService: Service() {
                         if (newPeers.isNotEmpty() && pendingSince != 0L) {
                             claimPendingSince = 0L
                             val age = SystemClock.elapsedRealtime() - pendingSince
-                            if (age < PENDING_CLAIM_MAX_AGE_MS && MediaController.isPhoneMediaPlaying()) {
+                            if (shouldSendPendingClaim(age, MediaController.isPhoneMediaPlaying())) {
                                 Log.i(TAG, "Smart Routing: other devices now known; sending the takeover held back ${age} ms ago")
-                                device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
-                                device.aacp.sendMediaInformataion(localMac, streamingState = false)
-                                device.aacp.sendSmartRoutingShowUI(localMac)
-                                device.aacp.sendHijackRequest(localMac)
+                                if (device.macAddress in audioYieldedToOtherDevice) {
+                                    // Still handed over from before the reconnect: claiming alone would leave the
+                                    // phone's audio on the muted speaker.
+                                    restoreYieldedAudioDevice(forceHijack = true)
+                                } else {
+                                    device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
+                                    device.aacp.sendMediaInformataion(localMac, streamingState = false)
+                                    device.aacp.sendSmartRoutingShowUI(localMac)
+                                    device.aacp.sendHijackRequest(localMac)
+                                }
                             }
                         }
                     }

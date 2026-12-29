@@ -123,6 +123,8 @@ class AppleDevice(
 
     internal fun onAacpSocketClosed() {
         att.disconnect()
+        // The next connection's list has to count as new, or a claim waiting for it is never sent
+        _state.update { it.copy(connectedDevices = AppleState().connectedDevices) }
         _connectionState.update { current ->
             if (current == ConnectionState.CONNECTED) ConnectionState.DISCONNECTED else current
         }
