@@ -241,3 +241,31 @@ static uint64_t findSymbolOffset(const std::vector<uint8_t> &elf, const char *sy
     LOGI("findSymbolOffset: no match found for %s", symbol_substring);
     return 0;
 }
+
+// The offset of the function with exactly this mangled name, or 0. Unlike findSymbolOffset it doesn't match a longer
+// name that only contains it, and it logs nothing.
+static uint64_t findExactSymbolOffset(const std::vector<uint8_t> &elf, const char *symbol) {
+    auto *eh = reinterpret_cast<const Elf64_Ehdr *>(elf.data());
+    auto *shdr = reinterpret_cast<const Elf64_Shdr *>(elf.data() + eh->e_shoff);
+    const char *shstr = reinterpret_cast<const char *>(elf.data() + shdr[eh->e_shstrndx].sh_offset);
+
+    const Elf64_Shdr *symtab = nullptr;
+    const Elf64_Shdr *strtab = nullptr;
+    for (int i = 0; i < eh->e_shnum; ++i) {
+        const char *secname = shstr + shdr[i].sh_name;
+        if (!strcmp(secname, ".symtab"))
+            symtab = &shdr[i];
+        if (!strcmp(secname, ".strtab"))
+            strtab = &shdr[i];
+    }
+    if (!symtab || !strtab) return 0;
+
+    auto *symbols = reinterpret_cast<const Elf64_Sym *>(elf.data() + symtab->sh_offset);
+    const char *strings = reinterpret_cast<const char *>(elf.data() + strtab->sh_offset);
+    for (size_t i = 0; i < symtab->sh_size / sizeof(Elf64_Sym); ++i) {
+        if (ELF64_ST_TYPE(symbols[i].st_info) == STT_FUNC && !strcmp(strings + symbols[i].st_name, symbol)) {
+            return symbols[i].st_value;
+        }
+    }
+    return 0;
+}

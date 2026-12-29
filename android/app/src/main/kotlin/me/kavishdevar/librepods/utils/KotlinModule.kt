@@ -15,6 +15,7 @@ import androidx.core.net.toUri
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageLoadedParam
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -38,7 +39,6 @@ const val ACTION_HIRES_VOIP_SCO_BLOCKED = "me.kavishdevar.librepods.HIRES_VOIP_S
 const val ACTION_HIRES_STATE = "me.kavishdevar.librepods.HIRES_STATE"
 // Module -> LibrePods: please send ACTION_HIRES_STATE now (sent once the module's receiver is registered).
 const val ACTION_HIRES_STATE_REQUEST = "me.kavishdevar.librepods.HIRES_STATE_REQUEST"
-private const val AACP_UUID = "74ec2172-0bad-4d01-8f77-997b2be0722a"
 
 /** Where the app in an app call wants its audio, as it would pick it with Bluetooth headphones connected. */
 private enum class VoipRoute { AIRPODS, EARPIECE, SPEAKER }
@@ -555,6 +555,7 @@ class KotlinModule: XposedModule() {
                     hookColorOsBluetoothBattery(param)
                     hookHiResScoBlock(param)
                     hookBluetoothOnAutoConnect(param)
+                    pushAirPodsForFirstKeyRule(param.defaultClassLoader)
                 }
             } catch (e: Exception) {
                 log(Log.ERROR, TAG, "Failed to load native library: ${e.message}")
@@ -638,8 +639,84 @@ class KotlinModule: XposedModule() {
     private val BLUETOOTH_ON_AUTOCONNECT_WINDOW_MS = 10_000L
 
     private fun isAirPods(device: BluetoothDevice?): Boolean = device != null && runCatching {
-        device.uuids?.any { it.uuid.toString().equals(AACP_UUID, ignoreCase = true) } == true
+        hasAacpService(device.uuids.orEmpty().map { it.uuid.toString() })
     }.getOrDefault(false)
+
+    /**
+     * Tells libfluoride_hooks which paired devices are AirPods, for their exception to ColorOS's first-key rule. They
+     * are read from AdapterService itself: asked through the public BluetoothAdapter, this process got none, without
+     * an error (2026-12-29). Refreshed once the hook is in, when Bluetooth's state changes, when a pairing or a
+     * device's services change and when a device connects. Every result that differs from the last one is logged.
+     */
+    private fun pushAirPodsForFirstKeyRule(classLoader: ClassLoader) {
+        val main = Handler(Looper.getMainLooper())
+        var tries = 0
+        var lastResult: String? = null
+
+        fun push(trigger: String) {
+            val result = try {
+                val (state, airPods) = readPairedAirPods(classLoader) ?: (null to null)
+                if (airPods == null) {
+                    "no AdapterService, nothing listed"
+                } else {
+                    NativeBridge.setFirstKeyExempt(packBluetoothAddresses(airPods.addresses))
+                    "adapter state $state, $airPods"
+                }
+            } catch (e: Throwable) {
+                // Class names only: a message could carry an address
+                val cause = (e as? InvocationTargetException)?.targetException ?: e
+                "couldn't list the paired devices: ${cause.javaClass.name}"
+            }
+            if (result != lastResult) log(Log.INFO, TAG, "first-key rule ($trigger): $result")
+            lastResult = result
+        }
+
+        lateinit var attempt: Runnable
+        attempt = Runnable {
+            val ctx = currentApplication()
+            // 0 until the Bluetooth app has loaded its native library and it is patched
+            val hook = NativeBridge.firstKeyHookState()
+            if (ctx == null || hook == 0) {
+                if (++tries < 60) main.postDelayed(attempt, 1_000)
+                else log(Log.WARN, TAG, "first-key rule: gave up after a minute, ${if (ctx == null) "no context" else "the hook was never tried"}")
+                return@Runnable
+            }
+            // Missing symbol (not ColorOS) or a failed hook: the native side has said which
+            if (hook < 0) return@Runnable
+            try {
+                val filter = IntentFilter().apply {
+                    addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                    addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                    addAction(BluetoothDevice.ACTION_UUID)
+                    addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                }
+                // Protected broadcasts, so only the system and Bluetooth can send them
+                ctx.registerReceiver(object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, i: Intent) = push(i.action.orEmpty().substringAfterLast('.'))
+                }, filter, Context.RECEIVER_EXPORTED)
+            } catch (e: Throwable) {
+                log(Log.WARN, TAG, "first-key rule: couldn't watch the paired devices: ${e.message}")
+            }
+            push("start")
+        }
+        main.post(attempt)
+    }
+
+    /** The adapter's state and the paired AirPods, or null while there is no AdapterService. */
+    private fun readPairedAirPods(classLoader: ClassLoader): Pair<Any?, PairedAirPods>? {
+        val serviceClass = Class.forName("com.android.bluetooth.btservice.AdapterService", false, classLoader)
+        fun method(name: String, vararg parameters: Class<*>) =
+            serviceClass.getDeclaredMethod(name, *parameters).apply { isAccessible = true }
+        // Renamed from getAdapterService in newer Android versions
+        val instance = runCatching { method("deprecatedGetAdapterService") }.getOrElse { method("getAdapterService") }
+        val service = instance.invoke(null) ?: return null
+        val state = runCatching { method("getState").invoke(service) }.getOrNull()
+        val getUuids = method("getRemoteUuids", BluetoothDevice::class.java)
+        val bonded = (method("getBondedDevices").invoke(service) as Collection<*>).filterIsInstance<BluetoothDevice>()
+        return state to pairedAirPods(bonded, { it.address }) { device ->
+            (getUuids.invoke(service, device) as Array<*>?)?.map { it.toString() }
+        }
+    }
 
     /**
      * Whenever Bluetooth turns on (at boot, too), Android reconnects the most recently used audio device:
@@ -980,4 +1057,6 @@ class KotlinModule: XposedModule() {
 
 object NativeBridge {
     external fun setSdpHook(enabled: Boolean)
+    external fun setFirstKeyExempt(addresses: ByteArray)
+    external fun firstKeyHookState(): Int
 }

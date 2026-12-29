@@ -25,6 +25,9 @@
 #include <sys/stat.h>
 #include <elf.h>
 #include <atomic>
+#include <array>
+#include <chrono>
+#include <mutex>
 #include <jni.h>
 #include "helpers.h"
 
@@ -72,6 +75,70 @@ tBTA_STATUS fake_BTA_DmSetLocalDiRecord(tSDP_DI_RECORD *p_device_info, uint32_t 
 }
 
 
+// ColorOS drops a play key that is the first key after the remote control channel connects
+// (oplus_handle_passthrough_cmd), so the first squeeze after a pause made on the phone did nothing. It skips that rule
+// for devices on its "OplusDisableDropAutoPlay" exception list. The AirPods are answered as listed here, in memory:
+// adding them to ColorOS's own list would save them on the phone, where they'd outlive LibrePods.
+static constexpr const char *kDropAutoPlayException = "OplusDisableDropAutoPlay";
+// interop_oplus_match_addr_name(char const*, RawAddress const*). The _fwk variant's name contains this one.
+static constexpr const char *kMatchAddrNameSymbol = "_Z29interop_oplus_match_addr_namePKcPK10RawAddress";
+static constexpr int64_t kSkipLogIntervalSeconds = 10;
+
+// RawAddress is its six bytes, first written one first
+using BluetoothAddress = std::array<uint8_t, 6>;
+static_assert(sizeof(BluetoothAddress) == 6);
+
+static bool (*original_match_addr_name)(const char *, const uint8_t *) = nullptr;
+// What became of the hook (see firstKeyHookState): Kotlin lists the AirPods only once it's in
+static constexpr int kFirstKeyPending = 0, kFirstKeyHooked = 1, kFirstKeyUnavailable = -1;
+static std::atomic<int> firstKeyState(kFirstKeyPending);
+static std::mutex firstKeyMutex;
+static std::vector<BluetoothAddress> firstKeyExempt; // the paired AirPods, guarded by firstKeyMutex
+
+static bool isFirstKeyExempt(const uint8_t *address) {
+    std::lock_guard<std::mutex> lock(firstKeyMutex);
+    for (const auto &exempt : firstKeyExempt) {
+        if (!memcmp(exempt.data(), address, exempt.size())) return true;
+    }
+    return false;
+}
+
+// ColorOS asks for every key the AirPods send, so this only says it now and then
+static void logFirstKeySkip() {
+    static std::atomic<int64_t> lastLoggedAt(0);
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int64_t last = lastLoggedAt.load(std::memory_order_relaxed);
+    if (last != 0 && now - last < kSkipLogIntervalSeconds) return;
+    lastLoggedAt.store(now, std::memory_order_relaxed);
+    LOGI("first-key rule skipped for AirPods");
+}
+
+static bool fake_match_addr_name(const char *feature, const uint8_t *address) {
+    // All of ColorOS's device exceptions come through here: anything but this one goes straight on
+    if (feature && address && !strcmp(feature, kDropAutoPlayException) && isFirstKeyExempt(address)) {
+        logFirstKeySkip();
+        return true;
+    }
+    return original_match_addr_name && original_match_addr_name(feature, address);
+}
+
+static void hookFirstKeyRule(uintptr_t base, uint64_t offset) {
+    if (!offset) {
+        LOGI("first-key rule: symbol not found, left as it is");
+        firstKeyState.store(kFirstKeyUnavailable);
+        return;
+    }
+    if (hook_func(reinterpret_cast<void *>(base + offset), (void *) fake_match_addr_name,
+                  (void **) &original_match_addr_name) != 0) {
+        LOGE("first-key rule: hook failed, left as it is");
+        firstKeyState.store(kFirstKeyUnavailable);
+        return;
+    }
+    firstKeyState.store(kFirstKeyHooked);
+    LOGI("first-key rule: hook installed");
+}
+
 static bool hookLibrary(const char *libname) {
     LOGI("hookLibrary called with libname: %s", libname);
 
@@ -114,6 +181,8 @@ static bool hookLibrary(const char *libname) {
 
     uint64_t chk_offset = 0;
     uint64_t sdp_offset = 0;
+    uint64_t first_key_offset = 0;
+    const bool isStackLibrary = !strcmp(libname, "libbluetooth_jni.so");
 
     for (int i = 0; i < eh->e_shnum; ++i) {
         if (!strcmp(shstr + shdr[i].sh_name, ".gnu_debugdata")) {
@@ -127,6 +196,9 @@ static bool hookLibrary(const char *libname) {
             if (decompressXZ(compressed.data(), compressed.size(), decompressed)) {
                 chk_offset = findSymbolOffset(decompressed, "l2c_fcr_chk_chan_modes");
                 sdp_offset = findSymbolOffset(decompressed, "BTA_DmSetLocalDiRecord");
+                if (isStackLibrary) {
+                    first_key_offset = findExactSymbolOffset(decompressed, kMatchAddrNameSymbol);
+                }
             } else {
                 LOGE("debugdata decompress failed");
             }
@@ -166,6 +238,9 @@ static bool hookLibrary(const char *libname) {
         LOGI("hooked sdp");
     }
 
+    // Last, so that nothing about it can keep the hooks above from being installed
+    if (isStackLibrary) hookFirstKeyRule(base, first_key_offset);
+
     return chk_offset || sdp_offset;
 }
 
@@ -200,4 +275,31 @@ Java_me_kavishdevar_librepods_utils_NativeBridge_setSdpHook(JNIEnv *, jobject th
     enableSdpHook.store(enable, std::memory_order_relaxed);
 
     LOGI("sdp hook enabled: %d", enable);
+}
+
+// The paired AirPods, six bytes each (see packBluetoothAddresses)
+extern "C" JNIEXPORT void JNICALL
+Java_me_kavishdevar_librepods_utils_NativeBridge_setFirstKeyExempt(JNIEnv *env, jobject,
+                                                                   jbyteArray addresses) {
+    std::vector<BluetoothAddress> list;
+    if (addresses) {
+        list.resize(env->GetArrayLength(addresses) / 6);
+        if (!list.empty()) {
+            env->GetByteArrayRegion(addresses, 0, static_cast<jsize>(list.size() * 6),
+                                    reinterpret_cast<jbyte *>(list.data()));
+        }
+    }
+    const size_t count = list.size();
+    bool changed;
+    {
+        std::lock_guard<std::mutex> lock(firstKeyMutex);
+        changed = list != firstKeyExempt;
+        firstKeyExempt = std::move(list);
+    }
+    if (changed && firstKeyState.load() == kFirstKeyHooked) LOGI("first-key rule: %zu AirPods exempt", count);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_me_kavishdevar_librepods_utils_NativeBridge_firstKeyHookState(JNIEnv *, jobject) {
+    return firstKeyState.load();
 }

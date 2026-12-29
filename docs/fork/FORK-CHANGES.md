@@ -22,6 +22,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - LibrePods' first ear reading after starting no longer counts as a bud going in, and a bud going in reconnects the phone only if the phone had the AirPods before they came out (or they're connected to no device and *Connect when no other device is connected* is on). The "connected" island shows only when the phone keeps or reconnects them.
 
 ## Stability, BLE & Protocol Fixes
+- **The first squeeze works again on ColorOS:** ColorOS throws away a play key that is the first key after the AirPods connect, so after a sleep pause, or a pause made on the phone, the first squeeze did nothing. The LSPosed module in `com.android.bluetooth` hooks ColorOS's exception check (`interop_oplus_match_addr_name`, in `fluoride_hooks.cpp`) and answers it for paired AirPods, only for the name `OplusDisableDropAutoPlay`. Nothing is written to ColorOS's own exception list, and other headsets keep the rule. The same exception also lifts ColorOS's drop of a play key within `persist.bluetooth.rc.drop_auto_play_duration` of the connect (unset on the OnePlus 13, so within the same second). On other ROMs, or if an update renames the function, the module logs one line and changes nothing. Needs a Bluetooth restart after installing.
 - **BLE scanner & battery-drain fixes (`076130e`, upstream `#911`):**
   - Unified `lastSeenMap` and timeouts on monotonic `SystemClock.elapsedRealtime()`.
   - Made `start()`/`stop()` idempotent and restarted `connectionTimeoutJob` cleanly.
