@@ -6,13 +6,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val REMOTE_REQUEST = 1101
 private const val UNKNOWN_REASON = Int.MAX_VALUE
 
 class OwnSpotRuleTest {
-    private val connected = OwnSpot().audioConnected().audioHeld()
+    private val connected = OwnSpot().audioConnected().audioHeld(budsOut = false)
     private val out = connected.budsOut(now = 1_000, audioHere = true, handedOver = false)
-    private val lost = out.disconnected(DISCONNECT_REASON_TIMEOUT)
+    private val lost = out.disconnected(DISCONNECT_REASON_TIMEOUT, now = 2_000)
 
     @Test
     fun aTimeoutAfterHavingTheAudioLosesThePlace() {
@@ -21,34 +20,79 @@ class OwnSpotRuleTest {
 
     @Test
     fun aTimeoutOfALinkThatNeverHadAudioIsNothing() {
-        assertFalse(OwnSpot().disconnected(DISCONNECT_REASON_TIMEOUT).lost)
+        assertFalse(OwnSpot().disconnected(DISCONNECT_REASON_TIMEOUT, now = 2_000).lost)
     }
 
     @Test
     fun beingPushedOutGivesThePlaceUp() {
-        assertFalse(connected.disconnected(UNKNOWN_REASON).lost)
-        assertFalse(lost.disconnected(UNKNOWN_REASON).lost)
-        assertFalse(lost.disconnected(REMOTE_REQUEST).lost)
+        assertFalse(connected.disconnected(UNKNOWN_REASON, now = 2_000).lost)
+        assertFalse(lost.disconnected(UNKNOWN_REASON, now = 2_000).lost)
+        assertFalse(lost.disconnected(DISCONNECT_REASON_REMOTE_REQUEST, now = 2_000).lost)
     }
 
     @Test
     fun aLinkThePhoneClosedIsNotLostLater() {
-        val closed = connected.disconnected(DISCONNECT_REASON_LOCAL_REQUEST)
+        val closed = connected.disconnected(DISCONNECT_REASON_LOCAL_REQUEST, now = 2_000)
         assertFalse(closed.lost)
-        assertFalse(closed.disconnected(DISCONNECT_REASON_TIMEOUT).lost)
+        assertFalse(closed.disconnected(DISCONNECT_REASON_TIMEOUT, now = 2_000).lost)
     }
 
     @Test
     fun aShortAttachRightAfterTheTimeoutKeepsThePlaceLost() {
-        // 18:24:43: timeout, attached again at once, closed by the phone 4 s later
-        val after = lost.audioConnected().disconnected(DISCONNECT_REASON_LOCAL_REQUEST)
+        // 18:24:43: LibrePods turned the profiles back on at the timeout, Android reconnected, the phone closed it 4 s later
+        val after = lost.audioConnected().disconnected(DISCONNECT_REASON_LOCAL_REQUEST, now = 2_000)
         assertTrue(after.lost)
         assertTrue(after.mayResumeAfterRejoin(now = 6_000))
     }
 
     @Test
-    fun audioThatHoldsIsBack() {
-        assertFalse(lost.audioConnected().audioHeld().lost)
+    fun audioThatHoldsWithABudInIsBack() {
+        assertFalse(lost.audioConnected().audioHeld(budsOut = false).lost)
+        assertTrue(lost.audioConnected().audioHeld(budsOut = true).lost)
+    }
+
+    @Test
+    fun aBudGoingInWithTheAudioHereIsBack() {
+        assertFalse(lost.audioConnected().putIn(now = 5_000, paused = true, audioHere = true).lost)
+    }
+
+    @Test
+    fun theDropAsTheBudsGoInCountsAsLost() {
+        // 2026-12-29 20:45 to 20:49: released, timeout, Android reconnected with the buds on the table and held,
+        // then the AirPods ended the link (1101) and the ear state followed 0.9 s later
+        val reconnected = lost.audioConnected().audioHeld(budsOut = true)
+        assertTrue(reconnected.lost)
+        val dropped = reconnected.disconnected(DISCONNECT_REASON_REMOTE_REQUEST, now = 205_000)
+        assertFalse(dropped.lost)
+        val putIn = dropped.putIn(now = 205_900, paused = true, audioHere = false)
+        assertTrue(putIn.droppedAtPutIn())
+        assertTrue(putIn.takeBack().lost)
+        assertFalse(putIn.takeBack().droppedAtPutIn())
+        assertFalse(putIn.takeBack().mayResumeAfterRejoin(now = 205_900))
+    }
+
+    @Test
+    fun theDropRightAfterTheBudWentInCountsToo() {
+        val back = out.putIn(now = 3_000, paused = true, audioHere = true)
+        val dropped = back.disconnected(DISCONNECT_REASON_REMOTE_REQUEST, now = 4_000)
+        assertTrue(dropped.droppedAtPutIn())
+        assertTrue(dropped.pausedAtPutIn)
+    }
+
+    @Test
+    fun theAirPodsEndingTheLinkAtAnotherTimeIsNothing() {
+        val dropped = out.disconnected(DISCONNECT_REASON_REMOTE_REQUEST, now = 2_000)
+        assertFalse(dropped.lost)
+        assertFalse(dropped.droppedAtPutIn())
+        assertFalse(dropped.putIn(now = 2_000 + DROP_AT_PUT_IN_MS, paused = false, audioHere = false).droppedAtPutIn())
+    }
+
+    @Test
+    fun onlyAfterABreakWithTheAudioAndNotAfterAPush() {
+        val noBreak = connected.disconnected(DISCONNECT_REASON_REMOTE_REQUEST, now = 2_000)
+        assertFalse(noBreak.putIn(now = 2_500, paused = false, audioHere = false).droppedAtPutIn())
+        val pushed = out.disconnected(UNKNOWN_REASON, now = 2_000)
+        assertFalse(pushed.putIn(now = 2_500, paused = false, audioHere = false).droppedAtPutIn())
     }
 
     @Test
@@ -60,8 +104,8 @@ class OwnSpotRuleTest {
 
     @Test
     fun aDroppedLinkKeepsWhenThePhonePaused() {
-        for (reason in listOf(DISCONNECT_REASON_TIMEOUT, DISCONNECT_REASON_LOCAL_REQUEST, REMOTE_REQUEST, UNKNOWN_REASON)) {
-            assertTrue(out.disconnected(reason).withinResumeLimit(now = 6_000))
+        for (reason in listOf(DISCONNECT_REASON_TIMEOUT, DISCONNECT_REASON_LOCAL_REQUEST, DISCONNECT_REASON_REMOTE_REQUEST, UNKNOWN_REASON)) {
+            assertTrue(out.disconnected(reason, now = 2_000).withinResumeLimit(now = 6_000))
         }
     }
 

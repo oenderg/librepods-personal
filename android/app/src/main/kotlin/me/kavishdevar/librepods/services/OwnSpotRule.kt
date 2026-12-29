@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.services
 
 import me.kavishdevar.librepods.core.data.apple.AccessoryState
+import kotlin.math.abs
 
 /**
  * With both buds out, what ear detection paused resumes only if one goes back in within this; the one place to change
@@ -15,8 +16,12 @@ internal const val SPOT_HELD_AFTER_MS = 10_000L
 /** The phone's own playback stays in the advert for a while after the buds come out (~18 s seen). */
 internal const val ADVERT_SETTLE_MS = 30_000L
 
+/** A link the AirPods ended this close to a bud going in, before or after, ended because it did (HCI 0x15). */
+internal const val DROP_AT_PUT_IN_MS = 5_000L
+
 /** Android's ACL disconnect reasons (hidden `BluetoothStatusCodes`). */
 internal const val DISCONNECT_REASON_LOCAL_REQUEST = 1100
+internal const val DISCONNECT_REASON_REMOTE_REQUEST = 1101
 internal const val DISCONNECT_REASON_TIMEOUT = 1104
 
 /**
@@ -32,24 +37,53 @@ internal data class OwnSpot(
     /** When the buds last came out of AirPods whose audio was here, so when ear detection paused. */
     val outSince: Long? = null,
     /** Another device played or called on them since. */
-    val usedElsewhere: Boolean = false
+    val usedElsewhere: Boolean = false,
+    /** When the AirPods ended a link that had the audio, after a break. */
+    val droppedAt: Long? = null,
+    /** When a bud last went in, and whether ear detection had media paused then. */
+    val putInAt: Long? = null,
+    val pausedAtPutIn: Boolean = false
 ) {
     fun audioConnected() = copy(hadAudio = true)
 
-    /** The audio stayed connected for [SPOT_HELD_AFTER_MS]. */
-    fun audioHeld() = copy(lost = false)
+    /**
+     * The audio stayed connected for [SPOT_HELD_AFTER_MS]. With both buds still out that says nothing: the AirPods
+     * dropped such a link as the buds went in (2026-12-29 20:49).
+     */
+    fun audioHeld(budsOut: Boolean) = if (budsOut) this else copy(lost = false)
+
+    /** A bud went in. With the audio here the phone is back on the AirPods. */
+    fun putIn(now: Long, paused: Boolean, audioHere: Boolean) =
+        copy(putInAt = now, pausedAtPutIn = paused, lost = lost && !audioHere)
+
+    /** Whether the AirPods dropped the phone as a bud went in, which [takeBack] treats like a timeout. */
+    fun droppedAtPutIn(): Boolean {
+        val dropped = droppedAt ?: return false
+        val putIn = putInAt ?: return false
+        return abs(dropped - putIn) < DROP_AT_PUT_IN_MS
+    }
+
+    fun takeBack() = copy(lost = true, droppedAt = null)
 
     /**
      * Anything but a timeout or the phone's own request means the AirPods or someone's choice ended the link, a
      * push by a third device included (HCI 0x14 reports as "unknown" here). The phone closing a link it just made
-     * after a timeout (18:24:43 on 2026-12-29) keeps the place lost.
+     * after a timeout (18:24:43 on 2026-12-29) keeps the place lost. The AirPods ending a link themselves only
+     * counts if a bud is going in (see [droppedAtPutIn]).
      */
-    fun disconnected(reason: Int) = when (reason) {
+    fun disconnected(reason: Int, now: Long) = when (reason) {
         DISCONNECT_REASON_TIMEOUT -> copy(lost = lost || hadAudio)
         DISCONNECT_REASON_LOCAL_REQUEST -> if (lost) this else copy(hadAudio = false)
-        // The place is gone, but when the phone paused still counts
-        else -> OwnSpot(outSince = outSince, usedElsewhere = usedElsewhere)
+        DISCONNECT_REASON_REMOTE_REQUEST -> gone().copy(
+            droppedAt = now.takeIf { (hadAudio || lost) && outSince != null },
+            putInAt = putInAt,
+            pausedAtPutIn = pausedAtPutIn
+        )
+        else -> gone()
     }
+
+    /** The place is gone, but when the phone paused still counts. */
+    private fun gone() = OwnSpot(outSince = outSince, usedElsewhere = usedElsewhere)
 
     /**
      * Both buds came out. Without the audio here the phone paused nothing just now, so the time it did stands.

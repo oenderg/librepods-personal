@@ -134,6 +134,9 @@ private const val CLAIM_SETTLE_MS = 1_000L
 private const val CATEGORY_SETTLE_MS = 1_000L
 // Media that just asked for the AirPods counts as playing before Android says it does
 private const val MEDIA_JUST_STARTED_MS = 500L
+// After a link drops, let the profiles finish disconnecting and their broadcasts arrive before reconnecting
+private const val DROP_SETTLE_MS = 500L
+private const val DROP_TEARDOWN_TIMEOUT_MS = 5_000L
 
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
@@ -325,6 +328,8 @@ class LibrePodsService: Service() {
     private val ownSpots = ConcurrentHashMap<MacAddress, OwnSpot>()
     private val spotHeldChecks = ConcurrentHashMap<MacAddress, Job>()
     private var stopWatchingDisconnects: Runnable? = null
+    // Put-ins waiting for a dropped link to be torn down
+    private val droppedRejoins: MutableSet<MacAddress> = Collections.synchronizedSet(mutableSetOf())
 
     private fun updateSpot(mac: MacAddress, change: (OwnSpot) -> OwnSpot) {
         ownSpots.computeIfPresent(mac) { _, spot -> change(spot) }
@@ -337,7 +342,9 @@ class LibrePodsService: Service() {
             mac,
             serviceCoroutineScope.launch {
                 delay(SPOT_HELD_AFTER_MS)
-                if (isAudioConnected(bluetoothDevice) == true) updateSpot(mac) { it.audioHeld() }
+                if (isAudioConnected(bluetoothDevice) != true) return@launch
+                val components = (devices.value[mac] as? AppleDevice)?.state?.value?.componentState.orEmpty()
+                updateSpot(mac) { it.audioHeld(budsOut = earPresenceOf(components) == EarPresence.NONE) }
             }
         )?.cancel()
     }
@@ -357,9 +364,49 @@ class LibrePodsService: Service() {
     }
 
     private fun onDisconnectReason(mac: MacAddress, reason: Int) {
-        if (devices.value[mac] !is AppleDevice) return
-        updateSpot(mac) { it.disconnected(reason) }
+        val device = devices.value[mac] as? AppleDevice ?: return
+        updateSpot(mac) { it.disconnected(reason, SystemClock.elapsedRealtime()) }
         Log.i(TAG, "Link to ${mac.toRedactedString()} ended with reason $reason; the phone's place on them is lost: ${ownSpots[mac]?.lost == true}")
+        if (ownSpots[mac]?.droppedAtPutIn() == true) rejoinAfterDrop(device)
+    }
+
+    private fun isDisconnecting(bluetoothDevice: BluetoothDevice) = listOfNotNull(a2dpProxy, headsetProxy).any {
+        runCatching { it.getConnectionState(bluetoothDevice) == BluetoothProfile.STATE_DISCONNECTING }.getOrDefault(false)
+    }
+
+    /**
+     * The AirPods ended the link as a bud went in. Once it's torn down, handles that put-in as after a timeout;
+     * during the teardown the profiles still say "disconnecting", which skipped the reconnect.
+     */
+    private fun rejoinAfterDrop(device: AppleDevice) {
+        val mac = device.macAddress
+        if (!droppedRejoins.add(mac)) return
+        Log.i(TAG, "${mac.toRedactedString()} ended the link as a bud went in; taking the phone's place back")
+        serviceCoroutineScope.launch {
+            try {
+                delay(DROP_SETTLE_MS)
+                withTimeoutOrNull(DROP_TEARDOWN_TIMEOUT_MS) {
+                    while (isDisconnecting(device.bluetoothDevice)) delay(100)
+                }
+                delay(DROP_SETTLE_MS)
+                val components = device.state.value.componentState
+                val spot = ownSpots[mac] ?: return@launch
+                if (earPresenceOf(components) == EarPresence.NONE) return@launch
+                pendingAudioReleaseChecks.remove(mac)?.cancel()
+                audioDisconnectingDevices.remove(mac)
+                updateSpot(mac) { it.takeBack() }
+                // The first look at this put-in can have forgotten the pause already
+                if (spot.pausedAtPutIn) MediaController.iPausedTheMedia = true
+                processComponentStateChange(
+                    device = device,
+                    previousComponentState = components.map { it.copy(status = ComponentStatus.OUT_OF_EAR) }.toSet(),
+                    newComponentState = components,
+                    disconnectWhenNotWearing = device.settings.value.disconnectWhenNotWearing
+                )
+            } finally {
+                droppedRejoins.remove(mac)
+            }
+        }
     }
 
     /** Whether this put-in takes back the place the phone lost to a timeout, and how. */
@@ -2847,6 +2894,17 @@ class LibrePodsService: Service() {
 
         Log.d(TAG, "earPresence: $old -> $new")
 
+        if (old == EarPresence.NONE) {
+            val audioHere = isAudioConnected(device.bluetoothDevice) == true
+            updateSpot(device.macAddress) {
+                it.putIn(SystemClock.elapsedRealtime(), MediaController.iPausedTheMedia, audioHere)
+            }
+            if (device is AppleDevice && ownSpots[device.macAddress]?.droppedAtPutIn() == true) {
+                rejoinAfterDrop(device)
+                return
+            }
+        }
+
         if (new == EarPresence.NONE && appDataRepository.settings.value.islandSettings.keepCompactVisible) {
             islandWindow.close()
         }
@@ -2867,7 +2925,7 @@ class LibrePodsService: Service() {
                 (spot ?: OwnSpot()).budsOut(SystemClock.elapsedRealtime(), audioHere = audioConnected != false, handedOver = handedOver)
             }
         }
-        val reconnectPending = pendingA2dpReceivers.containsKey(device.macAddress)
+        val reconnectPending = pendingA2dpReceivers.containsKey(device.macAddress) || device.macAddress in droppedRejoins
         fun earMedia() = earDetectionMedia(audioConnected, yielded, justEnabledA2dp || reconnectPending, accessoryState)
 
         // The other device left while the buds were out: nothing holds the handover anymore
@@ -2895,7 +2953,7 @@ class LibrePodsService: Service() {
                     // Connecting audio here makes Android switch the phone to the AirPods, and the next notification
                     // sound then takes them from the device that is using them.
                     Log.d(TAG, "Bud went in while ${device.macAddress.toRedactedString()} is handed over to another device; leaving the phone as it is")
-                } else if (device.macAddress !in audioReleasedByLibrePods &&
+                } else if (rejoin == PutInRejoin.NOT_OURS && device.macAddress !in audioReleasedByLibrePods &&
                     (device.macAddress in audioDisconnectingDevices || pendingAudioReleaseChecks.containsKey(device.macAddress))
                 ) {
                     Log.d(
