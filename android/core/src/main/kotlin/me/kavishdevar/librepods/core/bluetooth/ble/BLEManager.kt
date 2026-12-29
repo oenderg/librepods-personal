@@ -487,13 +487,15 @@ class BLEManager(
                 Log.d(TAG, "primary component changed for ${device.macAddress.toRedactedString()}: ${if (primaryLeft) DeviceComponent.LEFT else DeviceComponent.RIGHT}")
             }
 
-            if (previousState.state != state) {
+            val advertByte = data[10].toInt() and 0xFF
+            if (previousState.state != state || previousState.advertByte != advertByte) {
                 device.updateState { appleState ->
                     appleState.copy(
-                        state = state
+                        state = state,
+                        advertByte = advertByte
                     )
                 }
-                Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: $state")
+                Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: $state (0x${data[10].toHexString()})")
             }
 
             if (previousState.caseLidOpen != lidOpen) {

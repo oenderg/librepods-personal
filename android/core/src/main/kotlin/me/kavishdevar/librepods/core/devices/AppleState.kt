@@ -26,6 +26,8 @@ data class AppleState(
     val reportedOwner: Boolean? = null,
 
     val state: AccessoryState = AccessoryState.Unknown, // from BLE
+    /** The advert byte [state] came from, which tells the values Unknown covers apart in logs. */
+    val advertByte: Int? = null,
     val caseLidOpen: Boolean = false,
     val lastDisconnected: Long = -1L,
 

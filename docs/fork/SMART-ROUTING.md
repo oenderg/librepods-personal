@@ -17,9 +17,29 @@ Upstream `android/rewrite` parses incoming `OWNS_CONNECTION` and `SetOwnershipTo
 - **Smart Routing handshake:** Registers TiPi / MediaInfo, sends `OWNS_CONNECTION`, `sendSmartRoutingShowUI` (triggering the macOS *"Moved to iPhone"* banner), `sendHijackRequest`, and supports reclaiming audio via `sendHijackReversed` from the `MOVED_TO_OTHER_DEVICE` Dynamic Island banner.
 - **Ear detection only with the audio here (`EarDetectionRule.kt`):** A bud going in or out plays or pauses only while A2DP or HFP is connected to this phone (an unknown state counts as connected), and while LibrePods is still reconnecting it for a put-in only the play after A2DP connects follows. Otherwise ear detection over BLE pressed play on the phone, or paused its speaker, while a Mac had the AirPods. AirPods that are still connected but yielded to another device count as not here: that device has the audio, and the phone's speaker is muted. When another device has them, the pause ear detection made earlier is forgotten, so it isn't resumed hours later. Losing the link alone doesn't forget it (the AirPods drop it ~40 s after both come out), so putting them back in still resumes when this phone reconnects.
 - **Buds out and in while handed over (`HandoverRule.kt`):** While another device has the AirPods, taking them out releases nothing and putting them back reconnects nothing: no "connected" island, and the handover and the speaker routing stay. Before, *Disconnect When Not Wearing* released the phone's unused audio and dropped the handover, the put-in connected it again, Android made the AirPods active, and the next notification sound took them from the Mac. Playing on the phone claims them as before. If the other device has left by the time the buds go in (the AirPods no longer list it), the handover ends and the phone's sound goes back to them.
+- **Taking the phone's place back after a break (`OwnSpotRule.kt`):** The AirPods hold two devices and drop a phone whose buds stay out for about 3 minutes. With another device connected they then advertise "in use", and a put-in no longer reconnected. Now, if this phone had the audio and the link ended in a timeout, a bud going in connects again. It does so only for that reason (`BluetoothConnectionCallback`, needs `BLUETOOTH_PRIVILEGED`): after a manual disconnect, or after another device pushed the phone out, it stays away until you play on the phone or connect. The advert decides how:
+  - Idle: as any put-in.
+  - Music: the other device keeps playing and the phone's sound stays off the AirPods, as after a handover. No island.
+  - Disconnected: as any put-in, if *Connect when no other device is connected* is on.
+  - Anything else: both places are taken, so the phone stays away.
+  What ear detection paused resumes only if the buds were out for less than 15 minutes and no other device played or called since, and the phone then claims the AirPods so the stem controls it. The place is kept in memory: restarting the phone, LibrePods or Bluetooth forgets it.
 - **Android's own activation after a handover:** Android makes a headset active as each audio profile finishes connecting, which can be seconds after the AirPods named another device and LibrePods cleared them. That used to end the handover. An activation within 10 s of LibrePods asking for the audio (or of a profile connecting within 10 s of that) is now cleared again and the handover stays. Any other activation is the user picking the AirPods (media output, Bluetooth menu) and ends the handover, as before. So a pick in the media output within those seconds is undone once; picking again later works. Connects the user starts, also from LibrePods itself, don't count as LibrePods asking.
 - **Claim after connecting for media (`PendingClaimRule.kt`):** When LibrePods connects the AirPods because this phone plays media, the takeover (`OWNS_CONNECTION` = 1 and the hijack request) goes out once the AirPods have listed their other devices, within 15 s and only while the phone is still playing. Before, the phone connected but never claimed, and volume swipes and stem presses kept going to the Mac. If the AirPods are still marked as handed over to another device, the claim also brings the phone's audio back to them. Connecting for a call doesn't claim this way.
 - **Takeover gating (`56121a4`):** *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`) defaults to **off**. When off, audio takeover requires an active `STATE_PLAYING` `MediaSession` (observed via `LibrePodsNotificationListener` + `MediaSessionManager`), preventing muted YouTube feed previews or games from hijacking the AirPods.
+
+## The advert's state byte
+As AirPods Pro 3 send it (observed 2026-12-29; other models may differ):
+
+| Byte | `AccessoryState` | Meaning |
+|---|---|---|
+| `0x00` | Disconnected | No device connected |
+| `0x04` | Idle | One device, nothing playing |
+| `0x05` | Music | One device, playing |
+| `0x06`, `0x07` | Call, Ringing | Presumably one device in a call; not observed |
+| `0x08` | Unknown | Two devices, nothing playing |
+| `0x09` | HangingUp | Two devices, one playing; not a call ending |
+
+The enum keeps its upstream names.
 
 ## Known Platform Edge Cases
 - **YouTube Shorts:** Leaves its `MediaSession` in `STATE_NONE`, so AVRCP `KEYCODE_MEDIA_PAUSE` from the AirPods may not pause the video when the Mac takes over (audio still moves cleanly to the Mac).

@@ -21,3 +21,7 @@
 #-renamesourcefileattribute SourceFile
 
 -keep class me.kavishdevar.librepods.utils.KotlinModule { *; }
+
+# Extends a framework class that only exists on the phone (:stubs), so R8 can't see what calls its overrides
+-dontwarn android.bluetooth.BluetoothAdapter$BluetoothConnectionCallback
+-keep class me.kavishdevar.librepods.services.DisconnectReasonWatcher$Callback { *; }
