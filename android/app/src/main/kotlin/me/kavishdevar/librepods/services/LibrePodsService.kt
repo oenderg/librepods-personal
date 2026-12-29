@@ -2630,6 +2630,13 @@ class LibrePodsService: Service() {
 
         var justEnabledA2dp = false
 
+        // Read before the code below changes them
+        val audioConnected = isAudioConnected(device.bluetoothDevice)
+        val yielded = device.macAddress in audioYieldedToOtherDevice
+        val accessoryState = (device as? AppleDevice)?.state?.value?.state ?: AccessoryState.Unknown
+        val reconnectPending = pendingA2dpReceivers.containsKey(device.macAddress)
+        fun earMedia() = earDetectionMedia(audioConnected, yielded, justEnabledA2dp || reconnectPending, accessoryState)
+
         when {
             old == EarPresence.NONE -> {
                 if (device.macAddress !in audioReleasedByLibrePods &&
@@ -2680,6 +2687,8 @@ class LibrePodsService: Service() {
                                 waitedMs += 50
                             }
                             Log.d(TAG, "A2DP connected; sending deferred play after ${waitedMs}ms route wait")
+                            // The AirPods can have gone to another device while A2DP was connecting
+                            if (device.macAddress in audioYieldedToOtherDevice) MediaController.iPausedTheMedia = false
                             MediaController.sendPlay()
                             MediaController.iPausedTheMedia = false
                         }
@@ -2688,7 +2697,7 @@ class LibrePodsService: Service() {
                     if (MediaController.getMusicActive()) {
                         MediaController.userPlayedTheMedia = true
                     }
-                    if (new == EarPresence.PARTIAL && a2dpAlreadyConnected) {
+                    if (new == EarPresence.PARTIAL && a2dpAlreadyConnected && earMedia() == EarDetectionMedia.FOLLOW) {
                         MediaController.sendPlay()
                         MediaController.iPausedTheMedia = false
                     } else if (new == EarPresence.PARTIAL) {
@@ -2699,7 +2708,8 @@ class LibrePodsService: Service() {
 
             new == EarPresence.NONE -> {
                 cancelPendingA2dpReceiver(device.macAddress)
-                MediaController.sendPause(force = true)
+                // Without the AirPods' audio this would pause the phone's speaker while a Mac has them
+                if (earMedia() == EarDetectionMedia.FOLLOW) MediaController.sendPause(force = true)
                 if (disconnectWhenNotWearing && isAudioConnected(device.bluetoothDevice) == false) {
                     // Ear state also arrives over BLE while another device has the AirPods. Marking audio as
                     // released here made the next put-in connect this phone, which never had them.
@@ -2719,11 +2729,18 @@ class LibrePodsService: Service() {
             }
         }
 
+        val media = earMedia()
+        // Kept, an old pause started that video at the next put-in this phone did have the AirPods for, hours later
+        if (media == EarDetectionMedia.FORGET) MediaController.iPausedTheMedia = false
+        if (media != EarDetectionMedia.FOLLOW) {
+            Log.d(TAG, "earPresence: this phone doesn't have the audio of ${device.macAddress.toRedactedString()} (yielded=$yielded, AirPods: $accessoryState); leaving media alone ($media)")
+        }
+
         when {
             new == EarPresence.FULL -> {
                 Log.d("AirPodsParser", "User put in all components.")
                 MediaController.userPlayedTheMedia = false
-                if (!justEnabledA2dp) {
+                if (!justEnabledA2dp && media == EarDetectionMedia.FOLLOW) {
                     MediaController.sendPlay()
                     MediaController.iPausedTheMedia = false
                 }
@@ -2732,7 +2749,7 @@ class LibrePodsService: Service() {
             old == EarPresence.FULL -> {
                 Log.d("AirPodsParser", "User took one out.")
                 MediaController.userPlayedTheMedia = false
-                if (new == EarPresence.PARTIAL) {
+                if (new == EarPresence.PARTIAL && media == EarDetectionMedia.FOLLOW) {
                     MediaController.sendPause()
                 }
             }
