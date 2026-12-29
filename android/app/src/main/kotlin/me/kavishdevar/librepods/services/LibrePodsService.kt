@@ -279,6 +279,15 @@ class LibrePodsService: Service() {
     @Volatile
     private var phoneA2dpConnectedAt = 0L
 
+    // When LibrePods last asked for a device's audio by itself, and when A2DP or HFP to it last connected: Android
+    // making it active shortly after isn't the user picking it (see isAutomaticActivation).
+    private val audioRequestedAt = ConcurrentHashMap<MacAddress, Long>()
+    private val audioConnectedAt = ConcurrentHashMap<MacAddress, Long>()
+
+    private fun noteAudioRequest(mac: MacAddress) {
+        audioRequestedAt[mac] = SystemClock.elapsedRealtime()
+    }
+
     // Phone playback that started before the AirPods listed their other devices: the takeover message goes to those
     // devices, so it waits until they're known. Without it the Mac never learned the phone took the AirPods, answered
     // its own play with "Device already routed" and stayed silent (2026-12-10 16:10: play 2 s after connecting).
@@ -394,6 +403,7 @@ class LibrePodsService: Service() {
             if (policy != 0) return@launch // CONNECTION_POLICY_FORBIDDEN (hidden constant)
             Log.i(TAG, "Buds are worn but Media audio is off for ${device.macAddress.toRedactedString()} (left over from taking them out); turning it back on")
             audioReleasedByLibrePods.remove(device.macAddress)
+            noteAudioRequest(device.macAddress)
             device.enableAudio()
             device.connectA2dp()
         }
@@ -456,6 +466,7 @@ class LibrePodsService: Service() {
                 // Set before connecting, so the claim can't miss the first list of other devices. Without it the
                 // phone connected for its own music but never claimed, and the stem controls stayed with the Mac.
                 if (claimsAfterConnecting(trigger)) claimPendingSince = SystemClock.elapsedRealtime()
+                noteAudioRequest(device.macAddress)
                 device.connect()
                 break
             }
@@ -1116,6 +1127,7 @@ class LibrePodsService: Service() {
         ) {
             Log.i(TAG, "Phone started media playback while wearing ${connectedApple.macAddress.toRedactedString()} but A2DP is disconnected; re-enabling audio")
             audioReleasedByLibrePods.remove(connectedApple.macAddress)
+            noteAudioRequest(connectedApple.macAddress)
             connectedApple.enableAudio()
             connectedApple.connectA2dp()
             setActiveAudioDevice(connectedApple.bluetoothDevice)
@@ -1299,6 +1311,8 @@ class LibrePodsService: Service() {
         audioYieldedToOtherDevice.remove(mac)
         audioDisconnectingDevices.remove(mac)
         audioReleasedByLibrePods.remove(mac)
+        audioRequestedAt.remove(mac)
+        audioConnectedAt.remove(mac)
         pendingAudioReleaseChecks.remove(mac)?.cancel()
         cancelPendingA2dpReceiver(mac)
         // Every ACL disconnect lands here, also short LE links other apps open to trackers. Keep phone audio
@@ -1377,10 +1391,20 @@ class LibrePodsService: Service() {
 
             if (action == "android.bluetooth.a2dp.profile.action.ACTIVE_DEVICE_CHANGED") {
                 if (bluetoothDevice != null) {
-                    // If the user manually selected the AirPods in Android's output switcher,
-                    // respect that and stop treating them as yielded.
-                    audioYieldedToOtherDevice.remove(MacAddress(bluetoothDevice.address))
-                    speakerVolumeJob?.cancel()
+                    val mac = MacAddress(bluetoothDevice.address)
+                    if (mac in audioYieldedToOtherDevice &&
+                        isAutomaticActivation(SystemClock.elapsedRealtime(), audioRequestedAt[mac], audioConnectedAt[mac])
+                    ) {
+                        // Android finishing a connect LibrePods asked for, which can come after the handover
+                        Log.i(TAG, "Android made ${mac.toRedactedString()} active while another device has it; clearing it again")
+                        removeActiveAudioDevice()
+                        scheduleMuteSpeakerWhileYielded()
+                    } else {
+                        // If the user manually selected the AirPods in Android's output switcher,
+                        // respect that and stop treating them as yielded.
+                        audioYieldedToOtherDevice.remove(mac)
+                        speakerVolumeJob?.cancel()
+                    }
                 } else {
                     if (audioYieldedToOtherDevice.isNotEmpty()) {
                         scheduleMuteSpeakerWhileYielded()
@@ -1507,6 +1531,7 @@ class LibrePodsService: Service() {
                 audioDisconnectingDevices.remove(mac)
                 pendingAudioReleaseChecks.remove(mac)?.cancel()
                 if (isA2dp) phoneA2dpConnectedAt = SystemClock.elapsedRealtime()
+                audioConnectedAt[mac] = SystemClock.elapsedRealtime()
                 if (mac in audioYieldedToOtherDevice) {
                     Log.i(TAG, "Audio profile connected for ${mac.toRedactedString()} while yielded to another device; clearing active A2DP")
                     removeActiveAudioDevice()
@@ -1740,6 +1765,7 @@ class LibrePodsService: Service() {
                                 !isAutoConnectPaused(device.macAddress, "nearby")
                             ) {
                                 Log.i(TAG, "device ${device.macAddress.toRedactedString()} is nearby and disconnected, connecting")
+                                noteAudioRequest(device.macAddress)
                                 device.connect()
                             }
                         }
@@ -2707,6 +2733,7 @@ class LibrePodsService: Service() {
                         false
                     }
                     audioReleasedByLibrePods.remove(device.macAddress)
+                    noteAudioRequest(device.macAddress)
                     device.enableAudio()
                     device.connectA2dp()
                     justEnabledA2dp = true
