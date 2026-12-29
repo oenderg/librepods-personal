@@ -1968,6 +1968,38 @@ class LibrePodsService: Service() {
                     null -> Unit
                 }
 
+                // On its own too: the AirPods often advertise a new connection state, a lid or a battery level together
+                // with the buds going out or in, and an ear change dropped here is never seen again.
+                if (state.componentState != previousState.componentState) {
+                    Log.i(
+                        TAG,
+                        "component state changed for device ${device.macAddress.toRedactedString()}"
+                    )
+                    Log.d(TAG, "component state: ${state.componentState}")
+
+                    val earDetectionCtrlCmdValue =
+                        state.controlStates[ControlCommandIdentifier.EAR_DETECTION_CONFIG]
+                            ?: byteArrayOf(0x01.toByte())
+                    Log.d(
+                        TAG,
+                        "ear detection control command value: ${earDetectionCtrlCmdValue.toHexString()}"
+                    )
+                    val earDetectionEnabled = earDetectionCtrlCmdValue[0] == 0x01.toByte() || deviceSettings.earDetectionEnabled // temporary, cache broken (?)
+                    Log.d(TAG, "ear detection enabled: $earDetectionEnabled")
+                    if (earDetectionEnabled) {
+                        processComponentStateChange(
+                            device = device,
+                            previousComponentState = previousState.componentState,
+                            newComponentState = state.componentState,
+                            disconnectWhenNotWearing = deviceSettings.disconnectWhenNotWearing
+                        )
+                    }
+
+                    Log.d(TAG, "updating notification")
+                    updateDeviceNotification(device = device)
+                    updateWidgets()
+                }
+
                 when {
                     state.state != previousState.state -> {
                         if (state.state == AccessoryState.Disconnected) {
@@ -1981,7 +2013,7 @@ class LibrePodsService: Service() {
                         }
                     }
 
-                    // The card is handled above. The order stays as it was, since ear detection below moves audio.
+                    // The card is handled above; a lid change on its own has nothing else to do.
                     state.caseLidOpen != previousState.caseLidOpen -> Unit
 
                     state.capabilities != previousState.capabilities -> {
@@ -2056,36 +2088,6 @@ class LibrePodsService: Service() {
                                 || state.battery.find { it.component == BatteryComponent.RIGHT }?.status == BatteryStatus.OPTIMIZED_CHARGING
                             ) "1" else "0").toByteArray()
                         ) */
-                    }
-
-                    state.componentState != previousState.componentState -> {
-                        Log.i(
-                            TAG,
-                            "component state changed for device ${device.macAddress.toRedactedString()}"
-                        )
-                        Log.d(TAG, "component state: ${state.componentState}")
-
-                        val earDetectionCtrlCmdValue =
-                            state.controlStates[ControlCommandIdentifier.EAR_DETECTION_CONFIG]
-                                ?: byteArrayOf(0x01.toByte())
-                        Log.d(
-                            TAG,
-                            "ear detection control command value: ${earDetectionCtrlCmdValue.toHexString()}"
-                        )
-                        val earDetectionEnabled = earDetectionCtrlCmdValue[0] == 0x01.toByte() || deviceSettings.earDetectionEnabled // temporary, cache broken (?)
-                        Log.d(TAG, "ear detection enabled: $earDetectionEnabled")
-                        if (earDetectionEnabled) {
-                            processComponentStateChange(
-                                device = device,
-                                previousComponentState = previousState.componentState,
-                                newComponentState = state.componentState,
-                                disconnectWhenNotWearing = deviceSettings.disconnectWhenNotWearing
-                            )
-                        }
-
-                        Log.d(TAG, "updating notification")
-                        updateDeviceNotification(device = device)
-                        updateWidgets()
                     }
 
                     state.controlStates != previousState.controlStates -> {
