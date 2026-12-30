@@ -531,7 +531,7 @@ object SettingSpecs {
         page = SubRoute.Battery,
         description = R.string.lpui_charging_notifications_description,
         keywords = R.string.lpui_charging_notifications_keywords,
-        permission = AppPermission.Notifications,
+        permission = AppPermission.LiveAlerts,
         needsConnection = false,
     )
 
@@ -810,21 +810,34 @@ object SettingSpecs {
 
     // Overlays & Live Alerts
 
-    val LiveUpdateChip = setting(
-        key = "live_update_chip",
-        title = R.string.lpui_live_update_chip,
+    val ConnectedAlert = setting(
+        key = "connected_alert",
+        title = R.string.lpui_connected_alert,
         page = SubRoute.AppOverlays,
-        description = R.string.lpui_live_update_chip_description,
-        keywords = R.string.lpui_live_update_chip_keywords,
-        notReady = true,
+        keywords = R.string.lpui_connected_alert_keywords,
+        permission = AppPermission.LiveAlerts,
     )
-    val DynamicIsland = setting(
-        key = "dynamic_island",
-        title = R.string.lpui_dynamic_island,
+    val AlertModeButtons = setting(
+        key = "alert_mode_buttons",
+        title = R.string.lpui_alert_mode_buttons,
         page = SubRoute.AppOverlays,
-        description = R.string.lpui_dynamic_island_description,
-        keywords = R.string.lpui_dynamic_island_keywords,
-        permission = AppPermission.DisplayOverApps,
+        description = R.string.lpui_alert_mode_buttons_description,
+        keywords = R.string.lpui_alert_mode_buttons_keywords,
+    )
+    val MovedAlert = setting(
+        key = "moved_alert",
+        title = R.string.lpui_moved_alert,
+        page = SubRoute.AppOverlays,
+        keywords = R.string.lpui_moved_alert_keywords,
+        permission = AppPermission.LiveAlerts,
+    )
+    val ModeChangeAlerts = setting(
+        key = "mode_change_alerts",
+        title = R.string.lpui_mode_change_alerts,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_mode_change_alerts_description,
+        keywords = R.string.lpui_mode_change_alerts_keywords,
+        permission = AppPermission.LiveAlerts,
     )
     val ProximityCard = setting(
         key = "proximity_card",

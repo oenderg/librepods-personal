@@ -1,0 +1,107 @@
+package me.kavishdevar.librepods.ui.alerts
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.ListeningModeState
+import me.kavishdevar.librepods.ui.R
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/*
+ * The alerts that appear around the camera: what there is to say, and in which shape and for how long. "Pill" is the
+ * capsule around the camera, "banner" the card it opens into.
+ */
+
+/** The pair an alert is about, with the host's pictures of it. */
+data class AlertDevice(
+    val id: String,
+    val name: String,
+    @param:DrawableRes val pods: Int,
+    @param:DrawableRes val case: Int? = null,
+)
+
+sealed interface LiveAlert {
+    val device: AlertDevice
+
+    /** [takenOver] from another device. [modes] adds buttons for the listening modes. */
+    data class Connected(
+        override val device: AlertDevice,
+        val battery: BatteryReading,
+        val modes: ListeningModeState? = null,
+        val takenOver: Boolean = false,
+    ) : LiveAlert
+
+    /** The AirPods went to [to], and can be taken back. */
+    data class Moved(override val device: AlertDevice, val to: String) : LiveAlert
+
+    data class ModeChanged(override val device: AlertDevice, val modes: ListeningModeState) : LiveAlert
+
+    data class LowBattery(override val device: AlertDevice, val part: LowPart, val battery: BatteryReading) : LiveAlert
+}
+
+enum class LowPart { AirPods, Case }
+
+/** How the user wants an alert. */
+enum class AlertStyle(@param:StringRes val label: Int) {
+    Banner(R.string.lpui_alert_banner),
+    Pill(R.string.lpui_alert_pill),
+    Off(R.string.lpui_off),
+}
+
+enum class AlertForm { Pill, Banner }
+
+/** An [alert] in the form it appears in. */
+data class ShapedAlert(val alert: LiveAlert, val form: AlertForm) {
+    /** The listening modes offered as buttons, empty for none. */
+    val buttons get() = alert.modeState?.modes.orEmpty()
+
+    /** How long it stays, unless something replaces it. A pill opened by a tap goes with it. */
+    val duration: Duration
+        get() = when (form) {
+            AlertForm.Pill -> when (alert) {
+                is LiveAlert.Connected -> 4.seconds
+                is LiveAlert.ModeChanged -> 3.seconds
+                is LiveAlert.Moved, is LiveAlert.LowBattery -> 8.seconds
+            }
+            AlertForm.Banner -> when (alert) {
+                is LiveAlert.Connected -> if (alert.modes == null) 4.seconds else 6.seconds
+                is LiveAlert.ModeChanged -> 6.seconds
+                is LiveAlert.Moved -> 8.seconds
+                is LiveAlert.LowBattery -> 4.seconds
+            }
+        }
+}
+
+internal val LiveAlert.modeState: ListeningModeState?
+    get() = when (this) {
+        is LiveAlert.Connected -> modes
+        is LiveAlert.ModeChanged -> modes
+        is LiveAlert.Moved, is LiveAlert.LowBattery -> null
+    }
+
+internal fun LiveAlert.withModes(modes: ListeningModeState): LiveAlert = when (this) {
+    is LiveAlert.Connected -> copy(modes = modes)
+    is LiveAlert.ModeChanged -> copy(modes = modes)
+    is LiveAlert.Moved, is LiveAlert.LowBattery -> this
+}
+
+/**
+ * How these settings show [alert], null if they don't. Low battery is always a pill: whether it's shown at all is the
+ * charging notifications' setting.
+ */
+fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
+    fun shaped(style: AlertStyle, shown: LiveAlert) = when (style) {
+        AlertStyle.Off -> null
+        AlertStyle.Pill -> ShapedAlert(shown, AlertForm.Pill)
+        AlertStyle.Banner -> ShapedAlert(shown, AlertForm.Banner)
+    }
+    return when (alert) {
+        is LiveAlert.Connected ->
+            shaped(connectedAlert, if (listeningModeButtons) alert else alert.copy(modes = null))
+        is LiveAlert.Moved -> shaped(movedAlert, alert)
+        is LiveAlert.ModeChanged -> ShapedAlert(alert, AlertForm.Pill).takeIf { modeChangeAlerts }
+        is LiveAlert.LowBattery -> ShapedAlert(alert, AlertForm.Pill)
+    }
+}

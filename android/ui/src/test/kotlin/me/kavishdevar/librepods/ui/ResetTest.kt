@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import me.kavishdevar.librepods.ui.alerts.AlertStyle
 import android.content.ContextWrapper
 import com.materialkolor.PaletteStyle
 import org.junit.Assert.assertEquals
@@ -66,7 +67,7 @@ class ResetTest {
 
     @Test
     fun resetKeepsTheDesignAndActAsAppleDevice() {
-        state.app.update { it.copy(actAsAppleDevice = true, newDesign = false, debugMode = true, island = false) }
+        state.app.update { it.copy(actAsAppleDevice = true, newDesign = false, debugMode = true, connectedAlert = AlertStyle.Off, modeChangeAlerts = false) }
         assertNotEquals(AppSettings(), state.app.values)
         state.reset(context)
         assertEquals(AppSettings(actAsAppleDevice = true, newDesign = false), state.app.values)

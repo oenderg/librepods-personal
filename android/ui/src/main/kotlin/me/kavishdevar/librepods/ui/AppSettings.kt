@@ -5,6 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import me.kavishdevar.librepods.ui.alerts.AlertStyle
 
 /** What the Settings tab sets for the host app itself. The look of the shared UI is in [LibrePodsUiState]. */
 @Immutable
@@ -15,8 +16,11 @@ data class AppSettings(
     val tileBehavior: QsTileBehavior = QsTileBehavior.Dialog,
     /** Two at least. */
     val tileModes: Set<ListeningMode> = setOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation),
-    val island: Boolean = true,
-    val liveUpdateChip: Boolean = true,
+    /** Also for taking the AirPods over from another device. */
+    val connectedAlert: AlertStyle = AlertStyle.Pill,
+    val listeningModeButtons: Boolean = true,
+    val movedAlert: AlertStyle = AlertStyle.Banner,
+    val modeChangeAlerts: Boolean = true,
     val proximityCard: Boolean = true,
     val actAsAppleDevice: Boolean = false,
     /** False if what it needs isn't there. */
@@ -39,10 +43,22 @@ interface AppSettingsStore {
     fun reset()
 }
 
-/** Settings that don't do anything. Only the theme is saved in [prefs]. */
+/** Settings that don't do anything. Only the theme and the live alerts, for the demo's test alerts, are saved. */
 class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsStore {
-    override var values by mutableStateOf(AppSettings(themeMode = savedTheme(), actAsAppleDevice = true))
+    override var values by mutableStateOf(saved())
         private set
+
+    private fun saved() = AppSettings(
+        themeMode = savedTheme(),
+        actAsAppleDevice = true,
+        connectedAlert = savedStyle(ConnectedAlertKey, AlertStyle.Pill),
+        listeningModeButtons = prefs.getBoolean(ModeButtonsKey, true),
+        movedAlert = savedStyle(MovedAlertKey, AlertStyle.Banner),
+        modeChangeAlerts = prefs.getBoolean(ModeChangesKey, true),
+    )
+
+    private fun savedStyle(key: String, default: AlertStyle) =
+        AlertStyle.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: default
 
     private fun savedTheme(): ThemeColorMode {
         val key = prefs.getString("theme_color_mode", null)
@@ -57,10 +73,23 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
     override fun update(change: (AppSettings) -> AppSettings) {
         val before = values
         values = change(before)
-        if (values.themeMode != before.themeMode) {
-            prefs.edit().putString("theme_color_mode", values.themeMode.key).apply()
+        val edit = prefs.edit()
+        if (values.themeMode != before.themeMode) edit.putString("theme_color_mode", values.themeMode.key)
+        if (values.connectedAlert != before.connectedAlert) edit.putString(ConnectedAlertKey, values.connectedAlert.name)
+        if (values.listeningModeButtons != before.listeningModeButtons) {
+            edit.putBoolean(ModeButtonsKey, values.listeningModeButtons)
         }
+        if (values.movedAlert != before.movedAlert) edit.putString(MovedAlertKey, values.movedAlert.name)
+        if (values.modeChangeAlerts != before.modeChangeAlerts) edit.putBoolean(ModeChangesKey, values.modeChangeAlerts)
+        edit.apply()
     }
 
     override fun reset() = update { AppSettings(actAsAppleDevice = it.actAsAppleDevice, newDesign = it.newDesign) }
+
+    private companion object {
+        const val ConnectedAlertKey = "connected_alert"
+        const val ModeButtonsKey = "alert_mode_buttons"
+        const val MovedAlertKey = "moved_alert"
+        const val ModeChangesKey = "mode_change_alerts"
+    }
 }

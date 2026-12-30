@@ -1,0 +1,128 @@
+package me.kavishdevar.librepods.ui.alerts
+
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.ListeningModeState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AlertQueueTest {
+    private val queue = AlertQueue()
+    private val device = AlertDevice("one", "AirPods", pods = 0)
+
+    private fun modes(mode: ListeningMode, offAllowed: Boolean = false) = ListeningModeState(mode, offAllowed)
+
+    private fun request(alert: LiveAlert, form: AlertForm = AlertForm.Pill, stillTrue: () -> Boolean = { true }) =
+        AlertRequest(ShapedAlert(alert, form), stillTrue)
+
+    private val connected = LiveAlert.Connected(device, BatteryReading(90))
+    private val moved = LiveAlert.Moved(device, "Mac")
+    private fun changed(mode: ListeningMode, offAllowed: Boolean = false) = LiveAlert.ModeChanged(device, modes(mode, offAllowed))
+    private fun low(part: LowPart, percent: Int) = LiveAlert.LowBattery(device, part, BatteryReading(percent))
+
+    private val shown get() = queue.showing?.shaped?.alert
+
+    @Test
+    fun aNewerAlertReplacesTheShowingOne() {
+        queue.offer(request(connected))
+        val post = queue.offer(request(moved, AlertForm.Banner))!!
+        assertFalse(post.inPlace)
+        assertEquals(moved, shown)
+    }
+
+    @Test
+    fun quickSqueezesUpdateOnePill() {
+        assertFalse(queue.offer(request(changed(ListeningMode.Transparency)))!!.inPlace)
+        assertTrue(queue.offer(request(changed(ListeningMode.Adaptive)))!!.inPlace)
+        assertEquals(changed(ListeningMode.Adaptive), shown)
+    }
+
+    @Test
+    fun anotherNumberOfButtonsNeedsANewAlert() {
+        queue.offer(request(changed(ListeningMode.Transparency)))
+        assertFalse(queue.offer(request(changed(ListeningMode.Adaptive, offAllowed = true)))!!.inPlace)
+    }
+
+    @Test
+    fun aSqueezeMovesTheHighlightOfAnOpenBannerWithButtons() {
+        val banner = connected.copy(modes = modes(ListeningMode.Transparency))
+        queue.offer(request(banner, AlertForm.Banner))
+        val post = queue.offer(request(changed(ListeningMode.Adaptive)))!!
+        assertTrue(post.inPlace)
+        assertEquals(banner.copy(modes = modes(ListeningMode.Adaptive)), shown)
+        assertEquals(AlertForm.Banner, post.request.shaped.form)
+    }
+
+    @Test
+    fun aSqueezeReplacesAPill() {
+        // It might be closed, and then only the new mode's symbol shows that something changed
+        queue.offer(request(connected.copy(modes = modes(ListeningMode.Transparency))))
+        assertFalse(queue.offer(request(changed(ListeningMode.Adaptive)))!!.inPlace)
+        assertEquals(changed(ListeningMode.Adaptive), shown)
+    }
+
+    @Test
+    fun lowBatteryWaitsForItsTurn() {
+        queue.offer(request(connected))
+        assertNull(queue.offer(request(low(LowPart.AirPods, 15))))
+        assertEquals(connected, shown)
+        queue.finished()
+        assertEquals(low(LowPart.AirPods, 15), shown)
+    }
+
+    @Test
+    fun lowBatteryIsNotCutShortAndTheNewestOtherAlertFollowsIt() {
+        queue.offer(request(low(LowPart.AirPods, 20)))
+        assertNull(queue.offer(request(connected)))
+        assertNull(queue.offer(request(moved)))
+        assertEquals(low(LowPart.AirPods, 20), shown)
+        queue.finished()
+        assertEquals(moved, shown)
+        assertNull(queue.finished())
+        assertNull(shown)
+    }
+
+    @Test
+    fun tenPercentTakesTheWaitingPlaceOfTwenty() {
+        queue.offer(request(connected))
+        queue.offer(request(low(LowPart.AirPods, 20)))
+        queue.offer(request(low(LowPart.AirPods, 10)))
+        queue.finished()
+        assertEquals(low(LowPart.AirPods, 10), shown)
+        assertNull(queue.finished())
+    }
+
+    @Test
+    fun bothLowBatteriesShowOneAfterTheOther() {
+        queue.offer(request(low(LowPart.AirPods, 20)))
+        assertNull(queue.offer(request(low(LowPart.Case, 20))))
+        queue.finished()
+        assertEquals(low(LowPart.Case, 20), shown)
+    }
+
+    @Test
+    fun whatIsNoLongerTrueIsDropped() {
+        var isLow = true
+        queue.offer(request(connected))
+        queue.offer(request(low(LowPart.AirPods, 20), stillTrue = { isLow }))
+        isLow = false
+        assertNull(queue.finished())
+    }
+
+    @Test
+    fun buttonsFollowTheMode() {
+        queue.offer(request(connected.copy(modes = modes(ListeningMode.Transparency)), AlertForm.Banner))
+        assertTrue(queue.follow(device.id, modes(ListeningMode.NoiseCancellation))!!.inPlace)
+        assertNull(queue.follow("other", modes(ListeningMode.Adaptive)))
+        assertEquals(connected.copy(modes = modes(ListeningMode.NoiseCancellation)), shown)
+    }
+
+    @Test
+    fun anAlertWithoutButtonsDoesNotFollow() {
+        queue.offer(request(connected))
+        assertNull(queue.follow(device.id, modes(ListeningMode.Adaptive)))
+    }
+}

@@ -58,7 +58,7 @@ class LibrePodsAppSettingsTest {
         val prefs = FakePreferences()
         val data = FakeAppData()
         val settings = settings(prefs, data)
-        assertEquals(AppSettings(liveUpdateChip = false), settings.values)
+        assertEquals(AppSettings(), settings.values)
         assertTrue(settings.values.newDesign)
         // Reading writes nothing
         assertEquals(emptyList<String>(), prefs.writes)
@@ -99,8 +99,6 @@ class LibrePodsAppSettingsTest {
                 takeoverNonMediaSession = true,
                 tileBehavior = QsTileBehavior.CycleSelected,
                 tileModes = setOf(ListeningMode.Off, ListeningMode.Transparency),
-                island = false,
-                liveUpdateChip = false,
                 proximityCard = false,
                 actAsAppleDevice = true,
                 debugMode = true,
@@ -120,7 +118,6 @@ class LibrePodsAppSettingsTest {
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleAll) }, "qs_tile_behavior", "cycle_all"),
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleSelected) }, "qs_tile_behavior", "cycle_selected"),
             Triple({ it.copy(tileModes = setOf(ListeningMode.Off, ListeningMode.Adaptive)) }, "qs_tile_cycle_modes", 0x09),
-            Triple({ it.copy(island = false) }, "island_enabled", false),
             Triple({ it.copy(proximityCard = false) }, "proximity_card_enabled", false),
             Triple({ it.copy(newDesign = false) }, "new_design", false),
         )
@@ -257,7 +254,7 @@ class LibrePodsAppSettingsTest {
         assertEquals(oldLook, data.settings)
         assertTrue(hook.isOn)
         assertEquals(
-            AppSettings(liveUpdateChip = false, actAsAppleDevice = true, newDesign = false),
+            AppSettings(actAsAppleDevice = true, newDesign = false),
             settings.values,
         )
     }

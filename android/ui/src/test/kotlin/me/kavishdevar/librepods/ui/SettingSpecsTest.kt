@@ -117,7 +117,7 @@ class SettingSpecsTest {
         val notReady = SettingSpecs.all.filterNot { it.isReady }
         assertEquals(
             setOf(
-                "charging_case_sounds", "press_hold_assistant", "camera_remote", "live_update_chip",
+                "charging_case_sounds", "press_hold_assistant", "camera_remote",
             ),
             keys(notReady.toSet()),
         )
@@ -126,7 +126,7 @@ class SettingSpecsTest {
         // AirPods that can't have them don't list them either
         val noStem = fullDevice.copy(settings = fullDevice.settings.copy(holdModes = null))
         assertEquals(
-            setOf("live_update_chip"),
+            emptySet<String>(),
             keys(offered(libRePods, noStem).filterNot { it.isReady }.toSet()),
         )
     }

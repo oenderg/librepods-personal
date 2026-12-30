@@ -44,7 +44,7 @@ internal data class Granted(
 ) {
     fun has(permission: AppPermission): Boolean = when (permission) {
         AppPermission.Phone -> phone
-        AppPermission.Notifications -> notifications
+        AppPermission.Notifications, AppPermission.LiveAlerts -> notifications
         AppPermission.DisplayOverApps -> displayOverApps
         AppPermission.HealthConnect -> healthConnect
         AppPermission.DisplayCard -> displayOverApps || accessibilityService
@@ -100,7 +100,7 @@ internal class Permissions(
 
     fun request(permission: AppPermission) = when (permission) {
         AppPermission.Phone -> request(PermissionDialog.Phone)
-        AppPermission.Notifications -> request(PermissionDialog.Notifications)
+        AppPermission.Notifications, AppPermission.LiveAlerts -> request(PermissionDialog.Notifications)
         AppPermission.HealthConnect -> request(PermissionDialog.HealthConnect)
         AppPermission.DisplayOverApps, AppPermission.DisplayCard ->
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri))

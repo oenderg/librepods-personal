@@ -66,9 +66,6 @@ internal class LibrePodsAppSettings(
                 else -> QsTileBehavior.Dialog
             },
             tileModes = tileMask().let { mask -> ListeningMode.entries.filter { mask and it.tileBit != 0 }.toSet() },
-            island = prefs.getBoolean(LibrePodsService.PREF_ISLAND, true),
-            // Not built yet
-            liveUpdateChip = false,
             proximityCard = prefs.getBoolean(LibrePodsService.PREF_PROXIMITY_CARD, true),
             actAsAppleDevice = hook.isOn,
             canActAsAppleDevice = hook.isAvailable,
@@ -106,7 +103,6 @@ internal class LibrePodsAppSettings(
             if (new.tileModes != old.tileModes) {
                 putInt(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES, new.tileModes.sumOf { it.tileBit })
             }
-            if (new.island != old.island) putBoolean(LibrePodsService.PREF_ISLAND, new.island)
             if (new.proximityCard != old.proximityCard) putBoolean(LibrePodsService.PREF_PROXIMITY_CARD, new.proximityCard)
         }
         if (new.newDesign != old.newDesign) prefs.newDesign = new.newDesign

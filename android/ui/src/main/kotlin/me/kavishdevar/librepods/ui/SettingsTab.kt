@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import me.kavishdevar.librepods.ui.alerts.AlertStyle
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,8 +90,7 @@ internal fun SettingsTab(
             setting = SettingSpecs.Overlays,
             value = stringResource(
                 when {
-                    app.liveUpdateChip && SettingSpecs.LiveUpdateChip.isReady -> R.string.lpui_overlays_live_chip
-                    app.island && host.isGranted(AppPermission.DisplayOverApps) -> R.string.lpui_overlays_island
+                    app.showsLiveAlerts && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
                     app.proximityCard && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
                     else -> R.string.lpui_off
                 },
@@ -793,19 +793,24 @@ private fun IconPackDropdownRow(
 @Composable
 internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
+    fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
     SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
-        Group(title = stringResource(R.string.lpui_status_bar_feedback)) {
+        Group(title = stringResource(R.string.lpui_live_alerts)) {
+            AlertStyleRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
+            Divider()
             SwitchRow(
-                setting = SettingSpecs.LiveUpdateChip,
-                checked = app.liveUpdateChip,
-                onCheckedChange = { on -> state.app.update { it.copy(liveUpdateChip = on) } },
+                setting = SettingSpecs.AlertModeButtons,
+                checked = app.listeningModeButtons,
+                onCheckedChange = { on -> change { copy(listeningModeButtons = on) } },
                 dark = dark,
             )
             Divider()
+            AlertStyleRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
+            Divider()
             SwitchRow(
-                setting = SettingSpecs.DynamicIsland,
-                checked = app.island,
-                onCheckedChange = { on -> state.app.update { it.copy(island = on) } },
+                setting = SettingSpecs.ModeChangeAlerts,
+                checked = app.modeChangeAlerts,
+                onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
                 dark = dark,
             )
         }
@@ -819,6 +824,22 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
             )
         }
     }
+}
+
+private val AppSettings.showsLiveAlerts: Boolean
+    get() = connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || modeChangeAlerts
+
+@Composable
+private fun AlertStyleRow(setting: SettingSpec, selected: AlertStyle, dark: Boolean, onSelect: (AlertStyle) -> Unit) {
+    DropdownRow(
+        setting = setting,
+        selected = selected,
+        options = AlertStyle.entries,
+        labelFor = { stringResource(it.label) },
+        dark = dark,
+        isOn = selected != AlertStyle.Off,
+        onSelect = onSelect,
+    )
 }
 
 @Composable

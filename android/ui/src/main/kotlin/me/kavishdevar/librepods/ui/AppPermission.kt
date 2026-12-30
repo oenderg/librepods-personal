@@ -11,6 +11,9 @@ enum class AppPermission(@param:StringRes val hint: Int) {
     /** Writing heart rate values. */
     HealthConnect(R.string.lpui_needs_health_connect),
 
+    /** Notifications and, from Android 16, live updates. */
+    LiveAlerts(R.string.lpui_needs_live_alerts),
+
     /** [DisplayOverApps], or the host's accessibility service instead. */
     DisplayCard(R.string.lpui_needs_display_over_apps),
 }

@@ -153,6 +153,8 @@ internal fun <T : Any> DropdownRow(
     labelFor: @Composable (T) -> String,
     dark: Boolean,
     enabled: Boolean = true,
+    /** False for a choice that doesn't need the setting's permission, such as "Off". */
+    isOn: Boolean = true,
     onSelect: (T) -> Unit,
 ) {
     if (!setting.isReady) {
@@ -161,17 +163,33 @@ internal fun <T : Any> DropdownRow(
         }
         return
     }
+    val host = LocalSettingScope.current.state.host
+    val permission = setting.permission
     SettingSlot(setting, dark) {
-        DropdownRow(
-            title = stringResource(setting.title),
-            selected = selected,
-            options = options,
-            labelFor = labelFor,
-            dark = dark,
-            subtitle = setting.description?.let { stringResource(it) },
-            enabled = enabled,
-            onSelect = onSelect,
-        )
+        if (permission != null && isOn && !host.isGranted(permission)) {
+            // Like a switch that misses its permission: a tap asks for it
+            NavRow(
+                title = stringResource(setting.title),
+                dark = dark,
+                value = labelFor(selected),
+                subtitle = stringResource(permission.hint),
+                isWarning = true,
+                showChevron = false,
+                enabled = enabled,
+                onClick = { host.request(permission) },
+            )
+        } else {
+            DropdownRow(
+                title = stringResource(setting.title),
+                selected = selected,
+                options = options,
+                labelFor = labelFor,
+                dark = dark,
+                subtitle = setting.description?.let { stringResource(it) },
+                enabled = enabled,
+                onSelect = onSelect,
+            )
+        }
     }
 }
 

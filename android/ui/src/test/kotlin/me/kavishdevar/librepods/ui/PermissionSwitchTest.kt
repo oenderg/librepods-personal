@@ -62,11 +62,13 @@ class PermissionSwitchTest {
         assertEquals(
             mapOf(
                 "head_gestures" to AppPermission.Phone,
-                "charging_notifications" to AppPermission.Notifications,
+                "charging_notifications" to AppPermission.LiveAlerts,
                 "high_heart_rate_alert" to AppPermission.Notifications,
                 "save_to_health_connect" to AppPermission.HealthConnect,
                 "notification_mode_buttons" to AppPermission.Notifications,
-                "dynamic_island" to AppPermission.DisplayOverApps,
+                "connected_alert" to AppPermission.LiveAlerts,
+                "moved_alert" to AppPermission.LiveAlerts,
+                "mode_change_alerts" to AppPermission.LiveAlerts,
                 "proximity_card" to AppPermission.DisplayCard,
             ),
             SettingSpecs.all.filter { it.permission != null }.associate { it.key to it.permission },

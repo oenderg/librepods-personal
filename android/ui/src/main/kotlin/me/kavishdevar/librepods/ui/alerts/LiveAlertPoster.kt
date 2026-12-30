@@ -1,0 +1,269 @@
+package me.kavishdevar.librepods.ui.alerts
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.widget.RemoteViews
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.R
+import me.kavishdevar.librepods.ui.isUnknown
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Posts an alert as an Android live update. ColorOS shows it as its Fluid Cloud, drawn from the `oplus` extras, which
+ * OnePlus doesn't document: this is the one place that knows them. Elsewhere, or if ColorOS ignores them, the plain
+ * live update is what remains.
+ *
+ * Every new alert gets a new notification ID: ColorOS keeps the old layout's size for a reused one.
+ */
+internal class LiveAlertPoster(private val context: Context, private val intents: LiveAlertIntents) {
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+    private var id = 0
+
+    init {
+        createChannels()
+        // Left over from a process that ended while one was showing
+        notifications.activeNotifications.filter { it.tag == Tag }.forEach {
+            id = maxOf(id, it.id)
+            notifications.cancel(Tag, it.id)
+        }
+    }
+
+    /** [inPlace] changes the alert that is showing, which keeps its notification. */
+    fun post(shaped: ShapedAlert, inPlace: Boolean) {
+        if (!inPlace) {
+            cancel()
+            id++
+        }
+        notifications.notify(Tag, id, build(shaped, inPlace))
+    }
+
+    fun cancel() = notifications.cancel(Tag, id)
+
+    private fun createChannels() {
+        fun channel(id: String, name: Int, importance: Int) = NotificationChannel(id, context.getString(name), importance).apply {
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+        }
+        notifications.createNotificationChannels(
+            listOf(
+                channel(BannerChannel, R.string.lpui_alert_channel_banner, NotificationManager.IMPORTANCE_HIGH),
+                channel(PillChannel, R.string.lpui_alert_channel_pill, NotificationManager.IMPORTANCE_DEFAULT),
+            ),
+        )
+    }
+
+    /** What an alert says and shows, shared by the card, the capsule and the plain live update. */
+    private class Content(
+        val caption: String,
+        val title: String,
+        val image: Int,
+        val percent: String? = null,
+        val ring: Icon? = null,
+        /** The right side of the pill. */
+        val trailing: Icon,
+        /** The plain live update's chip. */
+        val chip: String,
+    )
+
+    private fun content(shaped: ShapedAlert): Content {
+        fun text(res: Int, vararg args: Any) = context.getString(res, *args)
+        return when (val alert = shaped.alert) {
+            is LiveAlert.Connected -> {
+                val known = !alert.battery.isUnknown && !alert.battery.stale
+                val percent = text(R.string.lpui_alert_percent, alert.battery.percent).takeIf { known }
+                Content(
+                    caption = text(if (alert.takenOver) R.string.lpui_alert_taken_over else R.string.lpui_alert_connected),
+                    title = alert.device.name,
+                    image = alert.device.pods,
+                    percent = percent,
+                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery)),
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, sizePx = 96, padding = 0.04f)),
+                    chip = percent ?: text(R.string.lpui_alert_connected),
+                )
+            }
+            is LiveAlert.LowBattery -> {
+                val percent = text(R.string.lpui_alert_percent, alert.battery.percent)
+                Content(
+                    caption = text(
+                        if (alert.part == LowPart.Case) R.string.lpui_alert_case_low_battery else R.string.lpui_alert_low_battery,
+                    ),
+                    title = alert.device.name,
+                    image = alert.device.case.takeIf { alert.part == LowPart.Case } ?: alert.device.pods,
+                    percent = percent,
+                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery)),
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, sizePx = 96, padding = 0.04f)),
+                    chip = percent,
+                )
+            }
+            is LiveAlert.Moved -> Content(
+                caption = text(R.string.lpui_alert_moved, alert.to),
+                title = alert.device.name,
+                image = alert.device.pods,
+                trailing = Icon.createWithBitmap(undoBadgeBitmap(context)),
+                chip = alert.to,
+            )
+            is LiveAlert.ModeChanged -> {
+                val mode = text(alert.modes.mode.label)
+                Content(
+                    caption = alert.device.name,
+                    title = mode,
+                    image = alert.device.pods,
+                    trailing = Icon.createWithBitmap(modeBitmap(context, alert.modes.mode, active = false, white = true)),
+                    chip = mode,
+                )
+            }
+        }
+    }
+
+    private fun build(shaped: ShapedAlert, inPlace: Boolean): Notification {
+        val alert = shaped.alert
+        val content = content(shaped)
+        val isPill = shaped.form == AlertForm.Pill
+        val buttons = shaped.buttons
+        val activeMode = alert.modeState?.mode
+        val image = Icon.createWithBitmap(trimmedBitmap(context, content.image))
+
+        val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
+            .setSmallIcon(intents.smallIcon)
+            .setContentTitle(content.title)
+            .setContentText(listOfNotNull(content.caption, content.percent).joinToString(" · "))
+            .setLargeIcon(image)
+            .setContentIntent(intents.open(alert.device))
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setColor(UndoColor)
+            .setOngoing(true)
+            .setLocalOnly(true)
+            .setOnlyAlertOnce(isPill || inPlace)
+            // In case the app is stopped before it takes the alert down
+            .setTimeoutAfter(shaped.duration.inWholeMilliseconds + TimeoutSlackMillis)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) builder.setShortCriticalText(content.chip)
+
+        val extras = Bundle().apply {
+            putBoolean("android.requestPromotedOngoing", true)
+            putString("oplusLiveAlertOptions", options(shaped))
+            putString("oplus.livealert.capsule", capsule())
+            putString("oplus.livealert.card", card(alert, buttons, activeMode))
+            putParcelable(ImageKey, image)
+            putParcelable(TrailingKey, content.trailing)
+            putParcelable(CardKey, cardViews(content))
+        }
+
+        if (alert is LiveAlert.Moved) {
+            val undo = intents.undo(alert.device)
+            val icon = Icon.createWithBitmap(undoBitmap(context))
+            extras.putParcelable(UndoIconKey, icon)
+            extras.putParcelable(UndoIntentKey, undo)
+            builder.addAction(Notification.Action.Builder(icon, context.getString(R.string.lpui_alert_undo), undo).build())
+        }
+        buttons.forEach { mode ->
+            extras.putParcelable(modeIconKey(mode), Icon.createWithBitmap(modeBitmap(context, mode, mode == activeMode)))
+            extras.putParcelable(modeIntentKey(mode), intents.setMode(alert.device, mode))
+        }
+        // The plain live update takes three buttons: Off is the one left out
+        val plain = if (buttons.size > MaxPlainButtons) buttons - ListeningMode.Off else buttons
+        plain.forEach { mode ->
+            val icon = Icon.createWithBitmap(modeBitmap(context, mode, mode == activeMode))
+            builder.addAction(Notification.Action.Builder(icon, context.getString(mode.label), intents.setMode(alert.device, mode)).build())
+        }
+
+        return builder.addExtras(extras).build()
+    }
+
+    private fun cardViews(content: Content) = RemoteViews(context.packageName, R.layout.lpui_alert_card).apply {
+        setImageViewResource(R.id.lpui_alert_image, content.image)
+        setTextViewText(R.id.lpui_alert_caption, content.caption)
+        setTextViewText(R.id.lpui_alert_title, content.title)
+        setTextViewText(R.id.lpui_alert_percent, content.percent.orEmpty())
+        setViewVisibility(R.id.lpui_alert_percent, if (content.percent == null) View.GONE else View.VISIBLE)
+        if (content.ring == null) {
+            setViewVisibility(R.id.lpui_alert_ring, View.GONE)
+        } else {
+            setImageViewIcon(R.id.lpui_alert_ring, content.ring)
+        }
+    }
+
+    /** The status bar only: nothing in the notification shade, nothing on the lock screen. */
+    private fun options(shaped: ShapedAlert) = JSONObject()
+        .put("isMilestone", shaped.form == AlertForm.Banner)
+        .put("dataSourcePkgName", context.packageName)
+        .put("remindType", remindType(shaped))
+        .put("showHostMap", JSONArray().put(HostStatusBar))
+        .put("lockScreenShowHostMap", JSONArray())
+        .toString()
+
+    /** A banner's card closes into the pill after this long. */
+    private fun remindType(shaped: ShapedAlert) = when {
+        shaped.form == AlertForm.Pill -> RemindNone
+        shaped.duration.inWholeSeconds <= 4 -> RemindThreeSeconds
+        else -> RemindFiveSeconds
+    }
+
+    private fun capsule(): String {
+        fun icon(key: String) = JSONObject().put(
+            "icon",
+            JSONObject().put("icon", "icon/$key").put("size", "SMALL").put("shape", "RECTANGLE").put("cornerEnable", false),
+        )
+        return JSONObject()
+            .put("capsuleData", JSONObject().put("type", "t_sym").put("firstIcon", icon(ImageKey)).put("lastIcon", icon(TrailingKey)))
+            .toString()
+    }
+
+    private fun card(alert: LiveAlert, buttons: List<ListeningMode>, activeMode: ListeningMode?): String {
+        fun button(description: String, shape: String, on: Boolean, intentKey: String, iconKey: String) = JSONObject()
+            .put("style", "BUTTON")
+            .put("type", "ICON_LABEL")
+            .put("shape", shape)
+            .put("desc", description)
+            .put("state", if (on) "ON" else "OFF")
+            .put("intent", "pi/$intentKey")
+            .put("icon", JSONObject().put("icon", "icon/$iconKey").put("size", "REGULAR").put("shape", "CIRCLE"))
+
+        val card = JSONObject().put("primaryData", JSONObject().put("type", "t_custom").put("rvId", "layout/$CardKey"))
+        if (alert is LiveAlert.Moved) {
+            val undo = button(context.getString(R.string.lpui_alert_undo), "CIRCLE", true, UndoIntentKey, UndoIconKey)
+            card.put("subData", JSONObject().put("type", "t_actions").put("btns", JSONArray().put(undo)))
+        }
+        if (buttons.isNotEmpty()) {
+            val row = JSONArray()
+            buttons.forEach { mode ->
+                row.put(button(context.getString(mode.label), PillShape, mode == activeMode, modeIntentKey(mode), modeIconKey(mode)))
+            }
+            // "eqd": pills of equal width across the card
+            card.put("extensionData", JSONObject().put("type", "t_actions").put("arr", "eqd").put("btns", row))
+        }
+        return card.toString()
+    }
+
+    private fun modeIconKey(mode: ListeningMode) = "la_icon_${mode.name}"
+    private fun modeIntentKey(mode: ListeningMode) = "la_intent_${mode.name}"
+
+    private companion object {
+        const val Tag = "live_alert"
+        const val BannerChannel = "live_alert_banner"
+        const val PillChannel = "live_alert_pill"
+        const val TimeoutSlackMillis = 1_000L
+        const val MaxPlainButtons = 3
+        const val UndoColor = 0xFF0A84FF.toInt()
+
+        const val ImageKey = "la_image"
+        const val TrailingKey = "la_trailing"
+        const val CardKey = "la_card"
+        const val UndoIconKey = "la_undo_icon"
+        const val UndoIntentKey = "la_undo_intent"
+
+        const val HostStatusBar = 8
+        const val PillShape = "2"
+        const val RemindNone = 0
+        const val RemindThreeSeconds = 11
+        const val RemindFiveSeconds = 12
+    }
+}
