@@ -29,6 +29,11 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Exported so that it can be opened over adb -->
+        <activity
+            android:name=".FullScreenTestActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:exported="true" />
         <!-- Exported so that test alerts can be sent over adb -->
         <receiver
             android:name=".DemoAlertReceiver"

@@ -1,6 +1,6 @@
 package dev.oenderg.librepods.ui
 
-import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.itos.coui.layout.Divider
@@ -26,7 +26,8 @@ internal fun LiveAlertTestGroup(
     state: LibrePodsUiState,
     dark: Boolean,
 ) {
-    val app = LocalContext.current.applicationContext as LibrePodsUiApplication
+    val context = LocalContext.current
+    val app = context.applicationContext as LibrePodsUiApplication
     val alerts = app.alerts
     val modes = app.fakeDevices.state.devices.firstOrNull { it.connected }?.listeningMode
 
@@ -59,6 +60,20 @@ internal fun LiveAlertTestGroup(
             },
             dark = dark,
         )
+        listOf("Open Full Screen Page" to false, "Open Sideways Page" to true).forEach { (title, landscape) ->
+            Divider()
+            NavRow(
+                title = title,
+                subtitle = "Send with a delay, then open this",
+                dark = dark,
+                onClick = {
+                    context.startActivity(
+                        Intent(context, FullScreenTestActivity::class.java)
+                            .putExtra(FullScreenTestActivity.EXTRA_LANDSCAPE, landscape),
+                    )
+                },
+            )
+        }
         DemoEvent.entries.forEach { event ->
             Divider()
             NavRow(title = event.label, dark = dark, showChevron = false, onClick = { alerts.send(event) })

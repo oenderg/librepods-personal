@@ -2,4 +2,5 @@
 <resources>
     <string name="live_alert_test" translatable="false">Live Alert Test</string>
     <string name="live_alert_test_keywords" translatable="false">simulated alert, test, live alerts, fluid cloud, pill, banner</string>
+    <string name="full_screen_test_close" translatable="false">Tap to close</string>
 </resources>
