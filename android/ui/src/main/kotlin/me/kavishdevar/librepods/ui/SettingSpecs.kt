@@ -846,13 +846,14 @@ object SettingSpecs {
         description = R.string.lpui_pill_symbols_description,
         keywords = R.string.lpui_pill_symbols_keywords,
     )
-    val ProximityCard = setting(
-        key = "proximity_card",
-        title = R.string.lpui_proximity_card,
+    val CaseAlert = setting(
+        key = "case_alert",
+        title = R.string.lpui_case_alert,
         page = SubRoute.AppOverlays,
-        description = R.string.lpui_proximity_card_description,
-        keywords = R.string.lpui_proximity_card_keywords,
-        permission = AppPermission.DisplayCard,
+        description = R.string.lpui_case_alert_description,
+        keywords = R.string.lpui_case_alert_keywords,
+        // The card needs another one, see its row
+        permission = AppPermission.LiveAlerts,
     )
 
     // Quick Settings Tile

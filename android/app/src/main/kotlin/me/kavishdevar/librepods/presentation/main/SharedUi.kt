@@ -60,6 +60,7 @@ import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.HostRow
 import me.kavishdevar.librepods.ui.HostRowGroup
+import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import me.kavishdevar.librepods.ui.LibrePodsUiHost
 import me.kavishdevar.librepods.ui.LibrePodsUiState
 import me.kavishdevar.librepods.ui.MainTab
@@ -276,7 +277,8 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
         override fun hostRows(page: Page, device: DeviceUiState?): List<HostRowGroup>? {
             when (page) {
-                SubRoute.AppOverlays -> return overlayPages
+                // Only the card has a look of its own to set
+                SubRoute.AppOverlays -> return overlayPages.takeIf { appSettings.values.caseAlert == CaseAlert.Card }
                 SubRoute.AppAbout -> return aboutPages
                 SubRoute.AppLicenses -> return licensePages
                 else -> Unit
@@ -319,9 +321,8 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
     private val overlayPages = listOf(
         HostRowGroup(
-            title = R.string.island_and_card_look,
+            title = R.string.card_look,
             rows = listOf(
-                row(R.string.island_look, Screen.IslandSettings),
                 row(R.string.proximity_card_size_and_position, Screen.ProxCardSizeAndPosition),
                 row(R.string.proximity_card_look, Screen.ProxCardCustomize),
             ),

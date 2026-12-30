@@ -12,12 +12,14 @@ import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.services.AirPodsQSService
 import me.kavishdevar.librepods.services.LibrePodsService
+import me.kavishdevar.librepods.services.withSavedAlerts
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.AppSettingsStore
 import me.kavishdevar.librepods.ui.BleScanMode
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.QsTileBehavior
 import me.kavishdevar.librepods.ui.ThemeColorMode
+import me.kavishdevar.librepods.ui.alerts.AlertPreferences
 import me.kavishdevar.librepods.utils.MediaController
 
 /** "Act as an Apple Device", which LSPosed keeps. */
@@ -66,7 +68,6 @@ internal class LibrePodsAppSettings(
                 else -> QsTileBehavior.Dialog
             },
             tileModes = tileMask().let { mask -> ListeningMode.entries.filter { mask and it.tileBit != 0 }.toSet() },
-            proximityCard = prefs.getBoolean(LibrePodsService.PREF_PROXIMITY_CARD, true),
             actAsAppleDevice = hook.isOn,
             canActAsAppleDevice = hook.isAvailable,
             debugMode = saved.debugMode,
@@ -74,7 +75,7 @@ internal class LibrePodsAppSettings(
             bleScanMode = BleScanMode.entries.getOrElse(saved.bleScanMode) { BleScanMode.Balanced },
             bleReportDelayMs = saved.bleReportDelay.toInt(),
             newDesign = prefs.newDesign,
-        )
+        ).withSavedAlerts(prefs)
     }
 
     private fun tileMask() = prefs.getInt(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES, AirPodsQSService.DEFAULT_CYCLE_MODES_MASK)
@@ -103,7 +104,7 @@ internal class LibrePodsAppSettings(
             if (new.tileModes != old.tileModes) {
                 putInt(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES, new.tileModes.sumOf { it.tileBit })
             }
-            if (new.proximityCard != old.proximityCard) putBoolean(LibrePodsService.PREF_PROXIMITY_CARD, new.proximityCard)
+            AlertPreferences.write(this, old, new)
         }
         if (new.newDesign != old.newDesign) prefs.newDesign = new.newDesign
         if (new.notificationModeButtons != old.notificationModeButtons) onNotificationButtonsChanged()
@@ -140,6 +141,7 @@ internal class LibrePodsAppSettings(
             remove(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES)
             remove(LibrePodsService.PREF_ISLAND)
             remove(LibrePodsService.PREF_PROXIMITY_CARD)
+            AlertPreferences.keys.forEach(::remove)
         }
         onNotificationButtonsChanged()
         val default = AppSettingsEntity()

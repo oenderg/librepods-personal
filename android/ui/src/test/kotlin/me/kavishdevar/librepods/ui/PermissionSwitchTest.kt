@@ -69,7 +69,7 @@ class PermissionSwitchTest {
                 "connected_alert" to AppPermission.LiveAlerts,
                 "moved_alert" to AppPermission.LiveAlerts,
                 "mode_change_alerts" to AppPermission.LiveAlerts,
-                "proximity_card" to AppPermission.DisplayCard,
+                "case_alert" to AppPermission.LiveAlerts,
             ),
             SettingSpecs.all.filter { it.permission != null }.associate { it.key to it.permission },
         )

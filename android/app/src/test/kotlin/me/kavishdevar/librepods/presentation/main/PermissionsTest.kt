@@ -15,6 +15,9 @@ class PermissionsTest {
     fun eachSwitchHasItsOwnPermission() {
         assertTrue(Granted(phone = true).has(AppPermission.Phone))
         assertTrue(Granted(notifications = true).has(AppPermission.Notifications))
+        assertFalse(Granted(notifications = true).has(AppPermission.LiveAlerts))
+        assertFalse(Granted(liveAlerts = true).has(AppPermission.LiveAlerts))
+        assertTrue(Granted(notifications = true, liveAlerts = true).has(AppPermission.LiveAlerts))
         assertTrue(Granted(displayOverApps = true).has(AppPermission.DisplayOverApps))
         for (permission in AppPermission.entries) assertFalse(Granted(bluetooth = true).has(permission))
     }

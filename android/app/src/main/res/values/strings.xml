@@ -480,7 +480,7 @@
     <string name="qs_tile_cycle_modes_title">Modes to cycle</string>
     <string name="notification_mode_buttons">Notification mode buttons</string>
     <string name="notification_mode_buttons_description">Show listening mode action buttons in the persistent device notification.</string>
-    <string name="island_and_card_look">Customize</string>
+    <string name="card_look">Card Look</string>
     <string name="island_look">Island Settings</string>
     <string name="proximity_card_size_and_position">Proximity Card Size &amp; Position</string>
     <string name="proximity_card_look">Proximity Card Appearance</string>

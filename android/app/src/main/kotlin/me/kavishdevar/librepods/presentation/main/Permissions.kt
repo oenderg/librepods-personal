@@ -2,10 +2,12 @@ package me.kavishdevar.librepods.presentation.main
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -37,6 +39,8 @@ internal enum class PermissionDialog(val permissions: List<String>) {
 internal data class Granted(
     val bluetooth: Boolean = false,
     val notifications: Boolean = false,
+    /** Android's own switch for live updates, which also needs notifications. */
+    val liveAlerts: Boolean = false,
     val phone: Boolean = false,
     val displayOverApps: Boolean = false,
     val accessibilityService: Boolean = false,
@@ -44,7 +48,8 @@ internal data class Granted(
 ) {
     fun has(permission: AppPermission): Boolean = when (permission) {
         AppPermission.Phone -> phone
-        AppPermission.Notifications, AppPermission.LiveAlerts -> notifications
+        AppPermission.Notifications -> notifications
+        AppPermission.LiveAlerts -> notifications && liveAlerts
         AppPermission.DisplayOverApps -> displayOverApps
         AppPermission.HealthConnect -> healthConnect
         AppPermission.DisplayCard -> displayOverApps || accessibilityService
@@ -84,6 +89,8 @@ internal class Permissions(
     private fun read() = Granted(
         bluetooth = context.canUseBluetooth(),
         notifications = has(PermissionDialog.Notifications),
+        liveAlerts = Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA ||
+            context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications(),
         phone = has(PermissionDialog.Phone),
         displayOverApps = Settings.canDrawOverlays(context),
         accessibilityService = hasAccessibilityService(),
@@ -100,7 +107,15 @@ internal class Permissions(
 
     fun request(permission: AppPermission) = when (permission) {
         AppPermission.Phone -> request(PermissionDialog.Phone)
-        AppPermission.Notifications, AppPermission.LiveAlerts -> request(PermissionDialog.Notifications)
+        AppPermission.Notifications -> request(PermissionDialog.Notifications)
+        AppPermission.LiveAlerts -> if (!granted.notifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) {
+            request(PermissionDialog.Notifications)
+        } else {
+            open(
+                Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
         AppPermission.HealthConnect -> request(PermissionDialog.HealthConnect)
         AppPermission.DisplayOverApps, AppPermission.DisplayCard ->
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri))

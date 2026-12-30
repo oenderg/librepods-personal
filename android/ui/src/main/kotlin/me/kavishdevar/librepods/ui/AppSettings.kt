@@ -5,7 +5,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import me.kavishdevar.librepods.ui.alerts.AlertPreferences
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
+import me.kavishdevar.librepods.ui.alerts.CaseAlert
 
 /** What the Settings tab sets for the host app itself. The look of the shared UI is in [LibrePodsUiState]. */
 @Immutable
@@ -23,7 +25,7 @@ data class AppSettings(
     val modeChangeAlerts: Boolean = true,
     /** Symbols instead of pictures in the pills. */
     val pillSymbols: Boolean = false,
-    val proximityCard: Boolean = true,
+    val caseAlert: CaseAlert = CaseAlert.Banner,
     val actAsAppleDevice: Boolean = false,
     /** False if what it needs isn't there. */
     val canActAsAppleDevice: Boolean = true,
@@ -50,18 +52,7 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
     override var values by mutableStateOf(saved())
         private set
 
-    private fun saved() = AppSettings(
-        themeMode = savedTheme(),
-        actAsAppleDevice = true,
-        connectedAlert = savedStyle(ConnectedAlertKey, AlertStyle.Pill),
-        listeningModeButtons = prefs.getBoolean(ModeButtonsKey, true),
-        movedAlert = savedStyle(MovedAlertKey, AlertStyle.Banner),
-        modeChangeAlerts = prefs.getBoolean(ModeChangesKey, true),
-        pillSymbols = prefs.getBoolean(PillSymbolsKey, false),
-    )
-
-    private fun savedStyle(key: String, default: AlertStyle) =
-        AlertStyle.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: default
+    private fun saved() = AlertPreferences.read(prefs, AppSettings(themeMode = savedTheme(), actAsAppleDevice = true))
 
     private fun savedTheme(): ThemeColorMode {
         val key = prefs.getString("theme_color_mode", null)
@@ -78,23 +69,9 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         values = change(before)
         val edit = prefs.edit()
         if (values.themeMode != before.themeMode) edit.putString("theme_color_mode", values.themeMode.key)
-        if (values.connectedAlert != before.connectedAlert) edit.putString(ConnectedAlertKey, values.connectedAlert.name)
-        if (values.listeningModeButtons != before.listeningModeButtons) {
-            edit.putBoolean(ModeButtonsKey, values.listeningModeButtons)
-        }
-        if (values.movedAlert != before.movedAlert) edit.putString(MovedAlertKey, values.movedAlert.name)
-        if (values.modeChangeAlerts != before.modeChangeAlerts) edit.putBoolean(ModeChangesKey, values.modeChangeAlerts)
-        if (values.pillSymbols != before.pillSymbols) edit.putBoolean(PillSymbolsKey, values.pillSymbols)
+        AlertPreferences.write(edit, before, values)
         edit.apply()
     }
 
     override fun reset() = update { AppSettings(actAsAppleDevice = it.actAsAppleDevice, newDesign = it.newDesign) }
-
-    private companion object {
-        const val ConnectedAlertKey = "connected_alert"
-        const val ModeButtonsKey = "alert_mode_buttons"
-        const val MovedAlertKey = "moved_alert"
-        const val ModeChangesKey = "mode_change_alerts"
-        const val PillSymbolsKey = "alert_pill_symbols"
-    }
 }

@@ -19,6 +19,8 @@ import me.kavishdevar.librepods.ui.BleScanMode
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.QsTileBehavior
 import me.kavishdevar.librepods.ui.ThemeColorMode
+import me.kavishdevar.librepods.ui.alerts.AlertStyle
+import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -99,7 +101,10 @@ class LibrePodsAppSettingsTest {
                 takeoverNonMediaSession = true,
                 tileBehavior = QsTileBehavior.CycleSelected,
                 tileModes = setOf(ListeningMode.Off, ListeningMode.Transparency),
-                proximityCard = false,
+                // The old switches for the Island and the card were off
+                connectedAlert = AlertStyle.Off,
+                movedAlert = AlertStyle.Off,
+                caseAlert = CaseAlert.Off,
                 actAsAppleDevice = true,
                 debugMode = true,
                 bleScanMode = BleScanMode.LowLatency,
@@ -118,7 +123,9 @@ class LibrePodsAppSettingsTest {
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleAll) }, "qs_tile_behavior", "cycle_all"),
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleSelected) }, "qs_tile_behavior", "cycle_selected"),
             Triple({ it.copy(tileModes = setOf(ListeningMode.Off, ListeningMode.Adaptive)) }, "qs_tile_cycle_modes", 0x09),
-            Triple({ it.copy(proximityCard = false) }, "proximity_card_enabled", false),
+            Triple({ it.copy(caseAlert = CaseAlert.Card) }, "case_alert", "Card"),
+            Triple({ it.copy(connectedAlert = AlertStyle.Off) }, "connected_alert", "Off"),
+            Triple({ it.copy(pillSymbols = true) }, "alert_pill_symbols", true),
             Triple({ it.copy(newDesign = false) }, "new_design", false),
         )
         for ((change, key, value) in changes) {

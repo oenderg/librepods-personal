@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.ui
 
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
+import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,7 +92,8 @@ internal fun SettingsTab(
             value = stringResource(
                 when {
                     app.showsLiveAlerts && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
-                    app.proximityCard && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
+                    app.caseAlert == CaseAlert.Banner && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
+                    app.caseAlert == CaseAlert.Card && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
                     else -> R.string.lpui_off
                 },
             ),
@@ -823,11 +825,15 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
         }
 
         Group(title = stringResource(R.string.lpui_pop_up_card)) {
-            SwitchRow(
-                setting = SettingSpecs.ProximityCard,
-                checked = app.proximityCard,
-                onCheckedChange = { on -> state.app.update { it.copy(proximityCard = on) } },
+            DropdownRow(
+                setting = SettingSpecs.CaseAlert,
+                selected = app.caseAlert,
+                options = CaseAlert.entries,
+                labelFor = { stringResource(it.label) },
                 dark = dark,
+                isOn = app.caseAlert != CaseAlert.Off,
+                permission = if (app.caseAlert == CaseAlert.Card) AppPermission.DisplayCard else AppPermission.LiveAlerts,
+                onSelect = { alert -> change { copy(caseAlert = alert) } },
             )
         }
     }

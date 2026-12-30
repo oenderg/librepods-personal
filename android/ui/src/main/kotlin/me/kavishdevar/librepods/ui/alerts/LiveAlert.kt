@@ -69,6 +69,13 @@ enum class AlertStyle(@param:StringRes val label: Int) {
     Off(R.string.lpui_off),
 }
 
+/** What opening the case shows: the live alert's banner, or the card over the screen. */
+enum class CaseAlert(@param:StringRes val label: Int) {
+    Banner(R.string.lpui_alert_banner),
+    Card(R.string.lpui_alert_card),
+    Off(R.string.lpui_off),
+}
+
 enum class AlertForm { Pill, Banner }
 
 /** An [alert] in the form it appears in. With [symbols], its pill has symbols instead of pictures. */
@@ -130,7 +137,6 @@ fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
         is LiveAlert.Moved -> shaped(movedAlert, alert)
         is LiveAlert.ModeChanged -> shaped(AlertForm.Pill).takeIf { modeChangeAlerts }
         is LiveAlert.LowBattery -> shaped(AlertForm.Pill)
-        // Only the demo has it, without a setting so far
-        is LiveAlert.CaseOpen -> shaped(AlertForm.Banner)
+        is LiveAlert.CaseOpen -> shaped(AlertForm.Banner).takeIf { caseAlert == CaseAlert.Banner }
     }
 }

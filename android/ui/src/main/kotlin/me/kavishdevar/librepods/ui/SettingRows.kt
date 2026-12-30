@@ -155,6 +155,8 @@ internal fun <T : Any> DropdownRow(
     enabled: Boolean = true,
     /** False for a choice that doesn't need the setting's permission, such as "Off". */
     isOn: Boolean = true,
+    /** What the choice needs, where that differs between choices. */
+    permission: AppPermission? = setting.permission,
     onSelect: (T) -> Unit,
 ) {
     if (!setting.isReady) {
@@ -164,7 +166,6 @@ internal fun <T : Any> DropdownRow(
         return
     }
     val host = LocalSettingScope.current.state.host
-    val permission = setting.permission
     SettingSlot(setting, dark) {
         if (permission != null && isOn && !host.isGranted(permission)) {
             // Like a switch that misses its permission: a tap asks for it
