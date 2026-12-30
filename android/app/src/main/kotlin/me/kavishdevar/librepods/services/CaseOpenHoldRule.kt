@@ -29,29 +29,18 @@ internal fun holdsAtCaseOpen(buds: Set<DeviceComponentState>) = !buds.anyInEar()
 internal fun bothInCase(buds: Set<DeviceComponentState>) = buds.isNotEmpty() &&
     buds.all { it.status == ComponentStatus.IN_CASE || it.status == ComponentStatus.DISCONNECTED }
 
-internal enum class HeldAudio {
-    /** Keep holding it back. */
-    HOLD,
-
-    /** End the hold and connect it. */
-    UP,
-
-    /** End the hold without connecting: the next lid opening, put-in or tap brings it. */
-    LEAVE
-}
-
 /** Nothing better is known: up, so the user isn't left without audio, unless the buds are known to lie in the case. */
-private fun withoutWord(advert: Set<DeviceComponentState>) = if (bothInCase(advert)) HeldAudio.LEAVE else HeldAudio.UP
+private fun upWithoutWord(advert: Set<DeviceComponentState>) = !bothInCase(advert)
 
 /**
- * What becomes of held audio, beyond what the put-in rules do themselves.
+ * Whether a hold ends now with audio up, beyond what the put-in rules do themselves.
  *
  * [buds]: where the buds are, from the AirPods once [reported], from the advert before that. [advert]: where the last
  * advert put them. [putInExpected]: they were seen with no bud in an ear, so one going in is a put-in, which the
  * ear detection rules handle (and leave alone while another device has the AirPods). [late]:
  * [HOLD_REPORT_TIMEOUT_MS] is over.
  */
-internal fun caseOpenAudio(
+internal fun caseOpenAudioUp(
     buds: Set<DeviceComponentState>,
     reported: Boolean,
     advert: Set<DeviceComponentState>,
@@ -59,16 +48,12 @@ internal fun caseOpenAudio(
     disconnectWhenNotWearing: Boolean,
     putInExpected: Boolean,
     late: Boolean
-): HeldAudio = when {
-    buds.anyInEar() -> if (earDetection && putInExpected) HeldAudio.HOLD else HeldAudio.UP
+): Boolean = when {
+    buds.anyInEar() -> !(earDetection && putInExpected)
     // With ear detection or Disconnect When Not Wearing off nothing waits for the ear, so out of the case is enough
-    reported -> if (!(earDetection && disconnectWhenNotWearing) && buds.any { it.status == ComponentStatus.OUT_OF_EAR }) {
-        HeldAudio.UP
-    } else {
-        HeldAudio.HOLD
-    }
-    late -> withoutWord(advert)
-    else -> HeldAudio.HOLD
+    reported -> !(earDetection && disconnectWhenNotWearing) && buds.any { it.status == ComponentStatus.OUT_OF_EAR }
+    // Past the deadline with both in the case the hold goes on: turned on, the AirPods can connect audio themselves
+    else -> late && upWithoutWord(advert)
 }
 
 /**
@@ -78,9 +63,11 @@ internal fun caseOpenAudio(
 internal fun retriesHeldConnect(state: AccessoryState, dropReason: Int?) =
     state == AccessoryState.Disconnected && dropReason != DISCONNECT_REASON_UNKNOWN
 
-/** What becomes of held audio once the control link has failed for good. Without a retry the phone stays away. */
-internal fun afterFailedConnect(retried: Boolean, advert: Set<DeviceComponentState>) =
-    if (retried) withoutWord(advert) else HeldAudio.LEAVE
+/**
+ * Whether a control link that failed for good brings the audio up. Without a retry the phone stays away; either way
+ * the hold ends.
+ */
+internal fun upAfterFailedConnect(retried: Boolean, advert: Set<DeviceComponentState>) = retried && upWithoutWord(advert)
 
 /** Whether media starting on the phone may take these AirPods over: not held ones with no bud in an ear. */
 internal fun mayClaimFor(held: Boolean, buds: Set<DeviceComponentState>) = !held || buds.anyInEar()

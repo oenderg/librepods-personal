@@ -7,10 +7,6 @@ import me.kavishdevar.librepods.core.devices.ComponentStatus.IN_EAR
 import me.kavishdevar.librepods.core.devices.ComponentStatus.OUT_OF_EAR
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
-import me.kavishdevar.librepods.services.HeldAudio.HOLD
-import me.kavishdevar.librepods.services.HeldAudio.LEAVE
-import me.kavishdevar.librepods.services.HeldAudio.UP
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,7 +29,7 @@ class CaseOpenHoldRuleTest {
         disconnectWhenNotWearing: Boolean = true,
         putInExpected: Boolean = true,
         late: Boolean = false
-    ) = caseOpenAudio(buds, reported, advert, earDetection, disconnectWhenNotWearing, putInExpected, late)
+    ) = caseOpenAudioUp(buds, reported, advert, earDetection, disconnectWhenNotWearing, putInExpected, late)
 
     @Test
     fun holdsOnlyWithNoBudInAnEar() {
@@ -45,28 +41,28 @@ class CaseOpenHoldRuleTest {
 
     @Test
     fun budsInTheCaseStayHeld() {
-        assertEquals(HOLD, up(inCase))
-        assertEquals(HOLD, up(inCase, late = true))
+        assertFalse(up(inCase))
+        assertFalse(up(inCase, late = true))
     }
 
     @Test
     fun aBudOutOfTheCaseWaitsForTheEar() {
-        assertEquals(HOLD, up(oneOut))
-        assertEquals(HOLD, up(oneOut, late = true))
+        assertFalse(up(oneOut))
+        assertFalse(up(oneOut, late = true))
     }
 
     @Test
     fun withNothingWaitingForTheEarABudOutOfTheCaseIsEnough() {
-        assertEquals(UP, up(oneOut, earDetection = false))
-        assertEquals(UP, up(oneOut, disconnectWhenNotWearing = false))
-        assertEquals(HOLD, up(inCase, earDetection = false))
-        assertEquals(HOLD, up(inCase, disconnectWhenNotWearing = false))
+        assertTrue(up(oneOut, earDetection = false))
+        assertTrue(up(oneOut, disconnectWhenNotWearing = false))
+        assertFalse(up(inCase, earDetection = false))
+        assertFalse(up(inCase, disconnectWhenNotWearing = false))
     }
 
     @Test
     fun aDisconnectedBudIsAsleepInTheCase() {
         val asleep = buds(ComponentStatus.DISCONNECTED, IN_CASE)
-        assertEquals(HOLD, up(asleep, disconnectWhenNotWearing = false))
+        assertFalse(up(asleep, disconnectWhenNotWearing = false))
         assertTrue(bothInCase(asleep))
         assertFalse(bothInCase(oneOut))
         assertFalse(bothInCase(emptySet()))
@@ -74,32 +70,38 @@ class CaseOpenHoldRuleTest {
 
     @Test
     fun theAdvertsOutOfTheCaseDoesNotCount() {
-        assertEquals(HOLD, up(oneOut, reported = false, disconnectWhenNotWearing = false))
+        assertFalse(up(oneOut, reported = false, disconnectWhenNotWearing = false))
     }
 
     @Test
     fun aBudGoingInIsLeftToThePutInRules() {
-        assertEquals(HOLD, up(oneInEar))
-        assertEquals(HOLD, up(oneInEar, reported = false, late = true))
+        assertFalse(up(oneInEar))
+        assertFalse(up(oneInEar, reported = false, late = true))
     }
 
     @Test
     fun aBudInAnEarThatNoPutInWillHandleBringsTheAudioUp() {
-        assertEquals(UP, up(oneInEar, putInExpected = false))
-        assertEquals(UP, up(oneInEar, earDetection = false))
+        assertTrue(up(oneInEar, putInExpected = false))
+        assertTrue(up(oneInEar, earDetection = false))
     }
 
     @Test
-    fun atTheDeadlineWithBothInTheCaseTheHoldEndsQuietly() {
-        assertEquals(HOLD, up(inCase, reported = false, advert = inCase))
-        assertEquals(LEAVE, up(inCase, reported = false, advert = inCase, late = true))
+    fun pastTheDeadlineWithBothInTheCaseTheHoldGoesOn() {
+        assertFalse(up(inCase, reported = false, advert = inCase, late = true))
+    }
+
+    @Test
+    fun afterThatALaterReportOrAdvertDecidesAsUsual() {
+        assertTrue(up(oneOut, reported = false, advert = oneOut, late = true))
+        assertFalse(up(oneOut, reported = true, advert = inCase, late = true))
+        assertTrue(up(oneOut, reported = true, advert = inCase, disconnectWhenNotWearing = false, late = true))
     }
 
     @Test
     fun atTheDeadlineWithThePositionUnknownOrOutTheAudioComesUp() {
-        assertEquals(HOLD, up(oneOut, reported = false, advert = oneOut))
-        assertEquals(UP, up(oneOut, reported = false, advert = oneOut, late = true))
-        assertEquals(UP, up(emptySet(), reported = false, advert = emptySet(), late = true))
+        assertFalse(up(oneOut, reported = false, advert = oneOut))
+        assertTrue(up(oneOut, reported = false, advert = oneOut, late = true))
+        assertTrue(up(emptySet(), reported = false, advert = emptySet(), late = true))
     }
 
     @Test
@@ -113,10 +115,10 @@ class CaseOpenHoldRuleTest {
 
     @Test
     fun aLinkThatFailedForGoodBringsTheAudioUpOnlyAfterARetryAndWithABudPossiblyOut() {
-        assertEquals(UP, afterFailedConnect(retried = true, advert = oneOut))
-        assertEquals(UP, afterFailedConnect(retried = true, advert = emptySet()))
-        assertEquals(LEAVE, afterFailedConnect(retried = true, advert = inCase))
-        assertEquals(LEAVE, afterFailedConnect(retried = false, advert = oneOut))
+        assertTrue(upAfterFailedConnect(retried = true, advert = oneOut))
+        assertTrue(upAfterFailedConnect(retried = true, advert = emptySet()))
+        assertFalse(upAfterFailedConnect(retried = true, advert = inCase))
+        assertFalse(upAfterFailedConnect(retried = false, advert = oneOut))
     }
 
     @Test

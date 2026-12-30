@@ -337,8 +337,6 @@ class LibrePodsService: Service() {
     // audioReleasedByLibrePods too.
     private val heldAtCaseOpen: MutableSet<MacAddress> = ConcurrentHashMap.newKeySet()
     private val holdJobs = ConcurrentHashMap<MacAddress, Job>()
-    // Holds that ended without connecting audio: the next bud in does (see shouldReconnectOnPutIn)
-    private val endedWithoutAudio: MutableSet<MacAddress> = ConcurrentHashMap.newKeySet()
     // Why each pair's last link ended, since the current hold began
     private val dropReasons = ConcurrentHashMap<MacAddress, Int>()
     // A hold starts and ends in this one order: a policy turned off can't come after the one that turns it back on
@@ -653,7 +651,6 @@ class LibrePodsService: Service() {
             val proxies = listOf(a2dpProxy ?: return false, headsetProxy ?: return false)
             val mac = device.macAddress
             if (!holdsAtCaseOpen(device.state.value.componentState)) return false
-            endedWithoutAudio.remove(mac)
             dropReasons.remove(mac)
             heldAtCaseOpen.add(mac)
             audioReleasedByLibrePods.add(mac)
@@ -693,17 +690,6 @@ class LibrePodsService: Service() {
         }
     }
 
-    /** Ends a hold without connecting anything, and lets the next bud that goes in do it. */
-    private fun endHoldWithoutAudio(device: AppleDevice, why: String) {
-        synchronized(holdLock) {
-            if (endHold(device, why, quietly = true)) endedWithoutAudio.add(device.macAddress)
-        }
-    }
-
-    private fun isLinked(bluetoothDevice: BluetoothDevice) = runCatching {
-        BluetoothDevice::class.java.getMethod("isConnected").invoke(bluetoothDevice) as Boolean
-    }.getOrDefault(false)
-
     private fun lastEarReport(state: AppleState) = state.aacpPackets.packets.lastOrNull { it is EarDetectionResponsePacket }
 
     /** LibrePods' own link to AirPods whose audio is held back, without A2DP or HFP. */
@@ -722,10 +708,10 @@ class LibrePodsService: Service() {
             // The connection observer can miss a link that came and went at once
             device.connectionState.first { it == ConnectionState.DISCONNECTED || it == ConnectionState.AVAILABLE }
             endHold(device, "the link ended", quietly = true)
-        } else if (afterFailedConnect(retried, device.state.value.advertComponents) == HeldAudio.UP) {
+        } else if (upAfterFailedConnect(retried, device.state.value.advertComponents)) {
             bringHeldAudioUp(device, "no control link")
         } else {
-            endHoldWithoutAudio(device, "no control link, and nothing says the audio should come here")
+            endHold(device, "no control link, and nothing says the audio should come here", quietly = true)
         }
     }
 
@@ -733,7 +719,7 @@ class LibrePodsService: Service() {
         if (endHold(device, why) && device.connectionState.value != ConnectionState.CONNECTED) device.connect()
     }
 
-    /** Applies [caseOpenAudio] to everything heard about the buds while their audio is held back. */
+    /** Applies [caseOpenAudioUp] to everything heard about the buds while their audio is held back. */
     private suspend fun watchHold(device: AppleDevice, earReportBefore: AACPPacket?) = coroutineScope {
         val late = MutableStateFlow(false)
         launch {
@@ -751,7 +737,7 @@ class LibrePodsService: Service() {
             if (report != null && report !== earReportBefore) reported = true
             // As observeAppleState reads it
             val earDetectionCommand = state.controlStates[ControlCommandIdentifier.EAR_DETECTION_CONFIG] ?: byteArrayOf(0x01)
-            val audio = caseOpenAudio(
+            val up = caseOpenAudioUp(
                 buds = buds,
                 reported = reported,
                 advert = state.advertComponents,
@@ -760,9 +746,8 @@ class LibrePodsService: Service() {
                 putInExpected = putInExpected,
                 late = isLate
             )
-            when (audio) {
-                HeldAudio.HOLD -> {}
-                HeldAudio.UP -> bringHeldAudioUp(
+            if (up) {
+                bringHeldAudioUp(
                     device,
                     when {
                         !holdsAtCaseOpen(buds) -> "a bud is in an ear"
@@ -770,7 +755,6 @@ class LibrePodsService: Service() {
                         else -> "the AirPods haven't said where the buds are"
                     }
                 )
-                HeldAudio.LEAVE -> endHoldWithoutAudio(device, "no word from the AirPods, and the advert has both buds in the case")
             }
         }
     }
@@ -1758,7 +1742,6 @@ class LibrePodsService: Service() {
         audioYieldedToOtherDevice.remove(mac)
         audioDisconnectingDevices.remove(mac)
         (devices.value[mac] as? AppleDevice)?.let { endHold(it, "the link ended", quietly = true) }
-        endedWithoutAudio.remove(mac)
         // This can run before the connection's own observer sees the drop, which then finds nothing to restore
         if (audioReleasedByLibrePods.remove(mac)) {
             (devices.value[mac] as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = true) }
@@ -2016,7 +1999,6 @@ class LibrePodsService: Service() {
                 pendingAudioReleaseChecks.remove(mac)?.cancel()
                 if (isA2dp) phoneA2dpConnectedAt = SystemClock.elapsedRealtime()
                 val firstAudioOnLink = audioConnectedAt.put(mac, SystemClock.elapsedRealtime()) == null
-                endedWithoutAudio.remove(mac)
                 noteSpotAudio(bluetoothDevice)
                 (devices.value[mac] as? AppleDevice)?.let { apple ->
                     val profile = if (isA2dp) "A2DP" else "HFP"
@@ -3163,8 +3145,6 @@ class LibrePodsService: Service() {
     private fun shouldReconnectOnPutIn(device: Device<*, *, *>): Boolean {
         val mac = device.macAddress
         if (mac in audioReleasedByLibrePods) return true
-        // LibrePods' own link is why these no longer say nothing is connected
-        if (mac in endedWithoutAudio && isLinked(device.bluetoothDevice)) return true
         if (isAudioConnected(device.bluetoothDevice) != false) return true
         val apple = device as? AppleDevice ?: return true
         val accessoryState = apple.state.value.state
