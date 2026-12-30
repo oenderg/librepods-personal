@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.isUnknown
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.R
 import kotlin.time.Duration
@@ -55,10 +56,21 @@ sealed interface LiveAlert {
         val right: BatteryReading?,
         val case: BatteryReading?,
     ) : LiveAlert {
-        /** One AirPod is in the case and the other isn't, so each gets its own level. */
-        val isSplit get() = left?.charging != right?.charging
+        /**
+         * One AirPod is in the case and the other isn't, so each gets its own level. A missing level doesn't say that
+         * its AirPod is out.
+         */
+        val isSplit: Boolean
+            get() {
+                val left = left.known() ?: return false
+                val right = right.known() ?: return false
+                return left.charging != right.charging
+            }
     }
 }
+
+/** Null for a level that is missing. */
+internal fun BatteryReading?.known() = this?.takeUnless { it.isUnknown }
 
 enum class LowPart { AirPods, Case }
 

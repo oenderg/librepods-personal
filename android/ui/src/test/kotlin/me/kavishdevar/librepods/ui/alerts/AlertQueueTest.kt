@@ -115,6 +115,23 @@ class AlertQueueTest {
     }
 
     @Test
+    fun aWarningThatIsNotTrueAsItComesIsDropped() {
+        assertNull(queue.offer(request(low(LowPart.Case, 20), stillTrue = { false })))
+        assertNull(shown)
+        canSee = false
+        assertNull(queue.offer(request(low(LowPart.Case, 20), stillTrue = { false })))
+        assertFalse(queue.isHolding)
+    }
+
+    @Test
+    fun aMissingLevelDoesNotPartTheAirPods() {
+        val charging = BatteryReading(90, BatteryCharge.Charging)
+        assertFalse(open(90).copy(left = null, right = charging).isSplit)
+        assertFalse(open(90).copy(left = charging, right = null).isSplit)
+        assertTrue(open(90).copy(right = charging).isSplit)
+    }
+
+    @Test
     fun buttonsFollowTheMode() {
         queue.offer(request(connected.copy(modes = modes(ListeningMode.Transparency)), AlertForm.Banner))
         assertTrue(queue.follow(device.id, modes(ListeningMode.NoiseCancellation))!!.inPlace)

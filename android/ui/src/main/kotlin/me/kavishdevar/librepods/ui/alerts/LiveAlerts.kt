@@ -85,7 +85,11 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         val post = queue.offer(AlertRequest(shaped, stillTrue, onShown))
         post?.let(::post)
         checkHeld()
-        return if (post != null) Outcome.Shown else Outcome.Waiting
+        return when {
+            post != null -> Outcome.Shown
+            isLow && !stillTrue() -> Outcome.Dropped
+            else -> Outcome.Waiting
+        }
     }
 
     /** The open case changed, see [AlertQueue.updateCase]. */

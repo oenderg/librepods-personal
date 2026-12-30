@@ -1924,6 +1924,7 @@ class LibrePodsService: Service() {
                         audioYieldedToOtherDevice.remove(mac)
                         speakerVolumeJob?.cancel()
                         reportAudioCategorySoon()
+                        (devices.value[mac] as? AppleDevice)?.let { alerts?.checkConnected(it) }
                     }
                 } else {
                     if (audioYieldedToOtherDevice.isNotEmpty()) {
@@ -2511,6 +2512,7 @@ class LibrePodsService: Service() {
                             )
                             speakerVolumeJob?.cancel()
                             reportAudioCategorySoon()
+                            alerts?.checkConnected(device)
                             clearYieldedAudioStrategies()
                             if (!hasActiveA2dpDevice()) setActiveAudioDevice(device.bluetoothDevice)
                         }

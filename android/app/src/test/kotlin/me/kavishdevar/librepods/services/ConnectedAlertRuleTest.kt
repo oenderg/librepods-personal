@@ -52,6 +52,14 @@ class ConnectedAlertRuleTest {
     }
 
     @Test
+    fun dueAsAHandoverEndsAndNotAgainWithTheNextBudMove() {
+        update(0, handedOver = true)
+        assertTrue(update(30_000))
+        // One of two taken out: the other is still in
+        assertFalse(update(60_000))
+    }
+
+    @Test
     fun aTakeoverSaysItInstead() {
         update(0, handedOver = true)
         rule.takenOver()

@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui.alerts
 
+import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningModeState
 
 /**
@@ -20,7 +21,8 @@ class AlertPost(val request: AlertRequest, val inPlace: Boolean)
 /**
  * One alert shows at a time, and a newer one replaces it. A low battery warning is the exception: it waits for its
  * turn and isn't cut short, so that it's never lost behind another one. It's also kept back while its pill couldn't be
- * seen, see [canSee] and [release].
+ * seen, see [canSee] and [release]. One that isn't true when it comes is dropped: levels also arrive from a closed case
+ * that isn't connected.
  */
 class AlertQueue(private val canSee: () -> Boolean = { true }) {
     var showing: AlertRequest? = null
@@ -39,6 +41,7 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
     fun offer(request: AlertRequest): AlertPost? {
         val new = request.shaped.alert
         if (new is LiveAlert.LowBattery) {
+            if (!request.stillTrue()) return null
             unseen.removeAll { new.isSameWarning(it.shaped.alert) }
             if (!canSee()) {
                 lows.removeAll { new.isSameWarning(it.shaped.alert) }
@@ -92,13 +95,19 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
         if (next.isCaseOf(new.device.id)) next = request
         val old = showing?.shaped?.alert
         if (old !is LiveAlert.CaseOpen || old.device.id != new.device.id) return null
-        val kept = new.copy(left = new.left ?: old.left, right = new.right ?: old.right, case = new.case ?: old.case)
+        val kept = new.copy(
+            left = new.left.known() ?: old.left,
+            right = new.right.known() ?: old.right,
+            case = new.case.known() ?: old.case,
+        )
         return if (kept.needsRedraw(old)) update(request.with(kept)) else null
     }
 
     private fun LiveAlert.CaseOpen.needsRedraw(old: LiveAlert.CaseOpen) =
         left?.charging != old.left?.charging || right?.charging != old.right?.charging ||
-            old.left == null && left != null || old.right == null && right != null || old.case == null && case != null
+            appears(old.left, left) || appears(old.right, right) || appears(old.case, case)
+
+    private fun appears(old: BatteryReading?, new: BatteryReading?) = old.known() == null && new.known() != null
 
     private fun AlertRequest?.isCaseOf(deviceId: String) =
         this?.shaped?.alert.let { it is LiveAlert.CaseOpen && it.device.id == deviceId }
