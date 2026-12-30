@@ -491,12 +491,7 @@ class BLEManager(
             val previousState = device.state.value
             // The connection state of an advert that arrives after a newer one is out of date. The lid has its own order.
             val isNewest = newestAdvert.take(publicMac, heardAt)
-            // An advert with no AirPod charging says nothing of the lid's count, such as from one outside the case
-            val isCurrentLid = if (caseCanBeOpen) {
-                lidOrder.take(publicMac, sender, primaryLeft, lid, heardAt)
-            } else {
-                !lidOrder.isReplaced(publicMac, sender, heardAt)
-            }
+            val newLid = lidOrder.read(publicMac, sender, lid, caseCanBeOpen, heardAt)
 
             val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
@@ -540,20 +535,18 @@ class BLEManager(
                 Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: $state (0x${data[10].toHexString()})")
             }
 
-            if (previousState.caseLidOpen != lidOpen) {
-                // Without an address. The AirPod that sends is the primary one.
-                val heard = "lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
-                    "from the ${if (primaryLeft) "left" else "right"} AirPod, inCase=$thisInCase, canBeOpen=$caseCanBeOpen"
-                if (isCurrentLid) {
-                    device.updateState {
-                        it.copy(
-                            caseLidOpen = lidOpen
-                        )
-                    }
-                    Log.d(TAG, "case lid open changed: $lidOpen ($heard)")
-                } else {
-                    Log.d(TAG, "older advert with case lid open $lidOpen ignored ($heard)")
+            if (newLid != null && previousState.caseLidOpen != newLid) {
+                device.updateState {
+                    it.copy(
+                        caseLidOpen = newLid
+                    )
                 }
+                // Without an address. The AirPod that sends is the primary one.
+                Log.d(
+                    TAG,
+                    "case lid open changed: $newLid (lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
+                        "from the ${if (primaryLeft) "left" else "right"} AirPod, inCase=$thisInCase, canBeOpen=$caseCanBeOpen)"
+                )
             }
 
             if (device.metadata.value.color != color) {

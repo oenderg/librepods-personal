@@ -6,8 +6,11 @@ import me.kavishdevar.librepods.core.bluetooth.MacAddress
 // nearby (e.g. connected to another device) doesn't wake the phone several times a second.
 private const val SCREEN_OFF_REPORT_DELAY_MS = 5_000L
 
-// After this long without a current lid value, the next one is taken, whatever it says
+// A sender not heard for this long is forgotten: what it says next is its first value
 private const val LID_FORGET_MS = 30_000L
+
+// For this long after an AirPod in the case said open, one without that knowledge doesn't close the lid
+private const val LID_STILL_OPEN_MS = 3_000L
 
 // The old default and the steps below it
 private const val AT_ONCE_UP_TO_MS = 250L
@@ -34,57 +37,48 @@ internal class NewestAdvert {
 }
 
 /**
- * Which adverts say something current about the lid of each pair. The lid byte has bit 3 set while closed and counts the
- * openings in bits 0 to 2, so count and lid together only go forward, around a circle of 16. Old signals arrive late,
- * also with a new time, and only this tells them apart. The count starts over with new sender addresses, which the two
- * AirPods take at about the same time.
+ * What adverts say about the lid of each pair. The lid byte has bit 3 set while closed and counts the openings in bits 0
+ * to 2. Each AirPod counts for itself and takes new addresses when it likes, so there is one order per sender address:
+ * the lid changes only as a sender steps forward, up to 7 steps around a circle of 16, or says its first. A repeat or an
+ * old value changes nothing, so an AirPod still saying closed can't undo the other one's open.
  */
 internal class LidOrder {
-    private class Lid(var value: Int, var at: Long) {
-        /** The address of each AirPod that the current count comes from, by whether it's the left one. */
-        val senders = mutableMapOf<Boolean, MacAddress>()
+    private class Heard(var value: Int, var at: Long)
 
-        /** Addresses from before the count started over. */
-        val replaced = LinkedHashSet<MacAddress>()
-    }
+    private val senders = mutableMapOf<MacAddress, Heard>()
 
-    private val lids = mutableMapOf<MacAddress, Lid>()
-
-    /** Whether [sender] is an address from before the count started over, so what it says is old. */
-    @Synchronized
-    fun isReplaced(pair: MacAddress, sender: MacAddress, heardAt: Long): Boolean {
-        val lid = lids[pair] ?: return false
-        return heardAt - lid.at < LID_FORGET_MS && sender in lid.replaced
-    }
+    /** When an AirPod that knows of the case last said open, by pair. */
+    private val saidOpen = mutableMapOf<MacAddress, Long>()
 
     /**
-     * False if [byte] is old. Up to 7 steps ahead is newer, the rest of the circle isn't. A new address for an AirPod
-     * that already has one starts the count over, the first address of the other AirPod has to fit it.
+     * Whether this advert opens (true) or closes (false) the lid, or null if it changes nothing. [fromCase] with an
+     * AirPod charging: without one the advert doesn't know the count, and says closed.
      */
     @Synchronized
-    fun take(pair: MacAddress, sender: MacAddress, isLeft: Boolean, byte: Int, heardAt: Long): Boolean {
+    fun read(pair: MacAddress, sender: MacAddress, byte: Int, fromCase: Boolean, heardAt: Long): Boolean? {
+        if (!fromCase) {
+            // Taking one AirPod out: the one still in the case knows better
+            val open = saidOpen[pair]
+            return if (open != null && heardAt - open < LID_STILL_OPEN_MS) null else false
+        }
+        senders.values.removeAll { heardAt - it.at >= LID_FORGET_MS }
         val value = (byte and 0x07) * 2 + ((byte shr 3) and 0x01)
-        val lid = lids[pair]
-        if (lid == null || heardAt - lid.at >= LID_FORGET_MS) {
-            lids[pair] = Lid(value, heardAt).also { it.senders[isLeft] = sender }
-            return true
+        val isOpen = byte and 0x08 == 0
+        val before = senders[sender]
+        val step = before == null || (value - before.value) and 0x0F in 1..7
+        if (before != null) {
+            before.at = heardAt
+            if (step) before.value = value
+            if (!step && value != before.value) return null
+        } else {
+            if (senders.size >= MAX_SENDERS) senders.remove(senders.minBy { it.value.at }.key)
+            senders[sender] = Heard(value, heardAt)
         }
-        if (sender in lid.replaced) return false
-        val isKnown = sender in lid.senders.values
-        if (!isKnown && isLeft in lid.senders) {
-            lid.replaced += lid.senders.values
-            while (lid.replaced.size > MAX_REPLACED) lid.replaced.remove(lid.replaced.first())
-            lid.senders.clear()
-        } else if ((value - lid.value) and 0x0F > 7) {
-            return false
-        }
-        lid.senders[isLeft] = sender
-        lid.value = value
-        lid.at = heardAt
-        return true
+        if (isOpen) saidOpen[pair] = heardAt else if (step) saidOpen.remove(pair)
+        return isOpen.takeIf { step }
     }
 
     private companion object {
-        const val MAX_REPLACED = 8
+        const val MAX_SENDERS = 8
     }
 }

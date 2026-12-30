@@ -45,6 +45,10 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
   - Made `start()`/`stop()` idempotent and restarted `connectionTimeoutJob` cleanly.
   - Guarded `flushPendingScanResults` behind `reportDelay > 0L`.
   - Added a 128-entry LRU case-advert decryption cache, caps on `rejectedRandomMac` (512) and `rpasByPublicMac` (16/device), and a `data.size < 16` bounds check.
+- **The case lid is noticed at once (screen on):**
+  - Each scan result comes on its own instead of in bundles, which Android handed over only about every 3 s. *Report Delay* starts at 0; a saved value up to 250 ms counts as 0.
+  - The scan is passive (`SCAN_TYPE_PASSIVE`, Android 17 and later): with an active scan and no bundles, Android skips scannable adverts and hands over only their scan response, so no AirPod was heard. The case's adverts aren't scannable and got through.
+  - The lid byte has bit 3 set while closed and counts the openings in bits 0 to 2. Each AirPod counts for itself and takes new addresses on its own, so `LidOrder` keeps one order per sender address: only a step forward, or a sender's first value, sets the lid. An advert with no AirPod charging says closed, but not within 3 s after one in the case said open (one AirPod taken out). With the screen off the scan is bundled as before.
 - **Slower BLE scan while the screen is off:**
   - The always-on scan used to run in `BALANCED` mode nonstop, overnight included. 30 s after the screen turns off it now switches to `LOW_POWER` and batches results for at least 5 s (`BLEManager.setScreenOff()`), and switches back as soon as the screen turns on. A user choice of `LOW_POWER` or lower is left as is.
   - While the slower scan runs (and for 10 s after), a device stays "nearby" for 15 s without adverts instead of 5 s, so it doesn't flicker away between scan windows and trigger reconnect logic.
