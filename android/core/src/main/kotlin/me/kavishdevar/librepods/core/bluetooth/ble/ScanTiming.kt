@@ -33,10 +33,6 @@ internal class NewestAdvert {
     }
 }
 
-/** Whether Apple's manufacturer data is a proximity message of an AirPod or of the case, the only ones read. */
-internal fun isAirPodsOrCaseAdvert(data: ByteArray): Boolean =
-    data.size > 2 && data[0] == 0x07.toByte() && (data[2] == 0x01.toByte() || data[2] == 0x06.toByte())
-
 /**
  * Which adverts say something current about the lid of each pair. The lid byte has bit 3 set while closed and counts the
  * openings in bits 0 to 2, so count and lid together only go forward, around a circle of 16. Old signals arrive late,

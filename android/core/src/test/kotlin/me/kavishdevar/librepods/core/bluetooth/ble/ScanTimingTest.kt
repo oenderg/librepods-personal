@@ -115,14 +115,4 @@ class ScanTimingTest {
         val lid = lidAfter(left(1, 0x55, 0), left(1, 0x59, 29_999), left(1, 0x59, 30_000))
         assertEquals(listOf("open", "open", "closed"), lid)
     }
-
-    @Test
-    fun onlyAirPodsAndCaseMessagesAreRead() {
-        fun data(vararg bytes: Int) = ByteArray(bytes.size) { bytes[it].toByte() }
-        assertTrue(isAirPodsOrCaseAdvert(data(0x07, 0x19, 0x01)))
-        assertTrue(isAirPodsOrCaseAdvert(data(0x07, 0x11, 0x06)))
-        assertFalse(isAirPodsOrCaseAdvert(data(0x07, 0x19, 0x07)))
-        assertFalse(isAirPodsOrCaseAdvert(data(0x10, 0x19, 0x01)))
-        assertFalse(isAirPodsOrCaseAdvert(data(0x07, 0x19)))
-    }
 }

@@ -8,6 +8,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -204,6 +205,13 @@ class BLEManager(
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
             .setReportDelay(delayMs)
+            .apply {
+                // With the screen on, results come one by one. From Android 17 an active scan then hands over only the
+                // scan response of a scannable advert, and the AirPods' adverts are scannable.
+                if (!screenOff && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                    setScanType(ScanSettings.SCAN_TYPE_PASSIVE)
+                }
+            }
             .build()
 
         val budsFilter = ScanFilter.Builder()
@@ -222,14 +230,8 @@ class BLEManager(
             )
             .build()
 
-        // Without bundles only the second of two filters applied (measured 2026-12-31), so then one for both
-        val proximityFilter = ScanFilter.Builder()
-            .setManufacturerData(0x004C, byteArrayOf(0x07), byteArrayOf(0xFF.toByte()))
-            .build()
-        val filters = if (screenOff) listOf(budsFilter, chargingCaseFilter) else listOf(proximityFilter)
-
         try {
-            bleScanner.startScan(filters, scanSettings, scanCallback)
+            bleScanner.startScan(listOf(budsFilter, chargingCaseFilter), scanSettings, scanCallback)
             isScanning = true
             Log.i(TAG, "started BLE scan: mode=$mode, delay=$delayMs (settings $scanMode/$reportDelay, screenOff=$screenOff)")
         } catch (e: Exception) {
@@ -363,8 +365,6 @@ class BLEManager(
         if (isRejected) return
 
         val manufacturerData = result.scanRecord?.getManufacturerSpecificData(0x004C) ?: return
-        // The screen-on filter lets other proximity messages through
-        if (!isAirPodsOrCaseAdvert(manufacturerData)) return
 
         // Results can be delivered late, in batches: this is when the advert was received
         val heardAt = result.timestampNanos / 1_000_000
