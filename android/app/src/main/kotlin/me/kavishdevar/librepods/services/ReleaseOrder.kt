@@ -1,0 +1,40 @@
+package me.kavishdevar.librepods.services
+
+/**
+ * The order of LibrePods' changes to the AirPods' audio profiles: turning them off (both buds out, or a hold) and
+ * whatever turns them back on (a bud going in, the link ending) run one at a time, each to its end. Written from
+ * proxy callbacks, a "0" could land after the restore that should have undone it, and nothing turned the profiles on
+ * again. [released] holds the AirPods whose profiles LibrePods turned off.
+ */
+internal class ReleaseOrder<K>(private val released: MutableSet<K>) {
+    val lock = Any()
+
+    /**
+     * Marks [key] and runs [turnOff], unless that isn't [wanted] anymore. The mark goes first: the disconnect this
+     * causes isn't the user's.
+     */
+    fun release(key: K, wanted: () -> Boolean, turnOff: () -> Unit): Boolean = synchronized(lock) {
+        wanted().also {
+            if (it) {
+                released.add(key)
+                turnOff()
+            }
+        }
+    }
+
+    /** Ends a release, if there is one: the mark off and [turnOn]. */
+    fun end(key: K, turnOn: () -> Unit): Boolean = synchronized(lock) {
+        released.remove(key).also { if (it) turnOn() }
+    }
+
+    /** The phone is to use them: any mark off and [turnOn]. */
+    fun allow(key: K, turnOn: () -> Unit) = synchronized(lock) {
+        released.remove(key)
+        turnOn()
+    }
+
+    /** After a "0" written from a callback, which can land late: [turnOn] if the release it belongs to is over. */
+    fun undoIfOver(key: K, turnOn: () -> Unit) = synchronized(lock) {
+        if (key !in released) turnOn()
+    }
+}

@@ -134,6 +134,8 @@ private const val CLAIM_AFTER_A2DP_CONNECT_MS = 10_000L
 private const val REJOIN_AUDIO_TIMEOUT_MS = 15_000L
 // The AirPods say who plays right after AACP connects; a claim without playing waits for that
 private const val CLAIM_SETTLE_MS = 1_000L
+// Far longer than a profile proxy takes to come and run its callback
+private const val LATE_POLICY_MS = 2_000L
 // Playback changes come in bursts (a track change, a pause right before a play); report once they settle
 private const val CATEGORY_SETTLE_MS = 1_000L
 // Media that just asked for the AirPods counts as playing before Android says it does
@@ -332,6 +334,7 @@ class LibrePodsService: Service() {
     private val aclDroppedAt = ConcurrentHashMap<MacAddress, Long>()
 
     private val pendingAudioReleaseChecks = ConcurrentHashMap<MacAddress, Job>()
+    private val releases = ReleaseOrder(audioReleasedByLibrePods)
 
     // AirPods connected to as their case opened, audio held back until they're used (see holdAudio). Always in
     // audioReleasedByLibrePods too.
@@ -339,8 +342,6 @@ class LibrePodsService: Service() {
     private val holdJobs = ConcurrentHashMap<MacAddress, Job>()
     // Why each pair's last link ended, since the current hold began
     private val dropReasons = ConcurrentHashMap<MacAddress, Int>()
-    // A hold starts and ends in this one order: a policy turned off can't come after the one that turns it back on
-    private val holdLock = Any()
 
     // The phone's place on each pair of AirPods (see OwnSpot). onDeviceDisconnected keeps it on purpose.
     private val ownSpots = ConcurrentHashMap<MacAddress, OwnSpot>()
@@ -624,9 +625,8 @@ class LibrePodsService: Service() {
             }.getOrNull() ?: return@launch
             if (policy != 0) return@launch // CONNECTION_POLICY_FORBIDDEN (hidden constant)
             Log.i(TAG, "Buds are worn but Media audio is off for ${device.macAddress.toRedactedString()} (left over from taking them out); turning it back on")
-            audioReleasedByLibrePods.remove(device.macAddress)
             noteAudioRequest(device.macAddress)
-            device.enableAudio()
+            allowAudio(device)
             device.connectA2dp()
         }
     }
@@ -647,7 +647,7 @@ class LibrePodsService: Service() {
      * disconnecting. False, with nothing changed, if it couldn't.
      */
     private fun holdAudio(device: AppleDevice): Boolean {
-        synchronized(holdLock) {
+        synchronized(releases.lock) {
             val proxies = listOf(a2dpProxy ?: return false, headsetProxy ?: return false)
             val mac = device.macAddress
             if (!holdsAtCaseOpen(device.state.value.componentState)) return false
@@ -677,7 +677,7 @@ class LibrePodsService: Service() {
      * [quietly].
      */
     private fun endHold(device: AppleDevice, why: String, quietly: Boolean = false): Boolean {
-        synchronized(holdLock) {
+        synchronized(releases.lock) {
             val mac = device.macAddress
             if (!heldAtCaseOpen.remove(mac)) return false
             audioReleasedByLibrePods.remove(mac)
@@ -791,6 +791,65 @@ class LibrePodsService: Service() {
             endHold(device, "disconnected in LibrePods", quietly = true)
         }
         device.disconnect()
+    }
+
+    /**
+     * Turns Media audio / Phone calls off and disconnects them for AirPods whose buds are both out (Disconnect When
+     * Not Wearing), in one step with the mark: a dropped link or a bud going back in comes either before it or after.
+     * Without the profile proxies it takes [Device.disableAudio]'s callbacks, checked on afterwards.
+     */
+    private fun releaseAudio(device: Device<*, *, *>) {
+        val bluetoothDevice = device.bluetoothDevice
+        // Not wanted anymore once the audio is gone: a link that dropped has had its restore
+        releases.release(device.macAddress, wanted = { isAudioConnected(bluetoothDevice) != false }) {
+            val a2dp = a2dpProxy
+            val headset = headsetProxy
+            if (a2dp == null || headset == null) {
+                device.disableAudio()
+                device.disconnectAudio()
+                undoLateRelease(device)
+                return@release
+            }
+            // As Device.disableAudio and disconnectAudio do it: A2DP is left alone if it's already disconnected
+            val off = listOfNotNull(
+                a2dp.takeIf { runCatching { it.getConnectionState(bluetoothDevice) != BluetoothProfile.STATE_DISCONNECTED }.getOrDefault(true) },
+                headset
+            )
+            off.forEach { proxy ->
+                runCatching { setPolicy(proxy, bluetoothDevice, 0) }
+                    .onFailure { Log.w(TAG, "couldn't turn a profile off", it) }
+            }
+            listOf(a2dp, headset).forEach { proxy ->
+                runCatching { proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(proxy, bluetoothDevice) }
+                    .onFailure { Log.w(TAG, "couldn't disconnect a profile", it) }
+            }
+            Log.i(TAG, "Turned Media audio / Phone calls off for ${device.macAddress.toRedactedString()}")
+        }
+    }
+
+    /** Turns the profiles on for AirPods the phone is to use, as [Device.enableAudio] does, but before returning. */
+    private fun allowAudio(device: Device<*, *, *>) {
+        releases.allow(device.macAddress) {
+            val proxies = listOfNotNull(a2dpProxy, headsetProxy)
+            if (proxies.size < 2) {
+                device.enableAudio()
+            } else {
+                // Also where the policy is on already: writing it is what makes Android connect
+                proxies.forEach { proxy ->
+                    runCatching { setPolicy(proxy, device.bluetoothDevice, 100) }
+                        .onFailure { Log.w(TAG, "couldn't turn a profile on", it) }
+                }
+            }
+        }
+    }
+
+    private fun undoLateRelease(device: Device<*, *, *>) {
+        serviceCoroutineScope.launch {
+            delay(LATE_POLICY_MS)
+            releases.undoIfOver(device.macAddress) {
+                (device as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = false) }
+            }
+        }
     }
 
     /**
@@ -1569,9 +1628,8 @@ class LibrePodsService: Service() {
         ) {
             Log.i(TAG, "Phone started media playback while wearing ${connectedApple.macAddress.toRedactedString()} but A2DP is disconnected; re-enabling audio")
             endHold(connectedApple, "this phone plays media")
-            audioReleasedByLibrePods.remove(connectedApple.macAddress)
             noteAudioRequest(connectedApple.macAddress)
-            connectedApple.enableAudio()
+            allowAudio(connectedApple)
             connectedApple.connectA2dp()
             setActiveAudioDevice(connectedApple.bluetoothDevice)
         } else if (wasYielded || audioConnected == true) {
@@ -1743,7 +1801,7 @@ class LibrePodsService: Service() {
         audioDisconnectingDevices.remove(mac)
         (devices.value[mac] as? AppleDevice)?.let { endHold(it, "the link ended", quietly = true) }
         // This can run before the connection's own observer sees the drop, which then finds nothing to restore
-        if (audioReleasedByLibrePods.remove(mac)) {
+        releases.end(mac) {
             (devices.value[mac] as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = true) }
         }
         audioRequestedAt.remove(mac)
@@ -1970,7 +2028,7 @@ class LibrePodsService: Service() {
         val aacpUuid = ParcelUuid.fromString("74ec2172-0bad-4d01-8f77-997b2be0722a")
         // Media audio / Phone calls left off from a previous run (buds were out when the app or phone restarted):
         // with them off, Android can't connect the AirPods and LibrePods doesn't attach either.
-        synchronized(holdLock) {
+        synchronized(releases.lock) {
             adapter.bondedDevices
                 .filter { it.uuids?.contains(aacpUuid) == true && !isHeld(MacAddress(it.address)) }
                 .forEach { restoreAudioProfilePolicies(it, "startup") }
@@ -2274,9 +2332,7 @@ class LibrePodsService: Service() {
                             // Turning the profiles off is only meant for this connection (buds out of the ears);
                             // left off, the next connection can't bring audio up on its own.
                             endHold(device, "the link ended", quietly = true)
-                            if (audioReleasedByLibrePods.remove(device.macAddress)) {
-                                restoreAfterRelease(device, onlyQuietly = false)
-                            }
+                            releases.end(device.macAddress) { restoreAfterRelease(device, onlyQuietly = false) }
                         }
                     }
                 }
@@ -3285,9 +3341,8 @@ class LibrePodsService: Service() {
                         false
                     }
                     (device as? AppleDevice)?.let { endHold(it, "a bud went in") }
-                    audioReleasedByLibrePods.remove(device.macAddress)
                     noteAudioRequest(device.macAddress)
-                    device.enableAudio()
+                    allowAudio(device)
                     device.connectA2dp()
                     justEnabledA2dp = true
 
@@ -3342,11 +3397,10 @@ class LibrePodsService: Service() {
                         "Disconnecting audio for device ${device.macAddress.toRedactedString()} because user took out all components and disconnectWhenNotWearing is true"
                     )
                     audioYieldedToOtherDevice.remove(device.macAddress)
-                    audioReleasedByLibrePods.add(device.macAddress)
-                    reportAudioCategorySoon()
                     clearYieldedAudioStrategies()
-                    device.disableAudio()
-                    device.disconnectAudio()
+                    releaseAudio(device)
+                    // After the mark: this phone then says it has given them up
+                    reportAudioCategorySoon()
                     scheduleRestoreSpeakerVolume()
                 }
             }
