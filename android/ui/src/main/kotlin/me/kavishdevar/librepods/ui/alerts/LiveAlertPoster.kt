@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui.alerts
 
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -27,6 +28,9 @@ import org.json.JSONObject
 internal class LiveAlertPoster(private val context: Context, private val intents: LiveAlertIntents) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private var id = 0
+
+    /** Whether the case that is showing has its AirPods apart. */
+    private var caseSplit = false
 
     init {
         createChannels()
@@ -164,21 +168,23 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             .setColor(UndoColor)
             .setOngoing(true)
             .setLocalOnly(true)
-            // An update of the open case opens its card again
-            .setOnlyAlertOnce(isPill || inPlace && alert !is LiveAlert.CaseOpen)
+            .setOnlyAlertOnce(isPill || inPlace)
             // In case the app is stopped before it takes the alert down
             .setTimeoutAfter(shaped.duration.inWholeMilliseconds + TimeoutSlackMillis)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) builder.setShortCriticalText(content.chip)
 
         val extras = Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
-            putString("oplusLiveAlertOptions", options(shaped))
+            val options = options(shaped)
+            putString("oplusLiveAlertOptions", options)
+            // System UI replaces the type in the options with its own, which closes after 3 s. This one it leaves alone.
+            if (alert is LiveAlert.CaseOpen) putString("oplusLiveAlertAppConfig", options)
             putString("oplus.livealert.capsule", capsule())
             val cardKey = if (alert is LiveAlert.CaseOpen) CaseCardKey else CardKey
             putString("oplus.livealert.card", card(alert, buttons, activeMode, cardKey))
             putParcelable(ImageKey, pillImage)
             putParcelable(TrailingKey, content.trailing)
-            putParcelable(cardKey, if (alert is LiveAlert.CaseOpen) caseViews(alert) else cardViews(content))
+            putParcelable(cardKey, if (alert is LiveAlert.CaseOpen) caseViews(alert, inPlace) else cardViews(content))
         }
 
         if (alert is LiveAlert.Moved) {
@@ -221,38 +227,56 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         }
     }
 
-    /** The open case, with a column for each place: both AirPods or each one, and the case. */
-    private fun caseViews(alert: LiveAlert.CaseOpen) = RemoteViews(context.packageName, R.layout.lpui_alert_case_card).apply {
-        fun column(image: Int, ring: Int, level: Int, picture: Int, reading: BatteryReading?) {
-            setImageViewResource(image, picture)
-            val known = reading?.takeUnless { it.isUnknown }
-            setImageViewBitmap(ring, batteryRingBitmap(known ?: BatteryReading(0), AlertRing.Case))
-            setTextViewText(level, known?.let { context.getString(R.string.lpui_alert_percent, it.percent) }.orEmpty())
-        }
+    /**
+     * The open case. An update builds the card anew, so a layout in which the AirPods have just parted or met starts
+     * where the one before it ended, and moves from there.
+     */
+    private fun caseViews(alert: LiveAlert.CaseOpen, inPlace: Boolean): RemoteViews {
         val split = alert.isSplit
-        setTextViewText(R.id.lpui_case_title, alert.device.name)
-        column(
-            R.id.lpui_case_first_image,
-            R.id.lpui_case_first_ring,
-            R.id.lpui_case_first_level,
-            if (split) alert.device.left else alert.device.pods,
-            if (split) alert.left else listOfNotNull(alert.left, alert.right).minByOrNull { it.percent },
+        val moves = inPlace && split != caseSplit && ValueAnimator.areAnimatorsEnabled()
+        caseSplit = split
+
+        fun views(layout: Int) = RemoteViews(context.packageName, layout)
+        fun level(layout: Int, reading: BatteryReading?) = views(layout).apply {
+            val known = reading?.takeUnless { it.isUnknown }
+            setImageViewBitmap(R.id.lpui_case_ring, batteryRingBitmap(known ?: BatteryReading(0), AlertRing.Case))
+            setTextViewText(R.id.lpui_case_level, known?.let { context.getString(R.string.lpui_alert_percent, it.percent) }.orEmpty())
+        }
+
+        val card = views(R.layout.lpui_alert_case_card)
+        card.setTextViewText(R.id.lpui_case_title, alert.device.name)
+
+        val pods = views(
+            when {
+                alert.device.overEar -> R.layout.lpui_case_pods_single
+                split -> if (moves) R.layout.lpui_case_pods_parting else R.layout.lpui_case_pods_apart
+                else -> if (moves) R.layout.lpui_case_pods_joining else R.layout.lpui_case_pods_joined
+            },
         )
-        setViewVisibility(R.id.lpui_case_second, if (split) View.VISIBLE else View.GONE)
-        if (split) {
-            column(
-                R.id.lpui_case_second_image,
-                R.id.lpui_case_second_ring,
-                R.id.lpui_case_second_level,
-                alert.device.right,
-                alert.right,
-            )
+        pods.setImageViewResource(R.id.lpui_case_left_image, if (alert.device.overEar) alert.device.pods else alert.device.left)
+        if (!alert.device.overEar) pods.setImageViewResource(R.id.lpui_case_right_image, alert.device.right)
+        card.addView(R.id.lpui_case_pods, pods)
+
+        val levels = if (split) {
+            listOf(level(R.layout.lpui_case_level_left, alert.left), level(R.layout.lpui_case_level_right, alert.right))
+        } else {
+            listOf(level(R.layout.lpui_case_level, listOfNotNull(alert.left, alert.right).minByOrNull { it.percent }))
         }
+        if (moves) {
+            val fade = views(R.layout.lpui_case_fade)
+            levels.forEach { fade.addView(R.id.lpui_case_fade, it) }
+            card.addView(R.id.lpui_case_levels, fade)
+        } else {
+            levels.forEach { card.addView(R.id.lpui_case_levels, it) }
+        }
+
         val case = alert.device.case
-        setViewVisibility(R.id.lpui_case_box, if (case == null) View.GONE else View.VISIBLE)
+        card.setViewVisibility(R.id.lpui_case_box, if (case == null) View.GONE else View.VISIBLE)
         if (case != null) {
-            column(R.id.lpui_case_box_image, R.id.lpui_case_box_ring, R.id.lpui_case_box_level, case, alert.case)
+            card.setImageViewResource(R.id.lpui_case_box_image, case)
+            card.addView(R.id.lpui_case_box_level, level(R.layout.lpui_case_level, alert.case))
         }
+        return card
     }
 
     /** The status bar only: no row of its own in the notification shade, nothing on the lock screen. */
@@ -265,10 +289,14 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         .toString()
 
     /**
-     * A banner's card opens and closes into the pill after three seconds. ColorOS 17 turns the longer types, five
-     * seconds (12) and "stays open" (13), into this one for an app like this.
+     * A banner's card opens and closes into the pill after three seconds: ColorOS 17 gives every notification that type
+     * whatever the options say. The open case is to stay until it is closed, see [build].
      */
-    private fun remindType(shaped: ShapedAlert) = if (shaped.form == AlertForm.Pill) RemindNone else RemindCard
+    private fun remindType(shaped: ShapedAlert) = when {
+        shaped.form == AlertForm.Pill -> RemindNone
+        shaped.alert is LiveAlert.CaseOpen -> RemindStays
+        else -> RemindCard
+    }
 
     private fun capsule(): String {
         fun icon(key: String) = JSONObject().put(
@@ -328,5 +356,6 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         const val PillShape = "2"
         const val RemindNone = 0
         const val RemindCard = 11
+        const val RemindStays = 13
     }
 }
