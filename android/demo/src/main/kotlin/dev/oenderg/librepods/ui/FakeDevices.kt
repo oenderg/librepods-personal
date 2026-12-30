@@ -84,7 +84,7 @@ internal class FakeDevices(
         if (state.devices.size == 1) {
             // Keep one device to play with
             update(deviceId) {
-                it.copy(connection = DeviceConnectionState.Offline, lastConnectedLabel = "Last connected just now")
+                it.withConnection(DeviceConnectionState.Offline).copy(lastConnectedLabel = "Last connected just now")
             }
             return
         }
@@ -175,12 +175,27 @@ internal class FakeDevices(
 
 private fun DeviceUiState.withConnection(connection: DeviceConnectionState) = copy(
     connection = connection,
+    // As in LibrePods: levels nothing was heard of for a while stay, in gray
+    battery = when {
+        connection == DeviceConnectionState.Offline -> battery.withStale(true)
+        this.connection == DeviceConnectionState.Offline -> battery.withStale(false)
+        else -> battery
+    },
     lastConnectedLabel = when (connection) {
         DeviceConnectionState.Connected -> "Connected now"
         DeviceConnectionState.Nearby -> "Nearby"
         DeviceConnectionState.Offline -> "Offline"
     },
 )
+
+private fun DeviceBattery.withStale(stale: Boolean) = DeviceBattery(
+    left = left?.withStale(stale),
+    right = right?.withStale(stale),
+    case = case?.withStale(stale),
+    headset = headset?.withStale(stale),
+)
+
+private fun BatteryReading.withStale(stale: Boolean) = copy(charge = if (stale) BatteryCharge.None else charge, stale = stale)
 
 private fun charging(percent: Int) = BatteryReading(percent, BatteryCharge.Charging)
 private fun optimized(percent: Int) = BatteryReading(percent, BatteryCharge.Optimized)
@@ -324,7 +339,7 @@ private val InitialDevices = listOf(
         ),
         connection = DeviceConnectionState.Offline,
         lastConnectedLabel = "4 days ago",
-        battery = DeviceBattery(headset = BatteryReading(52)),
+        battery = DeviceBattery(headset = BatteryReading(52, stale = true)),
         listeningMode = InitialListening,
         conversationAwareness = true,
         equalizer = EqualizerState(),

@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.services
 
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.devices.BATTERY_CURRENT_MS
 import me.kavishdevar.librepods.core.devices.Battery
 import me.kavishdevar.librepods.core.devices.BatteryComponent
 import me.kavishdevar.librepods.core.devices.BatterySource
@@ -9,6 +10,8 @@ import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
+import me.kavishdevar.librepods.core.devices.ageFromLinkEnd
+import me.kavishdevar.librepods.core.devices.expired
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,6 +91,24 @@ class ChargingNotificationsTest {
         update(left(100, old), right(100, old), places = stored)
         update(left(100, BatteryStatus.CHARGING), right(100, old), places = stored)
         assertTrue(news().isEmpty())
+    }
+
+    @Test
+    fun theEndOfTheLinkNeitherShowsNorHidesANotice() {
+        val low = setOf(left(20), right(60), case(18))
+        val full = setOf(left(100, BatteryStatus.CHARGING), right(100, BatteryStatus.CHARGING), case(60))
+        val other = MacAddress("00:00:00:00:00:02")
+        notifications.update(pair, low, worn)
+        notifications.update(other, full, stored)
+        assertEquals(3, news().size)
+
+        for ((address, levels, places) in listOf(Triple(pair, low, worn), Triple(other, full, stored))) {
+            val ended = levels.ageFromLinkEnd(1_000)
+            notifications.update(address, ended, places)
+            notifications.update(address, ended.expired(1_000 + BATTERY_CURRENT_MS + 1, aacpLinkUp = false), places)
+        }
+        assertTrue(news().isEmpty())
+        assertTrue(hidden.isEmpty())
     }
 
     @Test

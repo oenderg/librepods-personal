@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.core.bluetooth.aacp.packet
 
+import android.os.SystemClock
 import android.util.Log
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.MessageOpcode
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.Opcode
@@ -36,13 +37,13 @@ data class BatteryInfoPacket(
                 val componentByte = payload[offset]
                 val component = BatteryComponent.fromAirPodsByte(componentByte)
                 val levelByte = payload[offset + 2]
-                val level = levelByte.toInt()
+                val level = levelByte.toInt() and 0xFF
                 val statusByte = payload[offset + 3]
                 val status = BatteryStatus.fromAirPodsByte(statusByte)
 
                 Log.i(TAG, "parsed battery#$i: component=${component.name}, level=$level, status=${status.name}")
 
-                batteries.add(Battery(component, level, status, BatterySource.AACP, System.currentTimeMillis()))
+                batteries.add(Battery(component, level, status, BatterySource.AACP, SystemClock.elapsedRealtime()))
                 offset += 5
             }
             Log.i(TAG, "parsed Battery Info: $batteries")

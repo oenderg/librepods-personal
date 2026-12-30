@@ -126,6 +126,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 - LibrePods doesn't fill its own table (`HeartRateSampleEntity`) anymore. The table and its rows are still there.
 
 ## Batteries
+- **Old levels turn gray:** a level nothing confirmed for 3 minutes is shown like one of a part that is away, with the last known number and no charging bolt. The closed case's signal keeps a pair that isn't connected in color. Levels the AirPods report over the AACP link don't age while it is up, since they are only sent on change; after it ends they have 3 minutes. Batched scan results can't replace a level with an older one, and an unknown level (`0x7F`) is no longer read as 127%.
 - **Levels survive a restart:** the last level of each part is saved outside the database (`SavedBatteryLevels`) and loaded as one that isn't current. The page dims those; the widget dims them without a ring, and the Island, LibrePods's notification and the listening mode dialog leave them out.
 - **Charging notifications:** AirPods in an ear at 20% and 10%, the case at 20%, and both AirPods full or at the optimized limit. The rules are in `ChargingNotifications`. Two Android channels, *Low Battery* (pops up without sound or vibration) and *Fully Charged* (silent). They depend on the signals LibrePods receives anyway: the scan rate didn't change.
 

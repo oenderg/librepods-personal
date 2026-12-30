@@ -66,6 +66,9 @@ class BLEManager(
         // Batch results at least this long while the screen is off, so a pair advertising
         // nearby (e.g. connected to another device) doesn't wake the phone several times a second.
         private const val SCREEN_OFF_REPORT_DELAY_MS = 5_000L
+
+        // How often old battery levels are grayed, much shorter than the time they stay current.
+        private const val BATTERY_CHECK_MS = 15_000L
     }
 
     private class CaseAdvertKey(val bytes: ByteArray) {
@@ -118,6 +121,20 @@ class BLEManager(
     private fun seenTimeoutMs(): Long {
         val recentlyLowPower = SystemClock.elapsedRealtime() - screenOnSince < LOW_POWER_GRACE_MS
         return if (screenOff || recentlyLowPower) SEEN_TIMEOUT_LOW_POWER_MS else SEEN_TIMEOUT_MS
+    }
+
+    // Not part of the scan: levels age too while it is stopped, such as with Bluetooth off
+    init {
+        scope.launch {
+            while (isActive) {
+                delay(BATTERY_CHECK_MS.milliseconds)
+                expireBatteries()
+            }
+        }
+    }
+
+    private fun expireBatteries() {
+        getDevices().values.filterIsInstance<AppleDevice>().forEach { it.expireBatteries() }
     }
 
     private fun startTimeoutChecker() {
@@ -276,6 +293,8 @@ class BLEManager(
 
     /** Switches to the slower screen-off scan, and back when the screen turns on. */
     fun setScreenOff(off: Boolean) {
+        // Nothing outdated in color when the screen comes on, even after it was off only briefly
+        if (!off) expireBatteries()
         if (screenOff == off) return
         val before = effectiveScanMode() to effectiveReportDelay()
         screenOff = off
@@ -327,13 +346,16 @@ class BLEManager(
 
         val manufacturerData = result.scanRecord?.getManufacturerSpecificData(0x004C) ?: return
 
-        if (handleAppleCaseAdvertisement(macAddress, manufacturerData)) {
+        // Results can be delivered late, in batches: this is when the advert was received
+        val heardAt = result.timestampNanos / 1_000_000
+
+        if (handleAppleCaseAdvertisement(macAddress, manufacturerData, heardAt)) {
             return
         }
 
         val deviceMac = resolveDeviceMac(macAddress)
         if (deviceMac != null) {
-            handleResolvedAppleBudsAdvertisement(deviceMac, manufacturerData)
+            handleResolvedAppleBudsAdvertisement(deviceMac, manufacturerData, heardAt)
             return
         }
 
@@ -383,7 +405,8 @@ class BLEManager(
     @Suppress("unused", "UnusedVariable")
     private fun handleResolvedAppleBudsAdvertisement(
         publicMac: MacAddress,
-        data: ByteArray
+        data: ByteArray,
+        heardAt: Long
     ) {
         if (data.size < 16) return
         synchronized(cacheLock) {
@@ -433,17 +456,7 @@ class BLEManager(
                 BatteryComponent.RIGHT to rightByteIndex
             )) {
                 val raw = plaintext[index].toInt() and 0xFF
-                if (raw == 0xFF) continue
-                val charging = raw and 0x80 != 0
-                add(
-                    Battery(
-                        component = component,
-                        level = raw and 0x7F,
-                        status = if (charging) BatteryStatus.CHARGING else BatteryStatus.NOT_CHARGING,
-                        source = BatterySource.BUDS_ADVERT,
-                        timestamp = System.currentTimeMillis()
-                    )
-                )
+                advertBattery(component, raw, BatterySource.BUDS_ADVERT, heardAt)?.let(::add)
             }
         }
 
@@ -455,23 +468,22 @@ class BLEManager(
         if (device != null) {
             val previousState = device.state.value
 
-            val merged = previousState.battery.withAdvertBatteries(
-                batteries,
-                aacpConnected = device.connectionState.value == ConnectionState.CONNECTED
-            )
-
             val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
                     batteries.find { it.component == BatteryComponent.RIGHT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.RIGHT }?.status != BatteryStatus.OPTIMIZED_CHARGING
 
+            // Merged inside the update, so a check for old levels can't be undone by it
             device.updateState { state ->
                 state.copy(
-                    battery = merged
+                    battery = state.battery.withAdvertBatteries(
+                        batteries,
+                        aacpConnected = device.connectionState.value == ConnectionState.CONNECTED
+                    )
                 )
             }
 
-            if (!previousState.battery.hasSameState(merged)) {
+            if (!previousState.battery.hasSameState(device.state.value.battery)) {
                 Log.d(
                     TAG,
                     "battery changed for ${device.macAddress.toRedactedString()}: ${device.state.value.battery.format()}"
@@ -555,7 +567,7 @@ class BLEManager(
         }
     }
 
-    private fun handleAppleCaseAdvertisement(caseMac: MacAddress, data: ByteArray): Boolean {
+    private fun handleAppleCaseAdvertisement(caseMac: MacAddress, data: ByteArray, heardAt: Long): Boolean {
         var offset = 0
         while (offset + 2 <= data.size) {
             val kind = data[offset].toInt() and 0xFF
@@ -624,17 +636,7 @@ class BLEManager(
                             BatteryComponent.RIGHT to 5
                         )) {
                             val raw = plaintext[index].toInt() and 0xFF
-                            if (raw == 0xFF) continue
-                            val charging = raw and 0x80 != 0
-                            add(
-                                Battery(
-                                    component,
-                                    raw and 0x7F,
-                                    if (charging) BatteryStatus.CHARGING else BatteryStatus.NOT_CHARGING,
-                                    BatterySource.CASE_ADVERT,
-                                    System.currentTimeMillis()
-                                )
-                            )
+                            advertBattery(component, raw, BatterySource.CASE_ADVERT, heardAt)?.let(::add)
                         }
                     }
 
@@ -643,18 +645,16 @@ class BLEManager(
                         if (device != null) {
                             val previousState = device.state.value
 
-                            val merged = previousState.battery.withAdvertBatteries(
-                                batteries,
-                                aacpConnected = device.connectionState.value == ConnectionState.CONNECTED
-                            )
-
                             device.updateState { state ->
                                 state.copy(
-                                    battery = merged
+                                    battery = state.battery.withAdvertBatteries(
+                                        batteries,
+                                        aacpConnected = device.connectionState.value == ConnectionState.CONNECTED
+                                    )
                                 )
                             }
 
-                            if (!previousState.battery.hasSameState(merged)) {
+                            if (!previousState.battery.hasSameState(device.state.value.battery)) {
                                 Log.d(
                                     TAG,
                                     "battery changed for ${device.macAddress.toRedactedString()} from case: ${device.state.value.battery.format()}"
@@ -669,15 +669,6 @@ class BLEManager(
             offset = payloadEnd
         }
         return false
-    }
-
-    private fun isValidCasePlaintext(pt: ByteArray): Boolean {
-        if (pt.size != 16) return false
-        if (pt[1] != 0x20.toByte() || pt[15] != 0.toByte()) return false
-        return (3..5).all { index ->
-            val battery = pt[index].toInt() and 0xFF
-            battery == 0xFF || (battery and 0x7F) <= 100
-        }
     }
 
     fun getCandidateDevicesForProxConnect(): List<Pair<AppleDevice, AccessoryState>> {
@@ -699,5 +690,26 @@ class BLEManager(
                     null
                 }
             }
+    }
+}
+
+/**
+ * One battery byte of an advert: the level, with the top bit set while charging. Null for a level over 100, which means
+ * unknown (0x7F, or 0xFF).
+ */
+internal fun advertBattery(component: BatteryComponent, raw: Int, source: BatterySource, timestamp: Long): Battery? {
+    val level = raw and 0x7F
+    if (level > 100) return null
+    val status = if (raw and 0x80 != 0) BatteryStatus.CHARGING else BatteryStatus.NOT_CHARGING
+    return Battery(component, level, status, source, timestamp)
+}
+
+/** Whether a case advert decrypted with the right key: any of its levels can be unknown. */
+internal fun isValidCasePlaintext(pt: ByteArray): Boolean {
+    if (pt.size != 16) return false
+    if (pt[1] != 0x20.toByte() || pt[15] != 0.toByte()) return false
+    return (3..5).all { index ->
+        val level = pt[index].toInt() and 0x7F
+        level <= 100 || level == 0x7F
     }
 }

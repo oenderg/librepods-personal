@@ -64,9 +64,8 @@ import me.kavishdevar.librepods.core.data.audio.MicrophoneFrame
 import me.kavishdevar.librepods.core.data.heartrate.HeartRateSample
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleState
-import me.kavishdevar.librepods.core.devices.BatterySource
-import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.DeviceComponent
+import me.kavishdevar.librepods.core.devices.withAacpBatteries
 import me.kavishdevar.librepods.core.utils.HeadTracking
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -428,6 +427,7 @@ class AACPManager(private val device: AppleDevice) {
             heartRateSession?.close()
             heartRateSession = null
             sensorFrames.reset()
+            device.ageBatteriesFromLinkEnd()
             socket = null
         }
         runCatching { expected.close() }
@@ -447,6 +447,7 @@ class AACPManager(private val device: AppleDevice) {
             if (socket !== closedSocket) {
                 false
             } else {
+                device.ageBatteriesFromLinkEnd()
                 socket = null
                 initJob?.cancel()
                 initJob = null
@@ -561,31 +562,8 @@ class AACPManager(private val device: AppleDevice) {
                     device.settings.value.cacheDisconnectedComponentBattery
 
                 device.updateState { state ->
-                    val previous = state.battery.associateBy { it.component }
-
-                    val updates = batteryPacket.batteries.associate { battery ->
-                        val existing = previous[battery.component]
-
-                        battery.component to if (
-                            cacheDisconnectedComponentBattery &&
-                            battery.status == BatteryStatus.DISCONNECTED &&
-                            existing != null &&
-                            battery.source == BatterySource.AACP
-                        ) {
-                            battery.copy(level = existing.level)
-                        } else {
-                            battery
-                        }
-                    }
-
-                    val merged = if (cacheDisconnectedComponentBattery) {
-                        (state.battery.filterNot { it.component in updates } + updates.values).toSet()
-                    } else {
-                        updates.values.toSet()
-                    }
-
                     state.copy(
-                        battery = merged,
+                        battery = state.battery.withAacpBatteries(batteryPacket.batteries, cacheDisconnectedComponentBattery),
                         aacpPackets = state.aacpPackets + batteryPacket
                     )
                 }
@@ -1145,6 +1123,8 @@ class AACPManager(private val device: AppleDevice) {
             initJob?.cancel()
             initJob = null
             val current = socket
+            // Without a link there is nothing to end, and the levels keep their age
+            if (current != null) device.ageBatteriesFromLinkEnd()
             socket = null
             heartRateSession?.close()
             heartRateSession = null
@@ -1159,11 +1139,6 @@ class AACPManager(private val device: AppleDevice) {
         Log.i(TAG, "disconnected")
         device.updateState {
             it.copy(
-                battery = it.battery.map { battery ->
-                    battery.copy(
-                        status = BatteryStatus.DISCONNECTED
-                    )
-                }.toSet(),
                 connectedDevices = emptyList(),
                 reportedOwner = null,
                 controlStates = emptyMap(),

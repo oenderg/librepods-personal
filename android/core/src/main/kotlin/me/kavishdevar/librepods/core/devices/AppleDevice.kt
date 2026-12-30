@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +90,16 @@ class AppleDevice(
         transform: (AppleState) -> AppleState
     ) {
         _state.update(transform)
+    }
+
+    /** Grays the levels that nothing confirmed for [BATTERY_CURRENT_MS]. */
+    internal fun expireBatteries() = updateState {
+        it.copy(battery = it.battery.expired(SystemClock.elapsedRealtime(), aacpLinkUp = aacp.isConnected()))
+    }
+
+    /** Call while the AACP socket is still set, or a check in between would gray an old level for good. */
+    internal fun ageBatteriesFromLinkEnd() = updateState {
+        it.copy(battery = it.battery.ageFromLinkEnd(SystemClock.elapsedRealtime()))
     }
 
     internal inline fun updateMetadata(

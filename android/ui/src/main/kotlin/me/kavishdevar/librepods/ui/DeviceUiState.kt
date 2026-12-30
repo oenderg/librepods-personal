@@ -404,12 +404,3 @@ internal val DeviceBattery.combinedPods: BatteryReading
 
 /** Whether there is anything to show where unknown parts are left out. */
 internal val DeviceBattery.isKnown: Boolean get() = listOfNotNull(left, right, case, headset).isNotEmpty()
-
-internal fun DeviceBattery.asStale(): DeviceBattery = DeviceBattery(
-    left = left?.asStale(),
-    right = right?.asStale(),
-    case = case?.asStale(),
-    headset = headset?.asStale(),
-)
-
-private fun BatteryReading.asStale() = copy(charge = BatteryCharge.None, stale = true)

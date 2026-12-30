@@ -85,6 +85,17 @@ class FakeDevicesTest {
     }
 
     @Test
+    fun anOfflinePairShowsItsLevelsInGray() {
+        assertEquals(true, fake.state.device("apmax")?.battery?.headset?.stale)
+        fake.connect("apmax")
+        assertEquals(false, fake.state.device("apmax")?.battery?.headset?.stale)
+        fake.forget("app3")
+        fake.forget("app2")
+        fake.forget("apmax")
+        assertEquals(true, fake.state.device("apmax")?.battery?.headset?.stale)
+    }
+
+    @Test
     fun theLastDeviceIsNotForgotten() {
         fake.forget("app3")
         fake.forget("app2")

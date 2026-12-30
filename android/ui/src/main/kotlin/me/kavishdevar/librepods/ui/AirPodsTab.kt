@@ -101,7 +101,7 @@ internal fun AirPodsTab(
 ) {
     val info = device.info
     val isConnected = device.connected
-    val battery = if (device.connection == DeviceConnectionState.Offline) device.battery.asStale() else device.battery
+    val battery = device.battery
     val onBatteryTap: ((BatteryPart) -> Unit)? = state.host.demoTools?.let { tools ->
         { part -> if (isConnected) tools.onBatteryTap(device.id, part) }
     }

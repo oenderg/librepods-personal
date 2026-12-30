@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.presentation.utils
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,12 +23,12 @@ import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun rememberRelativeTime(timestampMillis: Long): String {
-    var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var currentTime by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     LaunchedEffect(timestampMillis) {
         while (isActive) {
             delay(1.seconds)
-            currentTime = System.currentTimeMillis()
+            currentTime = SystemClock.elapsedRealtime()
         }
     }
 
