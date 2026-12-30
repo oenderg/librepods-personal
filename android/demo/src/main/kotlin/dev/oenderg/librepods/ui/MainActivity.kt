@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ActiveActivityTracker.set(this)
+        (application as LibrePodsUiApplication).refreshPermissions()
         if (PredictiveBackUtils.mainNeedsRecreate) {
             PredictiveBackUtils.mainNeedsRecreate = false
             recreate()

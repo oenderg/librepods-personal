@@ -57,6 +57,7 @@ class SubPageActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ActiveActivityTracker.set(this)
+        (application as LibrePodsUiApplication).refreshPermissions()
     }
 
     companion object {

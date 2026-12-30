@@ -29,16 +29,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- Exported so that test alerts can be sent over adb -->
         <receiver
-            android:name=".FluidCloudActionReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="dev.oenderg.librepods.ui.TEST_FLUID_CLOUD" />
-                <action android:name="dev.oenderg.librepods.ui.FC_SET_MODE" />
-                <action android:name="dev.oenderg.librepods.ui.FC_SET_PROX" />
-                <action android:name="dev.oenderg.librepods.ui.FC_UNDO" />
-                <action android:name="dev.oenderg.librepods.ui.FC_CANCEL" />
-            </intent-filter>
-        </receiver>
+            android:name=".DemoAlertReceiver"
+            android:exported="true" />
     </application>
 </manifest>

@@ -7,8 +7,8 @@ import org.junit.Test
 
 class DemoSettingsTest {
     @Test
-    fun fluidCloudTestFitsInWithTheSharedSettings() {
-        assertFalse(FluidCloudTest.key in SettingSpecs.all.map { it.key })
-        assertTrue(SettingSpecs.all.any { it.opens == FluidCloudTest.page })
+    fun liveAlertTestFitsInWithTheSharedSettings() {
+        assertFalse(LiveAlertTest.key in SettingSpecs.all.map { it.key })
+        assertTrue(SettingSpecs.all.any { it.opens == LiveAlertTest.page })
     }
 }
