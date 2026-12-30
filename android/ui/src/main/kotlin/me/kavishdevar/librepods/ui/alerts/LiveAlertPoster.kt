@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.RemoteViews
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.LpDeviceIcons
 import me.kavishdevar.librepods.ui.R
 import me.kavishdevar.librepods.ui.isUnknown
 import org.json.JSONArray
@@ -68,6 +69,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val title: String,
         val image: Int,
         val percent: String? = null,
+        /** For the card. */
         val ring: Icon? = null,
         /** The right side of the pill. */
         val trailing: Icon,
@@ -86,8 +88,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                     title = alert.device.name,
                     image = alert.device.pods,
                     percent = percent,
-                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery)),
-                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, sizePx = 96, padding = 0.04f)),
+                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery, AlertRing.Banner)),
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, AlertRing.ConnectedPill)),
                     chip = percent ?: text(R.string.lpui_alert_connected),
                 )
             }
@@ -100,8 +102,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                     title = alert.device.name,
                     image = alert.device.case.takeIf { alert.part == LowPart.Case } ?: alert.device.pods,
                     percent = percent,
-                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery)),
-                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, sizePx = 96, padding = 0.04f)),
+                    ring = Icon.createWithBitmap(batteryRingBitmap(alert.battery, AlertRing.Banner)),
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(alert.battery, AlertRing.LowBatteryPill)),
                     chip = percent,
                 )
             }
@@ -125,7 +127,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                     caption = levels.filter { it.isNotEmpty() }.joinToString(" · "),
                     title = alert.device.name,
                     image = alert.device.pods,
-                    trailing = Icon.createWithBitmap(batteryRingBitmap(pods, sizePx = 96, padding = 0.04f)),
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(pods, AlertRing.ConnectedPill)),
                     chip = level(pods),
                 )
             }
@@ -149,6 +151,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val buttons = shaped.buttons
         val activeMode = alert.modeState?.mode
         val image = Icon.createWithBitmap(trimmedBitmap(context, content.image))
+        // The card keeps the picture
+        val pillImage = if (shaped.symbols) Icon.createWithBitmap(symbolBitmap(symbolFor(alert))) else image
 
         val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
             .setSmallIcon(intents.smallIcon)
@@ -172,7 +176,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             putString("oplus.livealert.capsule", capsule())
             val cardKey = if (alert is LiveAlert.CaseOpen) CaseCardKey else CardKey
             putString("oplus.livealert.card", card(alert, buttons, activeMode, cardKey))
-            putParcelable(ImageKey, image)
+            putParcelable(ImageKey, pillImage)
             putParcelable(TrailingKey, content.trailing)
             putParcelable(cardKey, if (alert is LiveAlert.CaseOpen) caseViews(alert) else cardViews(content))
         }
@@ -198,16 +202,22 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         return builder.addExtras(extras).build()
     }
 
+    private fun symbolFor(alert: LiveAlert) = when {
+        alert is LiveAlert.LowBattery && alert.part == LowPart.Case -> LpDeviceIcons.AirPodsPro3CaseFill
+        alert.device.overEar -> LpDeviceIcons.AirPodsMax
+        else -> LpDeviceIcons.AirPodsProPair
+    }
+
     private fun cardViews(content: Content) = RemoteViews(context.packageName, R.layout.lpui_alert_card).apply {
         setImageViewResource(R.id.lpui_alert_image, content.image)
         setTextViewText(R.id.lpui_alert_caption, content.caption)
         setTextViewText(R.id.lpui_alert_title, content.title)
-        setTextViewText(R.id.lpui_alert_percent, content.percent.orEmpty())
-        setViewVisibility(R.id.lpui_alert_percent, if (content.percent == null) View.GONE else View.VISIBLE)
         if (content.ring == null) {
             setViewVisibility(R.id.lpui_alert_ring, View.GONE)
         } else {
             setImageViewIcon(R.id.lpui_alert_ring, content.ring)
+            // The level is part of the picture
+            setContentDescription(R.id.lpui_alert_ring, content.percent)
         }
     }
 
@@ -216,7 +226,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         fun column(image: Int, ring: Int, level: Int, picture: Int, reading: BatteryReading?) {
             setImageViewResource(image, picture)
             val known = reading?.takeUnless { it.isUnknown }
-            setImageViewBitmap(ring, batteryRingBitmap(known ?: BatteryReading(0)))
+            setImageViewBitmap(ring, batteryRingBitmap(known ?: BatteryReading(0), AlertRing.Case))
             setTextViewText(level, known?.let { context.getString(R.string.lpui_alert_percent, it.percent) }.orEmpty())
         }
         val split = alert.isSplit

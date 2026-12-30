@@ -5,16 +5,27 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorNode
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
@@ -22,7 +33,9 @@ import androidx.core.graphics.createBitmap
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.R
+import me.kavishdevar.librepods.ui.batteryRingColor
 import me.kavishdevar.librepods.ui.drawBatteryRing
+import me.kavishdevar.librepods.ui.isUnknown
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 /* The pictures of the alerts, drawn as bitmaps because they're shown by the system. */
@@ -32,17 +45,84 @@ private const val IdleWhite = 0xCCFFFFFF.toInt()
 private const val White = 0xFFFFFFFF.toInt()
 private const val UndoBlue = 0xFF0A84FF.toInt()
 
+/** How bright the rest of an alert's ring is, next to the ring. */
+private const val TrackShade = 0.33f
+
+/** The height of a digit in relation to the text size. */
+private const val DigitHeight = 0.72f
+private const val NumberWeight = 600
+
 /** The listening mode symbols share their canvas: this part of it holds all of them. */
 private const val GlyphInset = 0.09f
 
-/** The pages' battery ring, on the dark capsule and card. */
-internal fun batteryRingBitmap(reading: BatteryReading, sizePx: Int = 144, padding: Float = 0f): Bitmap {
-    val image = ImageBitmap(sizePx, sizePx)
-    val size = Size(sizePx.toFloat(), sizePx.toFloat())
+/**
+ * The rings of the alerts, with thickness and size as measured in iPhone screenshots. [inset] is the room around the
+ * ring in its picture, [number] the height of the level inside it, both relative.
+ */
+internal enum class AlertRing(val thickness: Float, val inset: Float, val number: Float?, val sizePx: Int) {
+    /** 0.53 of the pill's height. */
+    ConnectedPill(thickness = 0.106f, inset = 0.1f, number = null, sizePx = 96),
+
+    /** 0.67 of the pill's height. */
+    LowBatteryPill(thickness = 0.12f, inset = 0f, number = 0.34f, sizePx = 96),
+
+    Banner(thickness = 0.078f, inset = 0f, number = 0.26f, sizePx = 180),
+
+    /** The open case: the bolt says where each AirPod is, and the level is below. */
+    Case(thickness = 0.078f, inset = 0f, number = null, sizePx = 144),
+}
+
+/** The battery ring for the dark capsule and card. A number takes the place of the bolt. */
+internal fun batteryRingBitmap(reading: BatteryReading, ring: AlertRing): Bitmap {
+    val image = ImageBitmap(ring.sizePx, ring.sizePx)
+    val size = Size(ring.sizePx.toFloat(), ring.sizePx.toFloat())
+    val color = batteryRingColor(reading, dark = true)
+    val track = Color(color.red * TrackShade, color.green * TrackShade, color.blue * TrackShade)
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, ComposeCanvas(image), size) {
-        inset(sizePx * padding) { drawBatteryRing(reading, dark = true) }
+        inset(ring.sizePx * ring.inset) {
+            drawBatteryRing(reading, dark = true, ring.thickness, track, showBolt = ring.number == null)
+        }
     }
-    return image.asAndroidBitmap()
+    val bitmap = image.asAndroidBitmap()
+    val height = ring.number
+    if (height != null && !reading.isUnknown) {
+        val text = reading.percent.toString()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color.toArgb()
+            typeface = Typeface.create(Typeface.DEFAULT, NumberWeight, false)
+            textSize = ring.sizePx * (1 - 2 * ring.inset) * height / DigitHeight
+            textAlign = Paint.Align.CENTER
+        }
+        val bounds = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+        val center = ring.sizePx / 2f
+        Canvas(bitmap).drawText(text, center, center - bounds.exactCenterY(), paint)
+    }
+    return bitmap
+}
+
+/** The app's own symbol of a device, white, as high as the pictures are. */
+internal fun symbolBitmap(symbol: ImageVector, heightPx: Int = 144, padding: Float = 0.07f): Bitmap {
+    val pad = heightPx * padding
+    val scale = (heightPx - 2 * pad) / symbol.viewportHeight
+    val out = createBitmap((symbol.viewportWidth * scale).toInt().coerceAtLeast(1), heightPx)
+    val canvas = Canvas(out).apply {
+        translate(0f, pad)
+        scale(scale, scale)
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = White }
+    fun draw(node: VectorNode) {
+        when (node) {
+            is VectorGroup -> node.forEach(::draw)
+            is VectorPath -> {
+                val path = node.pathData.toPath().asAndroidPath()
+                if (node.pathFillType == PathFillType.EvenOdd) path.fillType = Path.FillType.EVEN_ODD
+                paint.alpha = (node.fillAlpha * 255).toInt()
+                canvas.drawPath(path, paint)
+            }
+        }
+    }
+    draw(symbol.root)
+    return out
 }
 
 @get:DrawableRes

@@ -44,19 +44,9 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/lpui_alert_percent"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="8dp"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="#FFFFFFFF"
-        android:textSize="15sp" />
-
     <ImageView
         android:id="@+id/lpui_alert_ring"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="47dp"
+        android:layout_height="47dp"
         android:scaleType="fitCenter" />
 </LinearLayout>

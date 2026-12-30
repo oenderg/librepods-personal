@@ -66,28 +66,39 @@ internal fun batteryRingColor(reading: BatteryReading, dark: Boolean): Color = w
 
 private fun batteryRingTrack(dark: Boolean) = if (dark) Color(0xFF2C2C2E) else Color(0xFFDCDCE2)
 
-/** [reading] as it looks once nothing moves. */
-internal fun DrawScope.drawBatteryRing(reading: BatteryReading, dark: Boolean) = drawBatteryRing(
-    dark = dark,
+/**
+ * [reading] as it looks once nothing moves. The alerts have Apple's thinner or thicker rings and a track in a shade of
+ * the ring's color; [thickness] is relative to the diameter. [showBolt] is off where a number takes its place.
+ */
+internal fun DrawScope.drawBatteryRing(
+    reading: BatteryReading,
+    dark: Boolean,
+    thickness: Float = StrokeWidth,
+    track: Color = batteryRingTrack(dark),
+    showBolt: Boolean = true,
+) = drawBatteryRing(
+    track = track,
     arcColor = batteryRingColor(reading, dark),
     level = reading.ringFraction(),
     limit = if (reading.showsLimit) 1f else 0f,
     limitReached = if (reading.showsLimit && reading.percent >= OptimizedLimitPercent) 1f else 0f,
-    bolt = if (reading.charging && !reading.stale) 1f else 0f,
+    bolt = if (showBolt && reading.charging && !reading.stale) 1f else 0f,
+    thickness = thickness,
 )
 
 /** [limit], [limitReached] and [bolt] are how far the tick at the limit and the bolt have appeared, 0 to 1. */
 private fun DrawScope.drawBatteryRing(
-    dark: Boolean,
+    track: Color,
     arcColor: Color,
     level: Float,
     limit: Float,
     limitReached: Float,
     bolt: Float,
+    thickness: Float = StrokeWidth,
 ) {
     val trackEnd = 1f - (1f - OptimizedLimitPosition) * limit
-    drawRing(batteryRingTrack(dark), to = trackEnd, tick = limit)
-    if (level > 0f) drawRing(arcColor, to = level.coerceAtMost(trackEnd), tick = limitReached)
+    drawRing(track, to = trackEnd, tick = limit, thickness = thickness)
+    if (level > 0f) drawRing(arcColor, to = level.coerceAtMost(trackEnd), tick = limitReached, thickness = thickness)
     if (bolt > 0.01f) drawBolt(arcColor, bolt)
 }
 
@@ -148,14 +159,14 @@ internal fun BatteryRing(
             .size(diameter)
             .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier),
     ) {
-        drawBatteryRing(dark, arcColor, level, limit, limitReached, boltScale)
+        drawBatteryRing(batteryRingTrack(dark), arcColor, level, limit, limitReached, boltScale)
     }
 }
 
 /** An arc from the top up to the fraction [to], ending in a line towards the center when [tick] is above 0. */
-private fun DrawScope.drawRing(color: Color, to: Float, tick: Float) {
+private fun DrawScope.drawRing(color: Color, to: Float, tick: Float, thickness: Float) {
     val diameter = size.minDimension
-    val stroke = diameter * StrokeWidth
+    val stroke = diameter * thickness
     val radius = (diameter - stroke) / 2f
     val path = Path().apply {
         // arcTo draws nothing for a full circle

@@ -21,6 +21,8 @@ data class AppSettings(
     val listeningModeButtons: Boolean = true,
     val movedAlert: AlertStyle = AlertStyle.Banner,
     val modeChangeAlerts: Boolean = true,
+    /** Symbols instead of pictures in the pills. */
+    val pillSymbols: Boolean = false,
     val proximityCard: Boolean = true,
     val actAsAppleDevice: Boolean = false,
     /** False if what it needs isn't there. */
@@ -55,6 +57,7 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         listeningModeButtons = prefs.getBoolean(ModeButtonsKey, true),
         movedAlert = savedStyle(MovedAlertKey, AlertStyle.Banner),
         modeChangeAlerts = prefs.getBoolean(ModeChangesKey, true),
+        pillSymbols = prefs.getBoolean(PillSymbolsKey, false),
     )
 
     private fun savedStyle(key: String, default: AlertStyle) =
@@ -81,6 +84,7 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         }
         if (values.movedAlert != before.movedAlert) edit.putString(MovedAlertKey, values.movedAlert.name)
         if (values.modeChangeAlerts != before.modeChangeAlerts) edit.putBoolean(ModeChangesKey, values.modeChangeAlerts)
+        if (values.pillSymbols != before.pillSymbols) edit.putBoolean(PillSymbolsKey, values.pillSymbols)
         edit.apply()
     }
 
@@ -91,5 +95,6 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         const val ModeButtonsKey = "alert_mode_buttons"
         const val MovedAlertKey = "moved_alert"
         const val ModeChangesKey = "mode_change_alerts"
+        const val PillSymbolsKey = "alert_pill_symbols"
     }
 }

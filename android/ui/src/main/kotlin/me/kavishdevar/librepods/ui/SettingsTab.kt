@@ -813,6 +813,13 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
                 onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
                 dark = dark,
             )
+            Divider()
+            SwitchRow(
+                setting = SettingSpecs.PillSymbols,
+                checked = app.pillSymbols,
+                onCheckedChange = { on -> change { copy(pillSymbols = on) } },
+                dark = dark,
+            )
         }
 
         Group(title = stringResource(R.string.lpui_pop_up_card)) {

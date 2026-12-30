@@ -23,6 +23,8 @@ data class AlertDevice(
     @param:DrawableRes val case: Int? = null,
     @param:DrawableRes val left: Int = pods,
     @param:DrawableRes val right: Int = pods,
+    /** Headphones, which have their own symbol. */
+    val overEar: Boolean = false,
 )
 
 sealed interface LiveAlert {
@@ -69,8 +71,8 @@ enum class AlertStyle(@param:StringRes val label: Int) {
 
 enum class AlertForm { Pill, Banner }
 
-/** An [alert] in the form it appears in. */
-data class ShapedAlert(val alert: LiveAlert, val form: AlertForm) {
+/** An [alert] in the form it appears in. With [symbols], its pill has symbols instead of pictures. */
+data class ShapedAlert(val alert: LiveAlert, val form: AlertForm, val symbols: Boolean = false) {
     /** The listening modes offered as buttons, empty for none. */
     val buttons get() = alert.modeState?.modes.orEmpty()
 
@@ -116,18 +118,19 @@ internal fun LiveAlert.withModes(modes: ListeningModeState): LiveAlert = when (t
  * charging notifications' setting.
  */
 fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
+    fun shaped(form: AlertForm, shown: LiveAlert = alert) = ShapedAlert(shown, form, symbols = pillSymbols)
     fun shaped(style: AlertStyle, shown: LiveAlert) = when (style) {
         AlertStyle.Off -> null
-        AlertStyle.Pill -> ShapedAlert(shown, AlertForm.Pill)
-        AlertStyle.Banner -> ShapedAlert(shown, AlertForm.Banner)
+        AlertStyle.Pill -> shaped(AlertForm.Pill, shown)
+        AlertStyle.Banner -> shaped(AlertForm.Banner, shown)
     }
     return when (alert) {
         is LiveAlert.Connected ->
             shaped(connectedAlert, if (listeningModeButtons) alert else alert.copy(modes = null))
         is LiveAlert.Moved -> shaped(movedAlert, alert)
-        is LiveAlert.ModeChanged -> ShapedAlert(alert, AlertForm.Pill).takeIf { modeChangeAlerts }
-        is LiveAlert.LowBattery -> ShapedAlert(alert, AlertForm.Pill)
+        is LiveAlert.ModeChanged -> shaped(AlertForm.Pill).takeIf { modeChangeAlerts }
+        is LiveAlert.LowBattery -> shaped(AlertForm.Pill)
         // Only the demo has it, without a setting so far
-        is LiveAlert.CaseOpen -> ShapedAlert(alert, AlertForm.Banner)
+        is LiveAlert.CaseOpen -> shaped(AlertForm.Banner)
     }
 }

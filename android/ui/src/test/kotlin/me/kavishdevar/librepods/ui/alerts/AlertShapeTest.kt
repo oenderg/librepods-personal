@@ -43,6 +43,13 @@ class AlertShapeTest {
     }
 
     @Test
+    fun symbolsInThePillsAreASetting() {
+        assertEquals(false, AppSettings().shapeOf(low)!!.symbols)
+        val symbols = AppSettings(pillSymbols = true)
+        listOf(connected, moved, changed, low).forEach { assertEquals(true, symbols.shapeOf(it)!!.symbols) }
+    }
+
+    @Test
     fun fourButtonsWhenOffIsAllowed() {
         val four = changed.copy(modes = modes.copy(offAllowed = true))
         assertEquals(ListeningMode.entries, AppSettings().shapeOf(four)!!.buttons)

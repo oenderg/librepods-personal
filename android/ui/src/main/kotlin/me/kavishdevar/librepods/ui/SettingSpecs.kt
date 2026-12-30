@@ -839,6 +839,13 @@ object SettingSpecs {
         keywords = R.string.lpui_mode_change_alerts_keywords,
         permission = AppPermission.LiveAlerts,
     )
+    val PillSymbols = setting(
+        key = "alert_pill_symbols",
+        title = R.string.lpui_pill_symbols,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_pill_symbols_description,
+        keywords = R.string.lpui_pill_symbols_keywords,
+    )
     val ProximityCard = setting(
         key = "proximity_card",
         title = R.string.lpui_proximity_card,

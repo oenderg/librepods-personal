@@ -540,6 +540,9 @@
     <string name="lpui_mode_change_alerts">Listening Mode Changes</string>
     <string name="lpui_mode_change_alerts_description">Made on the AirPods</string>
     <string name="lpui_mode_change_alerts_keywords">fluid cloud, live alerts, noise control, squeeze</string>
+    <string name="lpui_pill_symbols">Symbols in Pills</string>
+    <string name="lpui_pill_symbols_description">Instead of pictures of the AirPods and case</string>
+    <string name="lpui_pill_symbols_keywords">fluid cloud, live alerts, icons, pictures, island</string>
     <string name="lpui_needs_live_alerts">Needs notifications and live updates. Tap to allow.</string>
     <string name="lpui_alert_banner">Banner</string>
     <string name="lpui_alert_pill">Pill</string>

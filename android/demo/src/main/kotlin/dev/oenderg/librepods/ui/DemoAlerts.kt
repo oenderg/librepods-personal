@@ -87,6 +87,7 @@ internal class DemoAlerts(
             case = device.info.images.case.takeIf { !device.info.overEar },
             left = device.info.images.left,
             right = device.info.images.right,
+            overEar = device.info.overEar,
         )
         val battery = device.battery
         val level = battery.headset ?: listOfNotNull(battery.left, battery.right).minByOrNull { it.percent } ?: BatteryReading(0)
@@ -153,9 +154,9 @@ internal class DemoAlerts(
         val bySetting = if (alert is LiveAlert.Connected && !current.listeningModeButtons) withoutButtons else alert
         return when (form) {
             DemoForm.Settings -> current.shapeOf(alert)
-            DemoForm.Pill -> ShapedAlert(bySetting, AlertForm.Pill)
-            DemoForm.Banner -> ShapedAlert(withoutButtons, AlertForm.Banner)
-            DemoForm.BannerButtons -> ShapedAlert(alert, AlertForm.Banner)
+            DemoForm.Pill -> ShapedAlert(bySetting, AlertForm.Pill, current.pillSymbols)
+            DemoForm.Banner -> ShapedAlert(withoutButtons, AlertForm.Banner, current.pillSymbols)
+            DemoForm.BannerButtons -> ShapedAlert(alert, AlertForm.Banner, current.pillSymbols)
         }
     }
 
@@ -244,6 +245,9 @@ class DemoAlertReceiver : BroadcastReceiver() {
             ACTION_TEST -> {
                 intent.getStringExtra("form")?.let { name ->
                     DemoForm.entries.firstOrNull { it.name == name }?.let { alerts.form = it }
+                }
+                if (intent.hasExtra("symbols")) {
+                    app.uiState.app.update { it.copy(pillSymbols = intent.getBooleanExtra("symbols", false)) }
                 }
                 if (intent.hasExtra("off")) {
                     app.fakeDevices.state.devices.filter { it.listeningMode != null }
