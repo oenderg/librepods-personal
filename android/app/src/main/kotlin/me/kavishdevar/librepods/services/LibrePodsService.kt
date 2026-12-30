@@ -2744,7 +2744,7 @@ class LibrePodsService: Service() {
         }
     }
 
-    private fun showChargingNotice(macAddress: MacAddress, notice: ChargingNotice, level: Int) {
+    private fun showChargingNotice(macAddress: MacAddress, notice: ChargingNotice, level: Int, said: () -> Unit) {
         val device = devices.value[macAddress] as? AppleDevice ?: return
         Log.i(TAG, "$notice at $level% for ${macAddress.toRedactedString()}")
         val isLow = notice != ChargingNotice.FullyCharged
@@ -2770,6 +2770,7 @@ class LibrePodsService: Service() {
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(notice.name, macAddress.toNotificationId(), notification)
+        said()
     }
 
     fun observeAppleSettings(device: AppleDevice) {

@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -66,10 +65,6 @@ internal class DemoAlerts(
     var status by mutableStateOf("Nothing sent yet")
         private set
 
-    /** Low battery warnings that came while the pill couldn't be seen, for after the unlock. */
-    private val held = mutableListOf<ShapedAlert>()
-    private var watchingUnlock = false
-
     private val device: DeviceUiState?
         get() = devices.state.devices.firstOrNull { it.connected } ?: devices.state.devices.firstOrNull()
 
@@ -117,8 +112,8 @@ internal class DemoAlerts(
             DemoEvent.OpenCase -> showCase(alert, battery, leftIn = true, rightIn = true)
             DemoEvent.OpenLowCase ->
                 showCase(alert, battery.copy(case = BatteryReading(LowLevel)), leftIn = true, rightIn = true)
-            DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true)
-            DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false)
+            DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true, update = true)
+            DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false, update = true)
             DemoEvent.CloseCase -> {
                 alerts.closeCase(alert.id)
                 note("Case closed")
@@ -127,11 +122,12 @@ internal class DemoAlerts(
     }
 
     /** An AirPod in the case charges. */
-    private fun showCase(alert: AlertDevice, battery: DeviceBattery, leftIn: Boolean, rightIn: Boolean) {
+    private fun showCase(alert: AlertDevice, battery: DeviceBattery, leftIn: Boolean, rightIn: Boolean, update: Boolean = false) {
         fun BatteryReading?.placed(inCase: Boolean) =
             this?.copy(charge = if (inCase) BatteryCharge.Charging else BatteryCharge.None)
         if (battery.case == null) return note("These AirPods have no case")
-        show(LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case))
+        val case = LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case)
+        if (update) shapeOf(case)?.let(alerts::updateCase) else show(case)
     }
 
     private fun show(alert: LiveAlert) {
@@ -140,18 +136,13 @@ internal class DemoAlerts(
     }
 
     private fun show(shaped: ShapedAlert) {
-        val outcome = alerts.show(shaped)
-        val isLow = shaped.alert is LiveAlert.LowBattery
-        if (isLow && (outcome == LiveAlerts.Outcome.NotSeen || outcome == LiveAlerts.Outcome.ScreenOff)) hold(shaped)
-        note(
-            when (outcome) {
-                LiveAlerts.Outcome.Shown -> "Shown as ${shaped.form.name.lowercase()}"
-                LiveAlerts.Outcome.Waiting -> "Waits for the showing one"
-                LiveAlerts.Outcome.ScreenOff -> if (isLow) "Held until the unlock" else "Dropped: screen off"
-                LiveAlerts.Outcome.NotSeen -> "Held until the unlock"
-                LiveAlerts.Outcome.NotAllowed -> "Notifications or live updates aren't allowed"
-            },
-        )
+        val outcome = alerts.show(shaped, onShown = { note("Shown as ${shaped.form.name.lowercase()}") })
+        when (outcome) {
+            LiveAlerts.Outcome.Shown -> Unit
+            LiveAlerts.Outcome.Waiting -> note("Waits for the showing one, or until a pill can be seen")
+            LiveAlerts.Outcome.Dropped -> note("Dropped: screen off or locked")
+            LiveAlerts.Outcome.NotAllowed -> note("Notifications or live updates aren't allowed")
+        }
     }
 
     private fun shapeOf(alert: LiveAlert): ShapedAlert? {
@@ -164,22 +155,6 @@ internal class DemoAlerts(
             DemoForm.Banner -> ShapedAlert(withoutButtons, AlertForm.Banner, current.pillSymbols)
             DemoForm.BannerButtons -> ShapedAlert(alert, AlertForm.Banner, current.pillSymbols)
         }
-    }
-
-    private fun hold(shaped: ShapedAlert) {
-        held += shaped
-        if (watchingUnlock) return
-        watchingUnlock = true
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (!alerts.isSeen) return
-                val due = held.toList()
-                held.clear()
-                due.forEach(::show)
-            }
-        }
-        val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
-        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 
     private fun note(text: String) {

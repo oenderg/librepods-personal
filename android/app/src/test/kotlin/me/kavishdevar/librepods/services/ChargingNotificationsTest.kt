@@ -13,6 +13,7 @@ import me.kavishdevar.librepods.core.devices.DeviceComponentState
 import me.kavishdevar.librepods.core.devices.ageFromLinkEnd
 import me.kavishdevar.librepods.core.devices.expired
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,12 +23,17 @@ class ChargingNotificationsTest {
     private var isOn = true
     private val shown = mutableListOf<Pair<ChargingNotice, Int>>()
     private val hidden = mutableListOf<ChargingNotice>()
+    /** Whether a warning gets on the screen right away. */
+    private var isSeen = true
     private var notifications = create()
 
     private fun create() = ChargingNotifications(
         prefs = prefs,
         isOn = { isOn },
-        show = { _, notice, level -> shown += notice to level },
+        show = { _, notice, level, said ->
+            shown += notice to level
+            if (isSeen) said()
+        },
         hide = { _, notice -> hidden += notice },
     )
 
@@ -222,5 +228,33 @@ class ChargingNotificationsTest {
         isOn = true
         update(left(9), right(9))
         assertEquals(listOf(ChargingNotice.AirPodsLow to 9), news())
+    }
+
+    @Test
+    fun aWarningIsSaidOnlyOnceItWasSeen() {
+        isSeen = false
+        update(left(20), right(30), case(15))
+        update(left(18), right(30), case(15))
+        assertEquals(
+            listOf(ChargingNotice.AirPodsLow to 20, ChargingNotice.CaseLow to 15, ChargingNotice.AirPodsLow to 18, ChargingNotice.CaseLow to 15),
+            news(),
+        )
+        isSeen = true
+        update(left(17), right(30), case(15))
+        update(left(16), right(30), case(15))
+        assertEquals(listOf(ChargingNotice.AirPodsLow to 17, ChargingNotice.CaseLow to 15), news())
+    }
+
+    @Test
+    fun aWarningThatWaitedIsOnlyShownWhileStillLow() {
+        fun still(notice: ChargingNotice, vararg batteries: Battery, places: Set<DeviceComponentState> = worn) =
+            notifications.isStillLow(notice, batteries.toSet(), places)
+
+        assertTrue(still(ChargingNotice.AirPodsLow, left(20), right(50)))
+        assertFalse(still(ChargingNotice.AirPodsLow, left(21), right(50)))
+        assertFalse(still(ChargingNotice.AirPodsLow, left(15, BatteryStatus.CHARGING), right(50)))
+        assertFalse(still(ChargingNotice.AirPodsLow, left(15), right(50), places = stored))
+        assertTrue(still(ChargingNotice.CaseLow, case(20), places = stored))
+        assertFalse(still(ChargingNotice.CaseLow, case(20, BatteryStatus.CHARGING)))
     }
 }

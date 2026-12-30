@@ -17,12 +17,15 @@ internal enum class ChargingNotice { AirPodsLow, CaseLow, FullyCharged }
  * Decides when to notify about the batteries: AirPods in an ear at 20% and 10%, the case at 20%, and both AirPods full.
  * Each once, until that part was charged or used in between. What was said is saved, so a restart doesn't repeat it.
  * Levels that aren't current never count.
+ *
+ * A low battery warning counts as said only once it was shown: until then every change offers it again, with the level
+ * of that moment.
  */
 internal class ChargingNotifications(
     private val prefs: SharedPreferences,
     private val isOn: () -> Boolean,
-    /** Replaces an earlier one of the same kind. */
-    private val show: (MacAddress, ChargingNotice, level: Int) -> Unit,
+    /** Replaces an earlier one of the same kind. Calls [said] once it's shown, which may be later or never. */
+    private val show: (MacAddress, ChargingNotice, level: Int, said: () -> Unit) -> Unit,
     private val hide: (MacAddress, ChargingNotice) -> Unit,
 ) {
     /** Call this when a level, an ear or the setting changed. */
@@ -50,6 +53,20 @@ internal class ChargingNotifications(
         )
     }
 
+    /** Whether a warning that had to wait is still worth showing. */
+    fun isStillLow(notice: ChargingNotice, batteries: Set<Battery>, places: Set<DeviceComponentState>): Boolean {
+        val current = batteries.filter { it.isCurrent && !it.isCharging }
+        return when (notice) {
+            ChargingNotice.AirPodsLow -> current.any { battery ->
+                battery.component != BatteryComponent.CASE && battery.level <= LOW &&
+                    places.any { it.component.name == battery.component.name && it.status == ComponentStatus.IN_EAR }
+            }
+
+            ChargingNotice.CaseLow -> current.any { it.component == BatteryComponent.CASE && it.level <= LOW }
+            ChargingNotice.FullyCharged -> false
+        }
+    }
+
     private fun updateAirPodsLow(macAddress: MacAddress, memory: Memory, airPods: List<Battery>, worn: List<Battery>) {
         val saidBefore = airPods.filter { memory.low(it.component) != 0 }
         airPods.forEach { it.noticeCharged(memory) }
@@ -62,8 +79,8 @@ internal class ChargingNotifications(
             val step = due.minOf { it.step }
             // One for the pair: the other AirPod may have been first
             val isSaid = (worn - due.toSet()).any { memory.low(it.component) in 1..step }
-            due.forEach { memory.setLow(it.component, it.step) }
-            if (!isSaid) show(macAddress, ChargingNotice.AirPodsLow, worn.minOf { it.level })
+            val said = { due.forEach { memory.setLow(it.component, it.step) } }
+            if (isSaid) said() else show(macAddress, ChargingNotice.AirPodsLow, worn.minOf { it.level }, said)
         } else if (saidBefore.isNotEmpty() && saidBefore.all { it.isCharging || memory.low(it.component) == 0 }) {
             hide(macAddress, ChargingNotice.AirPodsLow)
         }
@@ -73,8 +90,7 @@ internal class ChargingNotifications(
         val saidBefore = memory.low(case.component) != 0
         case.noticeCharged(memory)
         if (case.level <= LOW && !case.isCharging && !saidBefore) {
-            memory.setLow(case.component, LOW)
-            show(macAddress, ChargingNotice.CaseLow, case.level)
+            show(macAddress, ChargingNotice.CaseLow, case.level) { memory.setLow(case.component, LOW) }
         } else if (saidBefore && (case.isCharging || memory.low(case.component) == 0)) {
             hide(macAddress, ChargingNotice.CaseLow)
         }
@@ -82,8 +98,7 @@ internal class ChargingNotifications(
 
     private fun updateFull(macAddress: MacAddress, memory: Memory, airPods: List<Battery>, isUsed: Boolean, isFull: Boolean) {
         if (isFull && !memory.isFullSaid) {
-            memory.isFullSaid = true
-            show(macAddress, ChargingNotice.FullyCharged, airPods.minOf { it.level })
+            show(macAddress, ChargingNotice.FullyCharged, airPods.minOf { it.level }) { memory.isFullSaid = true }
         } else if (isUsed && memory.isFullSaid) {
             memory.isFullSaid = false
             hide(macAddress, ChargingNotice.FullyCharged)

@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui.alerts
 
+import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
@@ -10,7 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AlertQueueTest {
-    private val queue = AlertQueue()
+    private var canSee = true
+    private val queue = AlertQueue { canSee }
     private val device = AlertDevice("one", "AirPods", pods = 0)
 
     private fun modes(mode: ListeningMode, offAllowed: Boolean = false) = ListeningModeState(mode, offAllowed)
@@ -123,10 +125,74 @@ class AlertQueueTest {
     private fun open(left: Int) = LiveAlert.CaseOpen(device, BatteryReading(left), BatteryReading(90), BatteryReading(80))
 
     @Test
-    fun theOpenCaseUpdatesItsBanner() {
+    fun anAirPodLeavingOrReturningRedrawsTheCase() {
         queue.offer(request(open(90), AlertForm.Banner))
-        assertTrue(queue.offer(request(open(70), AlertForm.Banner))!!.inPlace)
-        assertEquals(open(70), shown)
+        val out = open(90).copy(left = BatteryReading(90, BatteryCharge.Charging))
+        assertTrue(queue.updateCase(request(out, AlertForm.Banner))!!.inPlace)
+        assertEquals(out, shown)
+    }
+
+    @Test
+    fun aLevelThatAppearsRedrawsTheCaseButAPercentDoesNot() {
+        val unknownCase = open(90).copy(case = null)
+        queue.offer(request(unknownCase, AlertForm.Banner))
+        assertNull(queue.updateCase(request(unknownCase.copy(left = BatteryReading(70)), AlertForm.Banner)))
+        assertTrue(queue.updateCase(request(open(70), AlertForm.Banner))!!.inPlace)
+        assertNull(queue.updateCase(request(open(60), AlertForm.Banner)))
+    }
+
+    @Test
+    fun anUpdateOfTheCaseNeverOpensItsBannerAgain() {
+        queue.offer(request(open(90), AlertForm.Banner))
+        queue.offer(request(connected))
+        val out = open(90).copy(left = BatteryReading(90, BatteryCharge.Charging))
+        assertNull(queue.updateCase(request(out, AlertForm.Banner)))
+        assertEquals(connected, shown)
+    }
+
+    @Test
+    fun lowBatteryIsKeptUntilAPillCanBeSeen() {
+        canSee = false
+        assertNull(queue.offer(request(low(LowPart.AirPods, 20))))
+        assertTrue(queue.isHolding)
+        assertNull(queue.release())
+        // The lower level takes its place
+        assertNull(queue.offer(request(low(LowPart.AirPods, 10))))
+        assertNull(queue.offer(request(low(LowPart.Case, 20))))
+        canSee = true
+        assertEquals(low(LowPart.AirPods, 10), queue.release()!!.request.shaped.alert)
+        assertFalse(queue.isHolding)
+        queue.finished()
+        assertEquals(low(LowPart.Case, 20), shown)
+    }
+
+    @Test
+    fun aKeptWarningThatIsNoLongerTrueIsDropped() {
+        var isLow = true
+        canSee = false
+        queue.offer(request(low(LowPart.AirPods, 20), stillTrue = { isLow }))
+        isLow = false
+        canSee = true
+        assertNull(queue.release())
+        assertFalse(queue.isHolding)
+    }
+
+    @Test
+    fun aWaitingWarningIsKeptIfItCannotBeSeenWhenItsTurnComes() {
+        queue.offer(request(connected))
+        queue.offer(request(low(LowPart.AirPods, 20)))
+        canSee = false
+        assertNull(queue.finished())
+        assertTrue(queue.isHolding)
+    }
+
+    @Test
+    fun aModeChangeCanBeTakenBack() {
+        queue.offer(request(changed(ListeningMode.Adaptive)))
+        assertFalse(queue.closeModeChange("other"))
+        assertTrue(queue.closeModeChange(device.id))
+        queue.offer(request(connected))
+        assertFalse(queue.closeModeChange(device.id))
     }
 
     @Test

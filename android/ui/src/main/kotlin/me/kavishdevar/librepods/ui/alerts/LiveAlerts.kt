@@ -2,27 +2,37 @@ package me.kavishdevar.librepods.ui.alerts
 
 import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.view.Display
+import android.view.WindowInsets
+import android.view.WindowManager
 import me.kavishdevar.librepods.ui.ListeningModeState
 
 /**
  * Shows the alerts, one at a time. Use one instance, from the main thread only.
  *
- * With the screen off, nothing is shown or kept. A low battery warning also needs an unlocked phone, as its pill
- * doesn't show on the lock screen: it returns [Outcome.NotSeen], and the caller asks again once the phone is unlocked.
+ * A pill shows only with the screen on and unlocked, upright and with the status bar visible. A low battery warning
+ * that comes at another time is kept and checked again, so that none is lost. The other alerts are dropped with the
+ * screen off.
  */
 class LiveAlerts(context: Context, intents: LiveAlertIntents) {
     enum class Outcome {
         Shown,
 
-        /** For its turn after the one that is showing. */
+        /** For its turn after the one that is showing, or until a pill can be seen. */
         Waiting,
-        ScreenOff,
-        NotSeen,
+
+        /** The screen is off, or for the open case locked. */
+        Dropped,
 
         /** Notifications or live updates aren't allowed. */
         NotAllowed,
@@ -30,18 +40,35 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
 
     private val context = context.applicationContext
     private val poster = LiveAlertPoster(this.context, intents)
-    private val queue = AlertQueue()
+    private val queue = AlertQueue(canSee = { isSeen })
     private val handler = Handler(Looper.getMainLooper())
     private val end = Runnable {
         poster.cancel()
         queue.finished()?.let(::post)
+        checkHeld()
+    }
+
+    // Knows the status bar's place without a window of its own
+    private val windowContext by lazy {
+        val display = this.context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        this.context.createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
     }
 
     private val isScreenOn get() = context.getSystemService(PowerManager::class.java).isInteractive
 
-    /** Whether a pill would be visible: the lock screen hides it. */
+    private val isUnlocked get() = isScreenOn && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Whether a pill would be visible: the lock screen, landscape and full screen apps hide it. */
     val isSeen: Boolean
-        get() = isScreenOn && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        get() = isUnlocked &&
+            context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE &&
+            windowContext.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .isVisible(WindowInsets.Type.statusBars())
+
+    private val recheck = Runnable { checkHeld() }
+
+    /** Registered only while a warning is held. */
+    private var watching: BroadcastReceiver? = null
 
     /** False without notifications, or without live updates, which would leave a normal notification. */
     fun canShow(): Boolean {
@@ -50,15 +77,20 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || notifications.canPostPromotedNotifications()
     }
 
+    /** [onShown] is called once it's actually shown, which for a warning that waits can be much later. */
     fun show(shaped: ShapedAlert, stillTrue: () -> Boolean = { true }, onShown: () -> Unit = {}): Outcome {
-        val isLow = shaped.alert is LiveAlert.LowBattery
         if (!canShow()) return Outcome.NotAllowed
-        if (!isScreenOn) return Outcome.ScreenOff
-        if (isLow && !isSeen) return Outcome.NotSeen
-        val visible = { if (isLow) isSeen else isScreenOn }
-        val post = queue.offer(AlertRequest(shaped, { visible() && stillTrue() }, onShown)) ?: return Outcome.Waiting
-        post(post)
-        return Outcome.Shown
+        val isLow = shaped.alert is LiveAlert.LowBattery
+        if (!isLow && !(if (shaped.alert is LiveAlert.CaseOpen) isUnlocked else isScreenOn)) return Outcome.Dropped
+        val post = queue.offer(AlertRequest(shaped, stillTrue, onShown))
+        post?.let(::post)
+        checkHeld()
+        return if (post != null) Outcome.Shown else Outcome.Waiting
+    }
+
+    /** The open case changed, see [AlertQueue.updateCase]. */
+    fun updateCase(shaped: ShapedAlert) {
+        queue.updateCase(AlertRequest(shaped))?.let(::post)
     }
 
     /** After the listening mode changed from a button or in the app: an alert with buttons shows the new one. */
@@ -71,17 +103,63 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         if (queue.closeCase(deviceId)) dismiss()
     }
 
+    /** Takes back a listening mode change that turned out to come from an AirPod going in or out. */
+    fun closeModeChange(deviceId: String) {
+        if (queue.closeModeChange(deviceId)) dismiss()
+    }
+
     /** Ends the showing alert, such as after its Undo button. Waiting ones follow. */
     fun dismiss() {
         handler.removeCallbacks(end)
         end.run()
     }
 
-    private fun post(post: AlertPost) {
+    /** Takes everything down, for when the app stops. */
+    fun clear() {
         handler.removeCallbacks(end)
+        queue.clear()
+        poster.cancel()
+        checkHeld()
+    }
+
+    /**
+     * Shows held warnings once a pill can be seen. Asked again every few seconds while there are any, as nothing says
+     * when a full screen app closes, but not with the screen off: turning it on starts it again.
+     */
+    private fun checkHeld() {
+        handler.removeCallbacks(recheck)
+        if (queue.isHolding) queue.release()?.let(::post)
+        if (queue.isHolding) {
+            watchScreen()
+            if (isScreenOn) handler.postDelayed(recheck, RecheckMillis)
+        } else {
+            watching?.let(context::unregisterReceiver)
+            watching = null
+        }
+    }
+
+    private fun watchScreen() {
+        if (watching != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = checkHeld()
+        }
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        watching = receiver
+    }
+
+    private fun post(post: AlertPost) {
         val shaped = post.request.shaped
         poster.post(shaped, post.inPlace)
-        handler.postDelayed(end, shaped.duration.inWholeMilliseconds)
+        // A redraw of the open case doesn't give it more time
+        if (!(post.inPlace && shaped.alert is LiveAlert.CaseOpen)) {
+            handler.removeCallbacks(end)
+            handler.postDelayed(end, shaped.duration.inWholeMilliseconds)
+        }
         post.request.onShown()
+    }
+
+    private companion object {
+        const val RecheckMillis = 5_000L
     }
 }

@@ -19,9 +19,10 @@ class AlertPost(val request: AlertRequest, val inPlace: Boolean)
 
 /**
  * One alert shows at a time, and a newer one replaces it. A low battery warning is the exception: it waits for its
- * turn and isn't cut short, so that it's never lost behind another one.
+ * turn and isn't cut short, so that it's never lost behind another one. It's also kept back while its pill couldn't be
+ * seen, see [canSee] and [release].
  */
-class AlertQueue {
+class AlertQueue(private val canSee: () -> Boolean = { true }) {
     var showing: AlertRequest? = null
         private set
 
@@ -29,10 +30,23 @@ class AlertQueue {
     private var next: AlertRequest? = null
     private val lows = mutableListOf<AlertRequest>()
 
+    /** Warnings for when a pill can be seen again. */
+    private val unseen = mutableListOf<AlertRequest>()
+
+    val isHolding get() = unseen.isNotEmpty()
+
     /** What to show now, or null if [request] has to wait. */
     fun offer(request: AlertRequest): AlertPost? {
-        val current = showing?.shaped ?: return start(request)
         val new = request.shaped.alert
+        if (new is LiveAlert.LowBattery) {
+            unseen.removeAll { new.isSameWarning(it.shaped.alert) }
+            if (!canSee()) {
+                lows.removeAll { new.isSameWarning(it.shaped.alert) }
+                unseen += request
+                return null
+            }
+        }
+        val current = showing?.shaped ?: return start(request)
         val old = current.alert
         if (new is LiveAlert.LowBattery) {
             if (new.isSameWarning(old)) return update(request)
@@ -55,10 +69,37 @@ class AlertQueue {
         // Quick squeezes update one pill. A different number of buttons needs a new alert.
         val moreSqueezes = new is LiveAlert.ModeChanged && old is LiveAlert.ModeChanged &&
             current.form == request.shaped.form && current.buttons == request.shaped.buttons
-        // AirPods going in and out of the open case
-        val caseChanged = new is LiveAlert.CaseOpen && old is LiveAlert.CaseOpen
-        return if (sameDevice && (moreSqueezes || caseChanged)) update(request) else start(request)
+        return if (sameDevice && moreSqueezes) update(request) else start(request)
     }
+
+    /** Warnings that were kept back, once a pill can be seen again. Those that are no longer true are dropped. */
+    fun release(): AlertPost? {
+        if (!canSee()) return null
+        val due = unseen.filter { it.stillTrue() }
+        unseen.clear()
+        // The first may start right away, the others line up behind it
+        return due.mapNotNull(::offer).firstOrNull()
+    }
+
+    /**
+     * The open case changed. Only its showing or waiting banner follows, nothing new is started: it may have been
+     * replaced. A redraw opens a swiped card again, so only an AirPod leaving or returning redraws it, or a level
+     * that was missing. Percentages and charging wait for the next redraw.
+     */
+    fun updateCase(request: AlertRequest): AlertPost? {
+        val new = request.shaped.alert as LiveAlert.CaseOpen
+        if (next.isCaseOf(new.device.id)) next = request
+        val old = showing?.shaped?.alert
+        if (old !is LiveAlert.CaseOpen || old.device.id != new.device.id) return null
+        return if (new.needsRedraw(old)) update(request) else null
+    }
+
+    private fun LiveAlert.CaseOpen.needsRedraw(old: LiveAlert.CaseOpen) =
+        left?.charging != old.left?.charging || right?.charging != old.right?.charging ||
+            old.left == null && left != null || old.right == null && right != null || old.case == null && case != null
+
+    private fun AlertRequest?.isCaseOf(deviceId: String) =
+        this?.shaped?.alert.let { it is LiveAlert.CaseOpen && it.device.id == deviceId }
 
     /** The listening mode of [deviceId] changed: the buttons of the alert that is showing follow, if it has any. */
     fun follow(deviceId: String, modes: ListeningModeState): AlertPost? {
@@ -70,9 +111,18 @@ class AlertQueue {
 
     /** The case of [deviceId] closed. Drops a banner that waits, and returns true if the showing one is it. */
     fun closeCase(deviceId: String): Boolean {
-        fun AlertRequest?.isItsCase() = this?.shaped?.alert.let { it is LiveAlert.CaseOpen && it.device.id == deviceId }
-        if (next.isItsCase()) next = null
-        return showing.isItsCase()
+        if (next.isCaseOf(deviceId)) next = null
+        return showing.isCaseOf(deviceId)
+    }
+
+    /**
+     * A listening mode change of [deviceId] turns out not to be one to tell. Drops it, and returns true if it's the
+     * showing alert.
+     */
+    fun closeModeChange(deviceId: String): Boolean {
+        fun AlertRequest?.isIts() = this?.shaped?.alert.let { it is LiveAlert.ModeChanged && it.device.id == deviceId }
+        if (next.isIts()) next = null
+        return showing.isIts()
     }
 
     /** The showing alert is over. Returns the next one that is still true. */
@@ -83,7 +133,9 @@ class AlertQueue {
         if (other != null && other.stillTrue()) return start(other)
         while (lows.isNotEmpty()) {
             val low = lows.removeAt(0)
-            if (low.stillTrue()) return start(low)
+            if (!low.stillTrue()) continue
+            if (canSee()) return start(low)
+            unseen += low
         }
         return null
     }
@@ -92,6 +144,7 @@ class AlertQueue {
         showing = null
         next = null
         lows.clear()
+        unseen.clear()
     }
 
     private fun start(request: AlertRequest): AlertPost {
