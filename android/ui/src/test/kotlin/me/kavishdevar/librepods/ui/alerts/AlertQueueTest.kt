@@ -142,6 +142,24 @@ class AlertQueueTest {
     }
 
     @Test
+    fun aLevelThatComesAndGoesRedrawsTheCaseOnlyOnce() {
+        queue.offer(request(open(90).copy(case = null), AlertForm.Banner))
+        assertTrue(queue.updateCase(request(open(90), AlertForm.Banner))!!.inPlace)
+        repeat(2) {
+            assertNull(queue.updateCase(request(open(90).copy(left = null, case = null), AlertForm.Banner)))
+            assertNull(queue.updateCase(request(open(90), AlertForm.Banner)))
+        }
+    }
+
+    @Test
+    fun aLevelThatWentMissingStaysInTheNextRedraw() {
+        queue.offer(request(open(90), AlertForm.Banner))
+        val out = open(90).copy(left = BatteryReading(90, BatteryCharge.Charging), case = null)
+        assertTrue(queue.updateCase(request(out, AlertForm.Banner))!!.inPlace)
+        assertEquals(out.copy(case = BatteryReading(80)), shown)
+    }
+
+    @Test
     fun anUpdateOfTheCaseNeverOpensItsBannerAgain() {
         queue.offer(request(open(90), AlertForm.Banner))
         queue.offer(request(connected))

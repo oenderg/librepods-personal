@@ -60,6 +60,7 @@ internal class LibrePodsAlerts(
         var read = AACPPacketLog()
         /** Takes them back after they moved away. */
         var undo: (() -> Unit)? = null
+        var caseRedrawPending = false
     }
 
     private val pairs = mutableMapOf<MacAddress, AlertedPair>()
@@ -97,10 +98,23 @@ internal class LibrePodsAlerts(
             modes(device)?.let { alerts.follow(device.macAddress.value, it) }
         }
         if (state.caseLidOpen && (state.battery != previous.battery || state.componentState != previous.componentState)) {
-            settings().shapeOf(caseOpen(device, state))?.let(alerts::updateCase)
+            redrawCaseSoon(pair)
         }
         // Audio that connects or goes is reported on its own, see checkConnected
         if (state.componentState != previous.componentState) checkConnectedNow(device)
+    }
+
+    /**
+     * Where an AirPod is and its battery come in separate reports. Waiting for both gives one redraw with all of it.
+     */
+    private fun redrawCaseSoon(pair: AlertedPair) {
+        if (pair.caseRedrawPending) return
+        pair.caseRedrawPending = true
+        handler.postDelayed({
+            pair.caseRedrawPending = false
+            val state = pair.device.state.value
+            if (state.caseLidOpen) settings().shapeOf(caseOpen(pair.device, state))?.let(alerts::updateCase)
+        }, CASE_REDRAW_DELAY_MS)
     }
 
     private fun AppleState.inEar() = componentState.filter { it.status == ComponentStatus.IN_EAR }.map { it.component }
@@ -224,7 +238,10 @@ internal class LibrePodsAlerts(
         }
     }
 
-    fun clear() = onMain { alerts.clear() }
+    fun clear() = onMain {
+        handler.removeCallbacksAndMessages(null)
+        alerts.clear()
+    }
 
     private fun modes(device: AppleDevice) = device.state.value.controlStates.let { controls ->
         listeningModeState(
@@ -272,6 +289,7 @@ internal class LibrePodsAlerts(
 
     private companion object {
         const val TAG = "LibrePodsAlerts"
+        const val CASE_REDRAW_DELAY_MS = 500L
         const val ACTION_SET_MODE = "me.kavishdevar.librepods.ALERT_SET_MODE"
         const val ACTION_UNDO = "me.kavishdevar.librepods.ALERT_UNDO"
         const val EXTRA_DEVICE = "device"

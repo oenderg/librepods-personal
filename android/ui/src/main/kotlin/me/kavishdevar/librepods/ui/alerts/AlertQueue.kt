@@ -84,14 +84,16 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
     /**
      * The open case changed. Only its showing or waiting banner follows, nothing new is started: it may have been
      * replaced. A redraw opens a swiped card again, so only an AirPod leaving or returning redraws it, or a level
-     * that was missing. Percentages and charging wait for the next redraw.
+     * that was missing. Percentages and charging wait for the next redraw. A level that goes missing stays on the
+     * banner, so that it appears only once per opening.
      */
     fun updateCase(request: AlertRequest): AlertPost? {
         val new = request.shaped.alert as LiveAlert.CaseOpen
         if (next.isCaseOf(new.device.id)) next = request
         val old = showing?.shaped?.alert
         if (old !is LiveAlert.CaseOpen || old.device.id != new.device.id) return null
-        return if (new.needsRedraw(old)) update(request) else null
+        val kept = new.copy(left = new.left ?: old.left, right = new.right ?: old.right, case = new.case ?: old.case)
+        return if (kept.needsRedraw(old)) update(request.with(kept)) else null
     }
 
     private fun LiveAlert.CaseOpen.needsRedraw(old: LiveAlert.CaseOpen) =
