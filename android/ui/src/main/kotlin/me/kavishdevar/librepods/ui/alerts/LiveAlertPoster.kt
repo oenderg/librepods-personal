@@ -156,7 +156,10 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val activeMode = alert.modeState?.mode
         val image = Icon.createWithBitmap(trimmedBitmap(context, content.image))
         // The card keeps the picture
-        val pillImage = if (shaped.symbols) Icon.createWithBitmap(symbolBitmap(symbolFor(alert))) else image
+        val pillPadding = if (alert is LiveAlert.LowBattery) LowBatteryPicturePadding else PillPicturePadding
+        val pillImage = Icon.createWithBitmap(
+            if (shaped.symbols) symbolBitmap(symbolFor(alert), pillPadding) else trimmedBitmap(context, content.image, padding = pillPadding),
+        )
 
         val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
             .setSmallIcon(intents.smallIcon)
@@ -273,7 +276,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val case = alert.device.case
         card.setViewVisibility(R.id.lpui_case_box, if (case == null) View.GONE else View.VISIBLE)
         if (case != null) {
-            card.setImageViewResource(R.id.lpui_case_box_image, case)
+            // Without its margins, so that it is as high as asked for
+            card.setImageViewBitmap(R.id.lpui_case_box_image, trimmedBitmap(context, case, padding = 0f))
             card.addView(R.id.lpui_case_box_level, level(R.layout.lpui_case_level, alert.case))
         }
         return card

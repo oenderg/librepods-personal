@@ -100,28 +100,44 @@ internal fun batteryRingBitmap(reading: BatteryReading, ring: AlertRing): Bitmap
     return bitmap
 }
 
-/** The app's own symbol of a device, white, as high as the pictures are. */
-internal fun symbolBitmap(symbol: ImageVector, heightPx: Int = 144, padding: Float = 0.07f): Bitmap {
-    val pad = heightPx * padding
-    val scale = (heightPx - 2 * pad) / symbol.viewportHeight
-    val out = createBitmap((symbol.viewportWidth * scale).toInt().coerceAtLeast(1), heightPx)
-    val canvas = Canvas(out).apply {
-        translate(0f, pad)
-        scale(scale, scale)
-    }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = White }
-    fun draw(node: VectorNode) {
+/**
+ * The room above and below a pill's picture or symbol, relative to its slot, for the proportion to the ring measured in
+ * iPhone screenshots: 0.87 of the ring's height, and 0.74 of the larger ring of low battery.
+ */
+internal const val PillPicturePadding = 0.15f
+internal const val LowBatteryPicturePadding = 0.13f
+
+/** The app's own symbol of a device, white, as high as a picture with the same [padding]. */
+internal fun symbolBitmap(symbol: ImageVector, padding: Float, heightPx: Int = 144): Bitmap {
+    val paths = mutableListOf<Pair<Path, Float>>()
+    fun add(node: VectorNode) {
         when (node) {
-            is VectorGroup -> node.forEach(::draw)
+            is VectorGroup -> node.forEach(::add)
             is VectorPath -> {
                 val path = node.pathData.toPath().asAndroidPath()
                 if (node.pathFillType == PathFillType.EvenOdd) path.fillType = Path.FillType.EVEN_ODD
-                paint.alpha = (node.fillAlpha * 255).toInt()
-                canvas.drawPath(path, paint)
+                paths += path to node.fillAlpha
             }
         }
     }
-    draw(symbol.root)
+    add(symbol.root)
+    // What is drawn, without the margins of the symbol's own frame
+    val bounds = RectF()
+    paths.forEach { (path, _) -> bounds.union(RectF().also { path.computeBounds(it, true) }) }
+
+    val pad = heightPx * padding
+    val scale = (heightPx - 2 * pad) / bounds.height()
+    val out = createBitmap((bounds.width() * scale).toInt().coerceAtLeast(1), heightPx)
+    val canvas = Canvas(out).apply {
+        translate(0f, pad)
+        scale(scale, scale)
+        translate(-bounds.left, -bounds.top)
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = White }
+    paths.forEach { (path, alpha) ->
+        paint.alpha = (alpha * 255).toInt()
+        canvas.drawPath(path, paint)
+    }
     return out
 }
 

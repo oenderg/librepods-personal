@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   The open case: the AirPods on the left, together or apart while only one is out, and the case on the right, each with
-  its level below. ColorOS draws it on a dark card and adds the padding itself.
+  its level below. The title starts where the left AirPod does while the two are apart. ColorOS draws it on a dark card
+  and adds the padding itself.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -15,6 +16,7 @@
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
+        android:paddingStart="32dp"
         android:paddingBottom="8dp"
         android:textColor="#FFFFFFFF"
         android:textSize="16sp"
@@ -54,14 +56,20 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
-            <ImageView
-                android:id="@+id/lpui_case_box_image"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="2dp"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter" />
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="46dp">
+
+                <!-- As high as the AirPods -->
+                <ImageView
+                    android:id="@+id/lpui_case_box_image"
+                    android:layout_width="wrap_content"
+                    android:layout_height="43dp"
+                    android:layout_gravity="center"
+                    android:adjustViewBounds="true"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
 
             <FrameLayout
                 android:id="@+id/lpui_case_box_level"
