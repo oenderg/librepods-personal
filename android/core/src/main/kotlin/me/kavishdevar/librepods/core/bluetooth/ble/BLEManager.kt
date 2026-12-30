@@ -222,8 +222,14 @@ class BLEManager(
             )
             .build()
 
+        // Without bundles only the second of two filters applied (measured 2026-12-31), so then one for both
+        val proximityFilter = ScanFilter.Builder()
+            .setManufacturerData(0x004C, byteArrayOf(0x07), byteArrayOf(0xFF.toByte()))
+            .build()
+        val filters = if (screenOff) listOf(budsFilter, chargingCaseFilter) else listOf(proximityFilter)
+
         try {
-            bleScanner.startScan(listOf(budsFilter, chargingCaseFilter), scanSettings, scanCallback)
+            bleScanner.startScan(filters, scanSettings, scanCallback)
             isScanning = true
             Log.i(TAG, "started BLE scan: mode=$mode, delay=$delayMs (settings $scanMode/$reportDelay, screenOff=$screenOff)")
         } catch (e: Exception) {
@@ -357,6 +363,8 @@ class BLEManager(
         if (isRejected) return
 
         val manufacturerData = result.scanRecord?.getManufacturerSpecificData(0x004C) ?: return
+        // The screen-on filter lets other proximity messages through
+        if (!isAirPodsOrCaseAdvert(manufacturerData)) return
 
         // Results can be delivered late, in batches: this is when the advert was received
         val heardAt = result.timestampNanos / 1_000_000
@@ -368,7 +376,7 @@ class BLEManager(
 
         val deviceMac = resolveDeviceMac(macAddress)
         if (deviceMac != null) {
-            handleResolvedAppleBudsAdvertisement(deviceMac, manufacturerData, heardAt)
+            handleResolvedAppleBudsAdvertisement(deviceMac, macAddress, manufacturerData, heardAt)
             return
         }
 
@@ -418,6 +426,7 @@ class BLEManager(
     @Suppress("unused", "UnusedVariable")
     private fun handleResolvedAppleBudsAdvertisement(
         publicMac: MacAddress,
+        sender: MacAddress,
         data: ByteArray,
         heardAt: Long
     ) {
@@ -482,7 +491,12 @@ class BLEManager(
             val previousState = device.state.value
             // The connection state of an advert that arrives after a newer one is out of date. The lid has its own order.
             val isNewest = newestAdvert.take(publicMac, heardAt)
-            val isCurrentLid = lidOrder.take(publicMac, lid, heardAt)
+            // An advert with no AirPod charging says nothing of the lid's count, such as from one outside the case
+            val isCurrentLid = if (caseCanBeOpen) {
+                lidOrder.take(publicMac, sender, primaryLeft, lid, heardAt)
+            } else {
+                !lidOrder.isReplaced(publicMac, sender, heardAt)
+            }
 
             val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
