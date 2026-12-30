@@ -1,3 +1,6 @@
+> [!NOTE]
+> This is a personal fork of [LibrePods](https://github.com/librepods-org/librepods), based on the Android rewrite, with extra fixes and a new UI that is still in progress. See [what this fork changes](docs/fork/FORK-CHANGES.md).
+
 > [!WARNING]
 > librepods.org is not an official website of the LibrePods project. It inaccurately claims to be the official website of the project by claiming copyrights and using the LibrePods logo in the footer. And at the same time, they say that the project is not affiliated with the LibrePods project or its developers.
 > 
