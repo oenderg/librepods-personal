@@ -120,6 +120,32 @@ class AlertQueueTest {
         assertEquals(connected.copy(modes = modes(ListeningMode.NoiseCancellation)), shown)
     }
 
+    private fun open(left: Int) = LiveAlert.CaseOpen(device, BatteryReading(left), BatteryReading(90), BatteryReading(80))
+
+    @Test
+    fun theOpenCaseUpdatesItsBanner() {
+        queue.offer(request(open(90), AlertForm.Banner))
+        assertTrue(queue.offer(request(open(70), AlertForm.Banner))!!.inPlace)
+        assertEquals(open(70), shown)
+    }
+
+    @Test
+    fun closingTheCaseEndsOnlyItsBanner() {
+        queue.offer(request(connected))
+        assertFalse(queue.closeCase(device.id))
+        queue.offer(request(open(90), AlertForm.Banner))
+        assertFalse(queue.closeCase("other"))
+        assertTrue(queue.closeCase(device.id))
+    }
+
+    @Test
+    fun closingTheCaseDropsItsWaitingBanner() {
+        queue.offer(request(low(LowPart.Case, 20)))
+        queue.offer(request(open(90), AlertForm.Banner))
+        assertFalse(queue.closeCase(device.id))
+        assertNull(queue.finished())
+    }
+
     @Test
     fun anAlertWithoutButtonsDoesNotFollow() {
         queue.offer(request(connected))

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.R
 import me.kavishdevar.librepods.ui.isUnknown
@@ -111,6 +112,23 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                 trailing = Icon.createWithBitmap(undoBadgeBitmap(context)),
                 chip = alert.to,
             )
+            is LiveAlert.CaseOpen -> {
+                fun level(reading: BatteryReading?) =
+                    reading?.takeUnless { it.isUnknown }?.let { text(R.string.lpui_alert_percent, it.percent) }.orEmpty()
+                val pods = listOfNotNull(alert.left, alert.right).minByOrNull { it.percent } ?: BatteryReading(0)
+                val levels = if (alert.isSplit) {
+                    listOf(level(alert.left), level(alert.right), level(alert.case))
+                } else {
+                    listOf(level(pods), level(alert.case))
+                }
+                Content(
+                    caption = levels.filter { it.isNotEmpty() }.joinToString(" · "),
+                    title = alert.device.name,
+                    image = alert.device.pods,
+                    trailing = Icon.createWithBitmap(batteryRingBitmap(pods, sizePx = 96, padding = 0.04f)),
+                    chip = level(pods),
+                )
+            }
             is LiveAlert.ModeChanged -> {
                 val mode = text(alert.modes.mode.label)
                 Content(
@@ -142,7 +160,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             .setColor(UndoColor)
             .setOngoing(true)
             .setLocalOnly(true)
-            .setOnlyAlertOnce(isPill || inPlace)
+            // An update of the open case opens its card again
+            .setOnlyAlertOnce(isPill || inPlace && alert !is LiveAlert.CaseOpen)
             // In case the app is stopped before it takes the alert down
             .setTimeoutAfter(shaped.duration.inWholeMilliseconds + TimeoutSlackMillis)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) builder.setShortCriticalText(content.chip)
@@ -151,10 +170,11 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             putBoolean("android.requestPromotedOngoing", true)
             putString("oplusLiveAlertOptions", options(shaped))
             putString("oplus.livealert.capsule", capsule())
-            putString("oplus.livealert.card", card(alert, buttons, activeMode))
+            val cardKey = if (alert is LiveAlert.CaseOpen) CaseCardKey else CardKey
+            putString("oplus.livealert.card", card(alert, buttons, activeMode, cardKey))
             putParcelable(ImageKey, image)
             putParcelable(TrailingKey, content.trailing)
-            putParcelable(CardKey, cardViews(content))
+            putParcelable(cardKey, if (alert is LiveAlert.CaseOpen) caseViews(alert) else cardViews(content))
         }
 
         if (alert is LiveAlert.Moved) {
@@ -191,7 +211,41 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         }
     }
 
-    /** The status bar only: nothing in the notification shade, nothing on the lock screen. */
+    /** The open case, with a column for each place: both AirPods or each one, and the case. */
+    private fun caseViews(alert: LiveAlert.CaseOpen) = RemoteViews(context.packageName, R.layout.lpui_alert_case_card).apply {
+        fun column(image: Int, ring: Int, level: Int, picture: Int, reading: BatteryReading?) {
+            setImageViewResource(image, picture)
+            val known = reading?.takeUnless { it.isUnknown }
+            setImageViewBitmap(ring, batteryRingBitmap(known ?: BatteryReading(0)))
+            setTextViewText(level, known?.let { context.getString(R.string.lpui_alert_percent, it.percent) }.orEmpty())
+        }
+        val split = alert.isSplit
+        setTextViewText(R.id.lpui_case_title, alert.device.name)
+        column(
+            R.id.lpui_case_first_image,
+            R.id.lpui_case_first_ring,
+            R.id.lpui_case_first_level,
+            if (split) alert.device.left else alert.device.pods,
+            if (split) alert.left else listOfNotNull(alert.left, alert.right).minByOrNull { it.percent },
+        )
+        setViewVisibility(R.id.lpui_case_second, if (split) View.VISIBLE else View.GONE)
+        if (split) {
+            column(
+                R.id.lpui_case_second_image,
+                R.id.lpui_case_second_ring,
+                R.id.lpui_case_second_level,
+                alert.device.right,
+                alert.right,
+            )
+        }
+        val case = alert.device.case
+        setViewVisibility(R.id.lpui_case_box, if (case == null) View.GONE else View.VISIBLE)
+        if (case != null) {
+            column(R.id.lpui_case_box_image, R.id.lpui_case_box_ring, R.id.lpui_case_box_level, case, alert.case)
+        }
+    }
+
+    /** The status bar only: no row of its own in the notification shade, nothing on the lock screen. */
     private fun options(shaped: ShapedAlert) = JSONObject()
         .put("isMilestone", shaped.form == AlertForm.Banner)
         .put("dataSourcePkgName", context.packageName)
@@ -200,12 +254,11 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         .put("lockScreenShowHostMap", JSONArray())
         .toString()
 
-    /** A banner's card closes into the pill after this long. */
-    private fun remindType(shaped: ShapedAlert) = when {
-        shaped.form == AlertForm.Pill -> RemindNone
-        shaped.duration.inWholeSeconds <= 4 -> RemindThreeSeconds
-        else -> RemindFiveSeconds
-    }
+    /**
+     * A banner's card opens and closes into the pill after three seconds. ColorOS 17 turns the longer types, five
+     * seconds (12) and "stays open" (13), into this one for an app like this.
+     */
+    private fun remindType(shaped: ShapedAlert) = if (shaped.form == AlertForm.Pill) RemindNone else RemindCard
 
     private fun capsule(): String {
         fun icon(key: String) = JSONObject().put(
@@ -217,7 +270,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             .toString()
     }
 
-    private fun card(alert: LiveAlert, buttons: List<ListeningMode>, activeMode: ListeningMode?): String {
+    private fun card(alert: LiveAlert, buttons: List<ListeningMode>, activeMode: ListeningMode?, cardKey: String): String {
         fun button(description: String, shape: String, on: Boolean, intentKey: String, iconKey: String) = JSONObject()
             .put("style", "BUTTON")
             .put("type", "ICON_LABEL")
@@ -227,7 +280,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             .put("intent", "pi/$intentKey")
             .put("icon", JSONObject().put("icon", "icon/$iconKey").put("size", "REGULAR").put("shape", "CIRCLE"))
 
-        val card = JSONObject().put("primaryData", JSONObject().put("type", "t_custom").put("rvId", "layout/$CardKey"))
+        val card = JSONObject().put("primaryData", JSONObject().put("type", "t_custom").put("rvId", "layout/$cardKey"))
         if (alert is LiveAlert.Moved) {
             val undo = button(context.getString(R.string.lpui_alert_undo), "CIRCLE", true, UndoIntentKey, UndoIconKey)
             card.put("subData", JSONObject().put("type", "t_actions").put("btns", JSONArray().put(undo)))
@@ -257,13 +310,13 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         const val ImageKey = "la_image"
         const val TrailingKey = "la_trailing"
         const val CardKey = "la_card"
+        const val CaseCardKey = "la_case_card"
         const val UndoIconKey = "la_undo_icon"
         const val UndoIntentKey = "la_undo_intent"
 
         const val HostStatusBar = 8
         const val PillShape = "2"
         const val RemindNone = 0
-        const val RemindThreeSeconds = 11
-        const val RemindFiveSeconds = 12
+        const val RemindCard = 11
     }
 }

@@ -66,6 +66,11 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         queue.follow(deviceId, modes)?.let(::post)
     }
 
+    /** Takes down the banner of the open case. */
+    fun closeCase(deviceId: String) {
+        if (queue.closeCase(deviceId)) dismiss()
+    }
+
     /** Ends the showing alert, such as after its Undo button. Waiting ones follow. */
     fun dismiss() {
         handler.removeCallbacks(end)

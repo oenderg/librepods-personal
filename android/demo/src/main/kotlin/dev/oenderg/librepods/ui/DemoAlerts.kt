@@ -13,7 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.alerts.AlertDevice
@@ -35,6 +37,10 @@ internal enum class DemoEvent(val label: String) {
     CaseLow("Case Low"),
     BothLow("AirPods and Case Low"),
     InARow("Several in a Row"),
+    OpenCase("Case: Open"),
+    TakeOneOut("Case: Take One Out"),
+    TakeBothOut("Case: Take Both Out"),
+    CloseCase("Case: Close"),
 }
 
 /** Which form a test alert takes. */
@@ -79,6 +85,8 @@ internal class DemoAlerts(
             name = device.info.name,
             pods = device.info.images.main,
             case = device.info.images.case.takeIf { !device.info.overEar },
+            left = device.info.images.left,
+            right = device.info.images.right,
         )
         val battery = device.battery
         val level = battery.headset ?: listOfNotNull(battery.left, battery.right).minByOrNull { it.percent } ?: BatteryReading(0)
@@ -101,7 +109,22 @@ internal class DemoAlerts(
             }
             DemoEvent.InARow -> listOf(DemoEvent.Connected, DemoEvent.Squeeze, DemoEvent.Squeeze, DemoEvent.Moved)
                 .forEachIndexed { index, next -> handler.postDelayed({ fire(next) }, index * RowPauseMillis) }
+            DemoEvent.OpenCase -> showCase(alert, battery, leftIn = true, rightIn = true)
+            DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true)
+            DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false)
+            DemoEvent.CloseCase -> {
+                alerts.closeCase(alert.id)
+                note("Case closed")
+            }
         }
+    }
+
+    /** An AirPod in the case charges. */
+    private fun showCase(alert: AlertDevice, battery: DeviceBattery, leftIn: Boolean, rightIn: Boolean) {
+        fun BatteryReading?.placed(inCase: Boolean) =
+            this?.copy(charge = if (inCase) BatteryCharge.Charging else BatteryCharge.None)
+        if (battery.case == null) return note("These AirPods have no case")
+        show(LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case))
     }
 
     private fun show(alert: LiveAlert) {

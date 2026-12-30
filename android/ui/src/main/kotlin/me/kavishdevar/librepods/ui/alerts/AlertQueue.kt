@@ -53,9 +53,11 @@ class AlertQueue {
             return update(showing!!.with(old.withModes(new.modes)))
         }
         // Quick squeezes update one pill. A different number of buttons needs a new alert.
-        val isUpdate = sameDevice && new is LiveAlert.ModeChanged && old is LiveAlert.ModeChanged &&
+        val moreSqueezes = new is LiveAlert.ModeChanged && old is LiveAlert.ModeChanged &&
             current.form == request.shaped.form && current.buttons == request.shaped.buttons
-        return if (isUpdate) update(request) else start(request)
+        // AirPods going in and out of the open case
+        val caseChanged = new is LiveAlert.CaseOpen && old is LiveAlert.CaseOpen
+        return if (sameDevice && (moreSqueezes || caseChanged)) update(request) else start(request)
     }
 
     /** The listening mode of [deviceId] changed: the buttons of the alert that is showing follow, if it has any. */
@@ -64,6 +66,13 @@ class AlertQueue {
         val alert = request.shaped.alert
         if (alert.device.id != deviceId || alert.modeState == null) return null
         return update(request.with(alert.withModes(modes)))
+    }
+
+    /** The case of [deviceId] closed. Drops a banner that waits, and returns true if the showing one is it. */
+    fun closeCase(deviceId: String): Boolean {
+        fun AlertRequest?.isItsCase() = this?.shaped?.alert.let { it is LiveAlert.CaseOpen && it.device.id == deviceId }
+        if (next.isItsCase()) next = null
+        return showing.isItsCase()
     }
 
     /** The showing alert is over. Returns the next one that is still true. */

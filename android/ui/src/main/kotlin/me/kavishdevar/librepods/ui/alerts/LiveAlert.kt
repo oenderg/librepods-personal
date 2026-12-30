@@ -7,6 +7,7 @@ import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.R
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /*
@@ -20,6 +21,8 @@ data class AlertDevice(
     val name: String,
     @param:DrawableRes val pods: Int,
     @param:DrawableRes val case: Int? = null,
+    @param:DrawableRes val left: Int = pods,
+    @param:DrawableRes val right: Int = pods,
 )
 
 sealed interface LiveAlert {
@@ -39,6 +42,20 @@ sealed interface LiveAlert {
     data class ModeChanged(override val device: AlertDevice, val modes: ListeningModeState) : LiveAlert
 
     data class LowBattery(override val device: AlertDevice, val part: LowPart, val battery: BatteryReading) : LiveAlert
+
+    /**
+     * The case was opened. An AirPod that charges is in it. A new one of these updates the showing one, which stays
+     * until [LiveAlerts.closeCase].
+     */
+    data class CaseOpen(
+        override val device: AlertDevice,
+        val left: BatteryReading?,
+        val right: BatteryReading?,
+        val case: BatteryReading?,
+    ) : LiveAlert {
+        /** One AirPod is in the case and the other isn't, so each gets its own level. */
+        val isSplit get() = left?.charging != right?.charging
+    }
 }
 
 enum class LowPart { AirPods, Case }
@@ -64,27 +81,34 @@ data class ShapedAlert(val alert: LiveAlert, val form: AlertForm) {
                 is LiveAlert.Connected -> 4.seconds
                 is LiveAlert.ModeChanged -> 3.seconds
                 is LiveAlert.Moved, is LiveAlert.LowBattery -> 8.seconds
+                is LiveAlert.CaseOpen -> CaseTimeout
             }
             AlertForm.Banner -> when (alert) {
                 is LiveAlert.Connected -> if (alert.modes == null) 4.seconds else 6.seconds
                 is LiveAlert.ModeChanged -> 6.seconds
                 is LiveAlert.Moved -> 8.seconds
                 is LiveAlert.LowBattery -> 4.seconds
+                is LiveAlert.CaseOpen -> CaseTimeout
             }
         }
+
+    private companion object {
+        /** In case the lid closing is never seen. */
+        val CaseTimeout = 2.minutes
+    }
 }
 
 internal val LiveAlert.modeState: ListeningModeState?
     get() = when (this) {
         is LiveAlert.Connected -> modes
         is LiveAlert.ModeChanged -> modes
-        is LiveAlert.Moved, is LiveAlert.LowBattery -> null
+        is LiveAlert.Moved, is LiveAlert.LowBattery, is LiveAlert.CaseOpen -> null
     }
 
 internal fun LiveAlert.withModes(modes: ListeningModeState): LiveAlert = when (this) {
     is LiveAlert.Connected -> copy(modes = modes)
     is LiveAlert.ModeChanged -> copy(modes = modes)
-    is LiveAlert.Moved, is LiveAlert.LowBattery -> this
+    is LiveAlert.Moved, is LiveAlert.LowBattery, is LiveAlert.CaseOpen -> this
 }
 
 /**
@@ -103,5 +127,7 @@ fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
         is LiveAlert.Moved -> shaped(movedAlert, alert)
         is LiveAlert.ModeChanged -> ShapedAlert(alert, AlertForm.Pill).takeIf { modeChangeAlerts }
         is LiveAlert.LowBattery -> ShapedAlert(alert, AlertForm.Pill)
+        // Only the demo has it, without a setting so far
+        is LiveAlert.CaseOpen -> ShapedAlert(alert, AlertForm.Banner)
     }
 }
