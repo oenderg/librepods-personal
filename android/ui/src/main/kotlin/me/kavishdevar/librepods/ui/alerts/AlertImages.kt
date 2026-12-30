@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
+import kotlin.math.ceil
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.R
@@ -114,6 +115,12 @@ internal fun batteryRingBitmap(reading: BatteryReading, ring: AlertRing): Bitmap
 internal const val PillPicturePadding = 0.15f
 internal const val LowBatteryPicturePadding = 0.13f
 
+/**
+ * Room left and right of a picture or symbol, relative to the bitmap's height. ColorOS fits a pill's bitmap to whole
+ * pixels and cuts what is at its very edge: without the room, the right AirPod had a flat side.
+ */
+private const val SideMargin = 0.03f
+
 /** The app's own symbol of a device, white, as high as a picture with the same [padding]. */
 internal fun symbolBitmap(symbol: ImageVector, padding: Float, heightPx: Int = 144): Bitmap {
     val paths = mutableListOf<Pair<Path, Float>>()
@@ -134,9 +141,10 @@ internal fun symbolBitmap(symbol: ImageVector, padding: Float, heightPx: Int = 1
 
     val pad = heightPx * padding
     val scale = (heightPx - 2 * pad) / bounds.height()
-    val out = createBitmap((bounds.width() * scale).toInt().coerceAtLeast(1), heightPx)
+    val margin = ceil(heightPx * SideMargin).toInt()
+    val out = createBitmap(ceil(bounds.width() * scale).toInt().coerceAtLeast(1) + 2 * margin, heightPx)
     val canvas = Canvas(out).apply {
-        translate(0f, pad)
+        translate(margin.toFloat(), pad)
         scale(scale, scale)
         translate(-bounds.left, -bounds.top)
     }
@@ -213,10 +221,11 @@ internal fun trimmedBitmap(context: Context, @DrawableRes resId: Int, heightPx: 
     val bounds = source.drawnBounds()
     val pad = heightPx * padding
     val height = heightPx - 2 * pad
-    val width = (height * bounds.width() / bounds.height()).toInt().coerceAtLeast(1)
-    val out = createBitmap(width, heightPx)
+    val width = height * bounds.width() / bounds.height()
+    val margin = ceil(heightPx * SideMargin).toInt()
+    val out = createBitmap(ceil(width).toInt().coerceAtLeast(1) + 2 * margin, heightPx)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    Canvas(out).drawBitmap(source, bounds, RectF(0f, pad, width.toFloat(), pad + height), paint)
+    Canvas(out).drawBitmap(source, bounds, RectF(margin.toFloat(), pad, margin + width, pad + height), paint)
     return out
 }
 
