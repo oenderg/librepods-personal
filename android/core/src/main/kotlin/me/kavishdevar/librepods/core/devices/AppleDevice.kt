@@ -97,6 +97,8 @@ class AppleDevice(
         it.copy(battery = it.battery.expired(SystemClock.elapsedRealtime(), aacpLinkUp = aacp.isConnected()))
     }
 
+    internal fun markBatteriesAway() = updateState { it.copy(battery = it.battery.allAway()) }
+
     /** Call while the AACP socket is still set, or a check in between would gray an old level for good. */
     internal fun ageBatteriesFromLinkEnd() = updateState {
         it.copy(battery = it.battery.ageFromLinkEnd(SystemClock.elapsedRealtime()))

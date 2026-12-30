@@ -112,6 +112,10 @@ class BLEManager(
     @Volatile
     private var screenOnSince = 0L
 
+    // Adverts received up to then count for nothing, see onBluetoothOff
+    @Volatile
+    private var bluetoothOffAt = 0L
+
     private fun effectiveScanMode(): Int =
         if (screenOff && scanMode > ScanSettings.SCAN_MODE_LOW_POWER) ScanSettings.SCAN_MODE_LOW_POWER else scanMode
 
@@ -276,6 +280,16 @@ class BLEManager(
         }
     }
 
+    /**
+     * Grays every battery level. Not part of [stop], which also restarts the scan. Call while Bluetooth turns off and
+     * again once it is off: the AirPods can still send a level in between. A scan result from before can still be on its
+     * way to us, and is dropped.
+     */
+    fun onBluetoothOff() {
+        bluetoothOffAt = SystemClock.elapsedRealtime()
+        getDevices().values.filterIsInstance<AppleDevice>().forEach { it.markBatteriesAway() }
+    }
+
     fun updateIrkMap(irkMap: Map<MacAddress, ByteArray>) {
         synchronized(cacheLock) {
             this.irkMap = irkMap.toMap()
@@ -348,6 +362,7 @@ class BLEManager(
 
         // Results can be delivered late, in batches: this is when the advert was received
         val heardAt = result.timestampNanos / 1_000_000
+        if (heardAt <= bluetoothOffAt) return
 
         if (handleAppleCaseAdvertisement(macAddress, manufacturerData, heardAt)) {
             return

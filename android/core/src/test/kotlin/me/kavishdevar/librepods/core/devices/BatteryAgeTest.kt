@@ -108,6 +108,28 @@ class BatteryAgeTest {
     }
 
     @Test
+    fun bluetoothGoingOffGraysEveryLevelAtOnce() {
+        val levels = setOf(left(80, BatteryStatus.CHARGING), case(40), away(BatteryComponent.RIGHT, level = 70))
+        val off = levels.allAway()
+        assertEquals(3, off.size)
+        assertTrue(off.none { it.isCurrent })
+        assertEquals(listOf(80, 40), listOf(off.left.level, off.case.level))
+        assertEquals("A part that was away stays as it was", levels.of(BatteryComponent.RIGHT), off.of(BatteryComponent.RIGHT))
+        assertEquals("The end of the link brings no color back", off, off.ageFromLinkEnd(start + 1_000))
+        assertEquals(off, levels.ageFromLinkEnd(start + 1_000).allAway().allAway().map { it.copy(timestamp = start) }.toSet())
+    }
+
+    @Test
+    fun theNextReportMakesALevelCurrentAgainAfterBluetoothWasOff() {
+        val off = setOf(left(80), case(40)).allAway()
+        val signal = off.withAdvertBatteries(listOf(case(40, at = start + 60_000)), aacpConnected = false)
+        assertTrue(signal.case.isCurrent)
+        assertFalse(signal.left.isCurrent)
+        val report = off.withAacpBatteries(listOf(left(79, at = start + 60_000)), keepAway = true)
+        assertTrue(report.left.isCurrent)
+    }
+
+    @Test
     fun anOlderResultOfABatchDoesNotReplaceANewerLevel() {
         val levels = setOf(case(30, at = start + 4_000))
         val late = levels.withAdvertBatteries(listOf(case(31, at = start)), aacpConnected = false)

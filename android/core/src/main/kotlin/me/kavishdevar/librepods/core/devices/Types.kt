@@ -95,6 +95,11 @@ fun Set<Battery>.ageFromLinkEnd(now: Long): Set<Battery> = map {
     if (it.isCurrent && it.source == BatterySource.AACP) it.copy(timestamp = now) else it
 }.toSet()
 
+/** Every part as one that is away, which keeps its level: for when Bluetooth goes off and nothing can confirm them. */
+fun Set<Battery>.allAway(): Set<Battery> = map {
+    if (it.isCurrent) it.copy(status = BatteryStatus.DISCONNECTED) else it
+}.toSet()
+
 fun Set<Battery>.hasSameState(other: Set<Battery>): Boolean {
     val currentByComponent = associateBy { it.component }
     val otherByComponent = other.associateBy { it.component }

@@ -1880,6 +1880,7 @@ class LibrePodsService: Service() {
                         manuallyDisconnected.clear()
                         ownSpots.clear()
                         bleManager.stop()
+                        bleManager.onBluetoothOff()
                     }
                 }
                 return
