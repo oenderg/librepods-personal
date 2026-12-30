@@ -481,7 +481,6 @@
     <string name="notification_mode_buttons">Notification mode buttons</string>
     <string name="notification_mode_buttons_description">Show listening mode action buttons in the persistent device notification.</string>
     <string name="card_look">Card Look</string>
-    <string name="island_look">Island Settings</string>
     <string name="proximity_card_size_and_position">Proximity Card Size &amp; Position</string>
     <string name="proximity_card_look">Proximity Card Appearance</string>
     <string name="all_open_source_licenses">All Open Source Licenses</string>
@@ -489,9 +488,6 @@
     <string name="new_design_description">The redesigned app. Pages it doesn\'t have yet still open the old ones.</string>
     <string name="previous_airpods_page">Previous AirPods Page</string>
     <string name="previous_airpods_page_description">Everything the new page doesn\'t have yet</string>
-    <string name="low_battery">Low Battery</string>
     <string name="fully_charged">Fully Charged</string>
-    <string name="airpods_battery_low">AirPods at %1$d%%</string>
-    <string name="case_battery_low">Case at %1$d%%</string>
     <string name="airpods_fully_charged">AirPods are fully charged</string>
 </resources>

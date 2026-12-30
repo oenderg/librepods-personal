@@ -128,7 +128,14 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 ## Batteries
 - **Old levels turn gray:** a level nothing confirmed for 3 minutes is shown like one of a part that is away, with the last known number and no charging bolt. The closed case's signal keeps a pair that isn't connected in color. Levels the AirPods report over the AACP link don't age while it is up, since they are only sent on change; after it ends they have 3 minutes. Turning Bluetooth off grays all levels right away. Batched scan results can't replace a level with an older one, and an unknown level (`0x7F`) is no longer read as 127%.
 - **Levels survive a restart:** the last level of each part is saved outside the database (`SavedBatteryLevels`) and loaded as one that isn't current. The page dims those; the widget dims them without a ring, and the Island, LibrePods's notification and the listening mode dialog leave them out.
-- **Charging notifications:** AirPods in an ear at 20% and 10%, the case at 20%, and both AirPods full or at the optimized limit. The rules are in `ChargingNotifications`. Two Android channels, *Low Battery* (pops up without sound or vibration) and *Fully Charged* (silent). They depend on the signals LibrePods receives anyway: the scan rate didn't change.
+- **Charging notifications:** AirPods in an ear at 20% and 10%, the case at 20%, and both AirPods full or at the optimized limit. The rules are in `ChargingNotifications`. Low battery is an alert around the camera (below); *Fully Charged* is a silent notification. They depend on the signals LibrePods receives anyway: the scan rate didn't change.
+
+## Alerts around the camera (ColorOS Fluid Cloud)
+- **What they are:** Android live updates (`android.requestPromotedOngoing`, permission `POST_PROMOTED_NOTIFICATIONS`) with ColorOS's extras, drawn around the camera without root or hooks. `ui/alerts/LiveAlertPoster.kt` is the one place with ColorOS's undocumented part; elsewhere the plain live update remains. They replace the Island, which is no longer shown (its code is still there).
+- **Alerts:** connected, taken over from another device, moved to another device (with Undo), listening mode changed on the AirPods, low battery, and opening the case. Which show and how is under *Overlays & Live Alerts*; `LibrePodsAlerts` feeds them from what the service already sees and decides nothing about connecting.
+- **Listening mode changes** count only when they were made on the AirPods (`ListeningModeChangeRule`): not right after connecting, not after LibrePods sent a mode, not together with an AirPod going in or out, not while another device has them.
+- **Low battery** is a pill only. It shows with the screen on, unlocked, upright and with the status bar visible, is kept until then, and counts as said only once shown.
+- **Opening the case:** banner, card (the Proximity Card) or off. ColorOS overwrites an app's card options and closes a card after 3 s; the extra `oplusLiveAlertAppConfig` with `remindType` 13 keeps the case banner open. A redraw reopens a swiped one, so it redraws only when an AirPod leaves or returns, or a missing level appears.
 
 ## Quick Settings, Shortcuts, Widgets & Dynamic Island
 - **Quick Settings tile (`49ea47d`, `36cb4f3`, `ef5c55d`):**
@@ -153,7 +160,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 - *Connect to This Phone* and *Hi-Res Microphone* have pages of their own there. They read and write the same values as the previous pages; how LibrePods connects and records didn't change.
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
 - No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.
-- One switch each for the Island and the Proximity Card, for all AirPods. The ones saved for each pair never worked and aren't read anymore.
+- One setting for the alerts and the case, for all AirPods. The switches saved for each pair never worked and aren't read anymore.
 - The Proximity Card no longer stays away when the lid opens together with a new connection state.
 - Paired AirPods are loaded when Bluetooth turns on later, and leave the list when they are unpaired.
 - The FOSS build has everything unlocked.

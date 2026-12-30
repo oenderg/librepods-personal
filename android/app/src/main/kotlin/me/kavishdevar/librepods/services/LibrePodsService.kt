@@ -3047,21 +3047,15 @@ class LibrePodsService: Service() {
         notificationManager.createNotificationChannel(disconnectedNotificationChannel)
         notificationManager.createNotificationChannel(hrmAlertChannel)
 
+        // Low battery was a notification before it became an alert around the camera
+        notificationManager.deleteNotificationChannel(CHANNEL_LOW_BATTERY)
+
         // Android keeps the importance and sound of a channel from the first time on. Only the user can change them.
-        val lowBatteryChannel = NotificationChannel(
-            CHANNEL_LOW_BATTERY,
-            getString(R.string.low_battery),
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            setSound(null, null)
-            enableVibration(false)
-        }
         val fullyChargedChannel = NotificationChannel(
             CHANNEL_FULLY_CHARGED,
             getString(R.string.fully_charged),
             NotificationManager.IMPORTANCE_LOW
         )
-        notificationManager.createNotificationChannel(lowBatteryChannel)
         notificationManager.createNotificationChannel(fullyChargedChannel)
 
         val notificationSettingsIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
