@@ -1,0 +1,285 @@
+package me.kavishdevar.librepods.services
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.net.toUri
+import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
+import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.devices.AppleDevice
+import me.kavishdevar.librepods.core.devices.AppleState
+import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.ComponentStatus
+import me.kavishdevar.librepods.core.devices.DeviceComponent
+import me.kavishdevar.librepods.core.devices.PacketDestination
+import me.kavishdevar.librepods.presentation.activities.MainActivity
+import me.kavishdevar.librepods.presentation.airpods.controlValue
+import me.kavishdevar.librepods.presentation.airpods.listeningModeOf
+import me.kavishdevar.librepods.presentation.airpods.listeningModeState
+import me.kavishdevar.librepods.presentation.airpods.toDeviceBattery
+import me.kavishdevar.librepods.presentation.airpods.toDeviceInfo
+import me.kavishdevar.librepods.receivers.LiveAlertReceiver
+import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.BatteryCharge
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.alerts.AlertDevice
+import me.kavishdevar.librepods.ui.alerts.LiveAlert
+import me.kavishdevar.librepods.ui.alerts.LiveAlertIntents
+import me.kavishdevar.librepods.ui.alerts.LiveAlerts
+import me.kavishdevar.librepods.ui.alerts.LowPart
+import me.kavishdevar.librepods.ui.alerts.shapeOf
+
+/**
+ * Turns what happens to the AirPods into the alerts around the camera. Can be called from any thread: everything runs
+ * on the main one. Only decides what is said, never what happens with the AirPods.
+ */
+internal class LibrePodsAlerts(
+    private val context: Context,
+    private val settings: () -> AppSettings,
+    /** Whether A2DP or HFP to the AirPods is connected, null while that isn't known. */
+    private val audioHere: (AppleDevice) -> Boolean?,
+    /** While another device has the AirPods. */
+    private val handedOver: (MacAddress) -> Boolean,
+) : LiveAlertIntents {
+    private val handler = Handler(Looper.getMainLooper())
+    private val alerts by lazy { LiveAlerts(context, this) }
+
+    private val startedAt = SystemClock.elapsedRealtime()
+
+    private class AlertedPair(val device: AppleDevice, startedAt: Long) {
+        val mode = ListeningModeChangeRule()
+        val connected = ConnectedAlertRule(startedAt)
+        var read = AACPPacketLog()
+        /** Takes them back after they moved away. */
+        var undo: (() -> Unit)? = null
+    }
+
+    private val pairs = mutableMapOf<MacAddress, AlertedPair>()
+
+    init {
+        // Takes down what a process before this one left behind
+        onMain { alerts }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == handler.looper) block() else handler.post(block)
+    }
+
+    private fun pair(device: AppleDevice) = pairs.getOrPut(device.macAddress) { AlertedPair(device, startedAt) }
+
+    private fun show(alert: LiveAlert, stillTrue: () -> Boolean = { true }, onShown: () -> Unit = {}) {
+        val shaped = settings().shapeOf(alert) ?: return
+        val outcome = alerts.show(shaped, stillTrue, onShown)
+        Log.i(TAG, "${alert.javaClass.simpleName} alert: $outcome")
+    }
+
+    /** Call with every change of a pair's state. */
+    fun onState(device: AppleDevice, previous: AppleState, state: AppleState) = onMain {
+        val pair = pair(device)
+        val now = SystemClock.elapsedRealtime()
+        // Before the messages: a mode that changed with a bud isn't one to tell
+        if (state.componentState != previous.componentState) {
+            if (pair.mode.budsChanged(now)) alerts.closeModeChange(device.macAddress.value)
+            if (state.inEar().any { it !in previous.inEar() }) alerts.closeCase(device.macAddress.value)
+        }
+        readMessages(pair, state, now)
+        if (state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.firstOrNull() !=
+            previous.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.firstOrNull()
+        ) {
+            modes(device)?.let { alerts.follow(device.macAddress.value, it) }
+        }
+        if (state.caseLidOpen && (state.battery != previous.battery || state.componentState != previous.componentState)) {
+            settings().shapeOf(caseOpen(device, state))?.let(alerts::updateCase)
+        }
+        checkConnectedNow(device)
+    }
+
+    private fun AppleState.inEar() = componentState.filter { it.status == ComponentStatus.IN_EAR }.map { it.component }
+
+    private fun readMessages(pair: AlertedPair, state: AppleState, now: Long) {
+        val log = state.aacpPackets
+        // It starts over with every connection
+        val continues = log.continues(pair.read)
+        if (!continues) pair.mode.connected(now)
+        val messages = log.since(if (continues) pair.read.end else 0)
+        pair.read = log
+        for (packet in messages) {
+            if (packet !is ControlCommandPacket) continue
+            val identifier = packet.controlCommand.identifier
+            if (packet.destination != PacketDestination.HOST) {
+                if (identifier in ModeSettings) pair.mode.sent(now)
+                continue
+            }
+            if (identifier != ControlCommandIdentifier.LISTENING_MODE) continue
+            val value = packet.controlCommand.value.firstOrNull() ?: continue
+            if (listeningModeOf(value) == null) continue
+            if (pair.mode.reported(value, now, elsewhere = handedOver(pair.device.macAddress))) {
+                handler.postDelayed({ tellMode(pair, now) }, ListeningModeChangeRule.DELAY_MS)
+            }
+        }
+    }
+
+    private fun tellMode(pair: AlertedPair, reportedAt: Long) {
+        if (!pair.mode.stillStands(reportedAt)) return
+        val modes = modes(pair.device) ?: return
+        show(LiveAlert.ModeChanged(alertDevice(pair.device), modes))
+    }
+
+    /** Call when the audio of a pair connected or went, or a handover ended. */
+    fun checkConnected(device: AppleDevice) = onMain { checkConnectedNow(device) }
+
+    private fun checkConnectedNow(device: AppleDevice) {
+        val buds = device.state.value.componentState
+        // Nothing is known about the buds before the first report
+        if (buds.isEmpty()) return
+        val audio = audioHere(device) ?: return
+        val due = pair(device).connected.update(
+            worn = buds.any { it.status == ComponentStatus.IN_EAR },
+            audioHere = audio,
+            handedOver = handedOver(device.macAddress),
+            now = SystemClock.elapsedRealtime(),
+        )
+        if (due) connected(device, takenOver = false)
+    }
+
+    /** The phone took the AirPods over from another device. */
+    fun takenOver(device: AppleDevice) = onMain {
+        pair(device).connected.takenOver()
+        connected(device, takenOver = true)
+    }
+
+    private fun connected(device: AppleDevice, takenOver: Boolean) {
+        val battery = device.state.value.battery.toDeviceBattery()
+        val level = battery.headset ?: listOfNotNull(battery.left, battery.right).minByOrNull { it.percent } ?: BatteryReading(0)
+        show(LiveAlert.Connected(alertDevice(device), level, modes(device), takenOver))
+    }
+
+    fun moved(device: AppleDevice, to: String, undo: () -> Unit) = onMain {
+        pair(device).undo = undo
+        show(LiveAlert.Moved(alertDevice(device), to))
+    }
+
+    /** What opening the case shows. */
+    val caseAlert get() = settings().caseAlert
+
+    fun caseOpened(device: AppleDevice) = onMain {
+        show(
+            caseOpen(device, device.state.value),
+            stillTrue = { device.state.value.run { caseLidOpen && inEar().isEmpty() } },
+        )
+    }
+
+    fun caseClosed(device: AppleDevice) = onMain { alerts.closeCase(device.macAddress.value) }
+
+    private fun caseOpen(device: AppleDevice, state: AppleState): LiveAlert.CaseOpen {
+        val battery = state.battery.toDeviceBattery()
+        // An AirPod in the case shows as charging there, also when it's full
+        fun BatteryReading?.placed(bud: DeviceComponent, component: BatteryComponent) =
+            this?.copy(charge = if (state.isInCase(bud, component)) BatteryCharge.Charging else BatteryCharge.None)
+        return LiveAlert.CaseOpen(
+            device = alertDevice(device),
+            left = battery.left.placed(DeviceComponent.LEFT, BatteryComponent.LEFT),
+            right = battery.right.placed(DeviceComponent.RIGHT, BatteryComponent.RIGHT),
+            case = battery.case,
+        )
+    }
+
+    /** [said] is called once the warning is shown. [stillTrue] is asked if it had to wait. */
+    fun lowBattery(device: AppleDevice, part: LowPart, level: Int, stillTrue: () -> Boolean, said: () -> Unit) = onMain {
+        show(LiveAlert.LowBattery(alertDevice(device), part, BatteryReading(level)), stillTrue, said)
+    }
+
+    /** A button of an alert. */
+    fun onAction(intent: Intent) = onMain {
+        val mac = MacAddress(intent.getStringExtra(EXTRA_DEVICE) ?: return@onMain)
+        val pair = pairs[mac] ?: return@onMain
+        when (intent.action) {
+            ACTION_SET_MODE -> {
+                val mode = ListeningMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_MODE) } ?: return@onMain
+                pair.device.setControlCommand(ControlCommandIdentifier.LISTENING_MODE, mode.controlValue)
+            }
+
+            ACTION_UNDO -> {
+                val undo = pair.undo
+                pair.undo = null
+                alerts.dismiss()
+                // Taken back some other way in the meantime, there's nothing to do
+                if (undo != null && handedOver(mac)) {
+                    undo()
+                    pair.connected.takenOver()
+                    connected(pair.device, takenOver = true)
+                }
+            }
+        }
+    }
+
+    fun clear() = onMain { alerts.clear() }
+
+    private fun modes(device: AppleDevice) = device.state.value.controlStates.let { controls ->
+        listeningModeState(
+            metadata = device.metadata.value,
+            controls = controls,
+            mode = listeningModeOf(controls[ControlCommandIdentifier.LISTENING_MODE]?.firstOrNull()),
+        )
+    }
+
+    private fun alertDevice(device: AppleDevice): AlertDevice {
+        val info = device.metadata.value.toDeviceInfo()
+        return AlertDevice(
+            id = device.macAddress.value,
+            name = info.name,
+            pods = info.images.main,
+            case = info.images.case.takeIf { !info.overEar },
+            left = info.images.left,
+            right = info.images.right,
+            overEar = info.overEar,
+        )
+    }
+
+    override val smallIcon = R.drawable.ic_airpods
+
+    override fun open(device: AlertDevice): PendingIntent = PendingIntent.getActivity(
+        context,
+        device.id.hashCode(),
+        MainActivity.airPodsIntent(context, MacAddress(device.id)),
+        PendingIntentFlags,
+    )
+
+    override fun setMode(device: AlertDevice, mode: ListeningMode) = action(ACTION_SET_MODE, device, mode.name)
+
+    override fun undo(device: AlertDevice) = action(ACTION_UNDO, device, "")
+
+    private fun action(action: String, device: AlertDevice, mode: String): PendingIntent {
+        val intent = Intent(context, LiveAlertReceiver::class.java)
+            .setAction(action)
+            // Tells the buttons' intents apart
+            .setData("alert:${device.id}/$mode".toUri())
+            .putExtra(EXTRA_DEVICE, device.id)
+            .putExtra(EXTRA_MODE, mode)
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntentFlags)
+    }
+
+    private companion object {
+        const val TAG = "LibrePodsAlerts"
+        const val ACTION_SET_MODE = "me.kavishdevar.librepods.ALERT_SET_MODE"
+        const val ACTION_UNDO = "me.kavishdevar.librepods.ALERT_UNDO"
+        const val EXTRA_DEVICE = "device"
+        const val EXTRA_MODE = "mode"
+        const val PendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+        /** Changing one of these makes the AirPods report a mode. */
+        val ModeSettings = setOf(
+            ControlCommandIdentifier.LISTENING_MODE,
+            ControlCommandIdentifier.ALLOW_OFF_OPTION,
+            ControlCommandIdentifier.LISTENING_MODE_CONFIGS,
+        )
+    }
+}

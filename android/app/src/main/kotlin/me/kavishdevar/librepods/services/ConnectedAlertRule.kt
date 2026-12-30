@@ -4,8 +4,11 @@ package me.kavishdevar.librepods.services
  * When to say "Connected": once an AirPod is in an ear and the sound is this phone's. One per pair. Times are in
  * milliseconds.
  */
-internal class ConnectedAlertRule {
-    /** Null until the first reading, which only says how things are as LibrePods starts. */
+internal class ConnectedAlertRule(
+    /** When LibrePods started: AirPods found worn right after weren't just put in. */
+    private val startedAt: Long,
+) {
+    /** Null until the first reading. */
     private var on: Boolean? = null
     private var offSince = NEVER
 
@@ -17,7 +20,7 @@ internal class ConnectedAlertRule {
         val before = on
         val isOn = worn && audioHere && !handedOver
         on = isOn
-        if (before == null) return false
+        if (before == null) return isOn && now - startedAt > START_MS
         if (!isOn) {
             if (before) offSince = now
             return false
@@ -32,6 +35,8 @@ internal class ConnectedAlertRule {
     }
 
     private companion object {
+        /** By then the AirPods that were connected all along have been found. */
+        const val START_MS = 15_000L
         const val NEVER = Long.MIN_VALUE / 2
     }
 }

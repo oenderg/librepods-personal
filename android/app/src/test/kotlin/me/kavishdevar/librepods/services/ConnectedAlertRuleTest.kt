@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConnectedAlertRuleTest {
-    private val rule = ConnectedAlertRule()
+    private val rule = ConnectedAlertRule(startedAt = 0)
 
     private fun update(now: Long, worn: Boolean = true, audioHere: Boolean = true, handedOver: Boolean = false) =
         rule.update(worn, audioHere, handedOver, now)
@@ -26,8 +26,13 @@ class ConnectedAlertRuleTest {
 
     @Test
     fun notAsLibrePodsStarts() {
-        assertFalse(update(0))
-        assertFalse(update(1_000))
+        assertFalse(update(3_000))
+        assertFalse(update(30_000))
+    }
+
+    @Test
+    fun dueForWornAirPodsFirstSeenLater() {
+        assertTrue(update(60_000))
     }
 
     @Test

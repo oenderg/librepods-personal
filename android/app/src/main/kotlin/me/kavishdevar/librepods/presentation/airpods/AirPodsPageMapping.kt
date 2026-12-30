@@ -152,6 +152,24 @@ internal class AirPodsReports {
     }
 }
 
+/** The listening modes to offer with [mode] active, or null for AirPods without them or before the mode is known. */
+internal fun listeningModeState(
+    metadata: AppleMetadata,
+    controls: ControlValues,
+    mode: ListeningMode?,
+    adaptiveLevel: Float? = null,
+): ListeningModeState? {
+    val capabilities = AirPodsSpecs.getSpec(metadata.model).baseCapabilities
+    if (BaseCapability.LISTENING_MODE !in capabilities || mode == null) return null
+    return ListeningModeState(
+        mode = mode,
+        offAllowed = controls.isOn(ControlCommandIdentifier.ALLOW_OFF_OPTION) == true,
+        adaptiveLevel = adaptiveLevel ?: ((controls.adaptiveStrength ?: 50) / 100f),
+        adaptiveSupported = BaseCapability.ADAPTIVE_AUDIO in capabilities,
+        offSettingSupported = BaseCapability.LOUD_SOUND_REDUCTION in capabilities && metadata.firmwareMajor >= 8,
+    )
+}
+
 internal fun airPodsPageState(
     macAddress: MacAddress,
     connection: ConnectionState,
@@ -176,18 +194,7 @@ internal fun airPodsPageState(
             ConnectionState.DISCONNECTING, ConnectionState.DISCONNECTED -> DeviceConnectionState.Offline
         },
         battery = battery.toDeviceBattery(),
-        listeningMode = if (BaseCapability.LISTENING_MODE in capabilities && mode != null) {
-            ListeningModeState(
-                mode = mode,
-                offAllowed = controls.isOn(ControlCommandIdentifier.ALLOW_OFF_OPTION) == true,
-                adaptiveLevel = pending.adaptiveLevel ?: ((controls.adaptiveStrength ?: 50) / 100f),
-                adaptiveSupported = BaseCapability.ADAPTIVE_AUDIO in capabilities,
-                offSettingSupported = BaseCapability.LOUD_SOUND_REDUCTION in capabilities &&
-                    metadata.firmwareMajor >= 8,
-            )
-        } else {
-            null
-        },
+        listeningMode = listeningModeState(metadata, controls, mode, pending.adaptiveLevel),
         conversationAwareness = if (isPremium && BaseCapability.CONVERSATION_AWARENESS in capabilities) {
             controls.isOn(ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG)
         } else {
@@ -242,7 +249,7 @@ internal fun AppleState.toLiveHeartRate(canClaim: Boolean): LiveHeartRate {
     return LiveHeartRate.Value(sample.bpm)
 }
 
-private fun AppleMetadata.toDeviceInfo(): DeviceInfo {
+internal fun AppleMetadata.toDeviceInfo(): DeviceInfo {
     val spec = AirPodsSpecs.getSpec(model)
     return DeviceInfo(
         name = name,

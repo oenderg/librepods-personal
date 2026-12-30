@@ -21,7 +21,7 @@ internal fun proximityCardAfter(
             state.isInCase(DeviceComponent.RIGHT, BatteryComponent.RIGHT))
 }
 
-private fun AppleState.isInCase(bud: DeviceComponent, budBattery: BatteryComponent): Boolean =
+internal fun AppleState.isInCase(bud: DeviceComponent, budBattery: BatteryComponent): Boolean =
     componentState.find { it.component == bud }?.status == ComponentStatus.IN_CASE ||
         battery.find { it.component == budBattery }?.status.let {
             it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING

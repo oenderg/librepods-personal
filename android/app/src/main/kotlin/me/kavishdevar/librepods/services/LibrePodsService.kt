@@ -100,6 +100,9 @@ import me.kavishdevar.librepods.presentation.overlays.IslandWindow
 import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.presentation.widgets.BatteryWidget
 import me.kavishdevar.librepods.presentation.widgets.NoiseControlWidget
+import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.alerts.CaseAlert
+import me.kavishdevar.librepods.ui.alerts.LowPart
 import me.kavishdevar.librepods.utils.ACTION_INJECT_COLOROS_BATTERY
 import me.kavishdevar.librepods.utils.ATTRIBUTION_NO_RECONNECT
 import me.kavishdevar.librepods.utils.AppShortcutsManager
@@ -230,6 +233,12 @@ class LibrePodsService: Service() {
             },
         )
     }
+
+    private val alertPrefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
+
+    /** Null while the service is off. */
+    internal var alerts: LibrePodsAlerts? = null
+        private set
 
     private val heartRate by lazy {
         HeartRateMeasuring(
@@ -973,6 +982,12 @@ class LibrePodsService: Service() {
             return
         }
         hasBegun = true
+        alerts = LibrePodsAlerts(
+            context = this,
+            settings = { AppSettings().withSavedAlerts(alertPrefs) },
+            audioHere = ::hasAudio,
+            handedOver = { it in audioYieldedToOtherDevice },
+        )
         _running.value = this
 
         ExternalHrm.attach(::getLocalBluetoothMac) { devices.value.values }
@@ -1141,6 +1156,8 @@ class LibrePodsService: Service() {
         closeAudioProfileProxies()
         bleManager.stop()
         devices.value.values.filterIsInstance<AppleDevice>().forEach { it.closeAacp() }
+        alerts?.clear()
+        alerts = null
         serviceCoroutineScope.cancel("Service stopped")
         super.onDestroy()
     }
@@ -2027,6 +2044,14 @@ class LibrePodsService: Service() {
         return a2dp.hasDevice() || headset.hasDevice()
     }
 
+    /** Whether A2DP or HFP to the AirPods is connected, or null while the profile proxies aren't ready yet. */
+    private fun hasAudio(device: AppleDevice): Boolean? {
+        val profiles = listOf(a2dpProxy ?: return null, headsetProxy ?: return null)
+        return runCatching {
+            profiles.any { it.getConnectionState(device.bluetoothDevice) == BluetoothProfile.STATE_CONNECTED }
+        }.getOrNull()
+    }
+
     private fun attachToDevicesWithAudio() {
         val adapter = getSystemService(BluetoothManager::class.java).adapter ?: return
         val aacpUuid = ParcelUuid.fromString("74ec2172-0bad-4d01-8f77-997b2be0722a")
@@ -2052,6 +2077,7 @@ class LibrePodsService: Service() {
                 ?.takeIf { it.connectionState.value == ConnectionState.CONNECTED }
                 ?.aacp?.checkLinkAsync("${if (isA2dp) "A2DP" else "HFP"} ${if (state == BluetoothProfile.STATE_CONNECTED) "connected" else "dropped"}")
         }
+        (devices.value[mac] as? AppleDevice)?.let { alerts?.checkConnected(it) }
         when (state) {
             BluetoothProfile.STATE_CONNECTED -> {
                 if (manuallyDisconnected.remove(mac)) {
@@ -2508,26 +2534,34 @@ class LibrePodsService: Service() {
                 if (state.state != previousState.state) noteAdvertForSpot(device, previousState.state, state.state)
 
                 // On its own, since the lid often opens together with a new connection state.
+                val caseAlert = alerts?.caseAlert ?: CaseAlert.Off
                 when (
                     proximityCardAfter(
                         previousState,
                         state,
-                        turnedOn = isTurnedOn(PREF_PROXIMITY_CARD),
+                        turnedOn = caseAlert != CaseAlert.Off,
                         requireBothBudsInCase =
                             appDataRepository.settings.value.proximityCardSettings.requireBothBudsInCase
                     )
                 ) {
-                    true -> proximityCardWindow.show(
-                        name = device.metadata.value.name,
-                        batteries = state.battery,
-                        spec = AirPodsSpecs.getSpec(device.metadata.value.model),
-                        onConnect = {
-                            device.connect()
-                        },
-                        airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
-                    )
+                    true -> if (caseAlert == CaseAlert.Card) {
+                        proximityCardWindow.show(
+                            name = device.metadata.value.name,
+                            batteries = state.battery,
+                            spec = AirPodsSpecs.getSpec(device.metadata.value.model),
+                            onConnect = {
+                                device.connect()
+                            },
+                            airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
+                        )
+                    } else {
+                        alerts?.caseOpened(device)
+                    }
 
-                    false -> proximityCardWindow.close()
+                    false -> {
+                        proximityCardWindow.close()
+                        alerts?.caseClosed(device)
+                    }
                     null -> Unit
                 }
 
@@ -2562,6 +2596,8 @@ class LibrePodsService: Service() {
                     updateDeviceNotification(device = device)
                     updateWidgets()
                 }
+
+                alerts?.onState(device, previousState, state)
 
                 when {
                     state.state != previousState.state -> {
@@ -2738,7 +2774,8 @@ class LibrePodsService: Service() {
     }
 
     private fun observeCharging(device: AppleDevice) {
-        serviceCoroutineScope.launch {
+        // On the main thread a warning that shows right away counts as said before the next change is read
+        serviceCoroutineScope.launch(Dispatchers.Main) {
             combine(device.state.map { it.battery to it.componentState }.distinctUntilChanged(), airPodsPreferences, ::Pair)
                 .collect { (state, _) -> chargingNotifications.update(device.macAddress, state.first, state.second) }
         }
@@ -2747,17 +2784,24 @@ class LibrePodsService: Service() {
     private fun showChargingNotice(macAddress: MacAddress, notice: ChargingNotice, level: Int, said: () -> Unit) {
         val device = devices.value[macAddress] as? AppleDevice ?: return
         Log.i(TAG, "$notice at $level% for ${macAddress.toRedactedString()}")
-        val isLow = notice != ChargingNotice.FullyCharged
-        val notification = NotificationCompat.Builder(this, if (isLow) CHANNEL_LOW_BATTERY else CHANNEL_FULLY_CHARGED)
+        if (notice != ChargingNotice.FullyCharged) {
+            // A pill around the camera, and only that
+            alerts?.lowBattery(
+                device = device,
+                part = if (notice == ChargingNotice.CaseLow) LowPart.Case else LowPart.AirPods,
+                level = level,
+                stillTrue = {
+                    device.connectionState.value == ConnectionState.CONNECTED &&
+                        chargingNotifications.isStillLow(notice, device.state.value.battery, device.state.value.componentState)
+                },
+                said = said,
+            )
+            return
+        }
+        val notification = NotificationCompat.Builder(this, CHANNEL_FULLY_CHARGED)
             .setSmallIcon(R.drawable.ic_airpods)
             .setContentTitle(device.metadata.value.name)
-            .setContentText(
-                when (notice) {
-                    ChargingNotice.AirPodsLow -> getString(R.string.airpods_battery_low, level)
-                    ChargingNotice.CaseLow -> getString(R.string.case_battery_low, level)
-                    ChargingNotice.FullyCharged -> getString(R.string.airpods_fully_charged)
-                }
-            )
+            .setContentText(getString(R.string.airpods_fully_charged))
             .setContentIntent(
                 PendingIntent.getActivity(
                     this,
@@ -2840,6 +2884,11 @@ class LibrePodsService: Service() {
 
     private fun isTurnedOn(overlay: String) = getSharedPreferences("settings", MODE_PRIVATE).getBoolean(overlay, true)
 
+    /**
+     * What the Island used to say. That the AirPods connected is up to [ConnectedAlertRule] now, which also knows
+     * whether their sound arrived.
+     */
+    @Suppress("unused")
     fun showIsland(
         device: Device<*, *, *>,
         type: IslandType = IslandType.CONNECTED,
@@ -2847,68 +2896,11 @@ class LibrePodsService: Service() {
         otherDeviceName: String? = null,
         onReverseAction: () -> Unit = {}
     ) {
-        Log.d(TAG, "Showing island window")
-
-        val state = device.state.value
-
-        when (state) {
-            is AppleState -> {
-                val device = device as AppleDevice
-                val state = device.state.value
-                val metadata = device.metadata.value
-
-                if (state.componentState.isEmpty()) {
-                    Log.w(TAG, "No component state available, can't show island")
-                    return
-                }
-
-                if (isTurnedOn(PREF_ISLAND)) {
-                    if (!Settings.canDrawOverlays(this)) {
-                        Log.w(TAG, "No permission for SYSTEM_ALERT_WINDOW")
-                        return
-                    }
-
-                    Log.i(TAG, "Showing island for device ${device.macAddress.toRedactedString()}")
-
-                    // 0 leaves it out
-                    val batteryPercentage = state.battery.lowestAirPod() ?: 0
-
-                    islandWindow.show(
-                        name = metadata.name,
-                        batteryLevel = batteryPercentage,
-                        type = type,
-                        reversed = reversed,
-                        otherDeviceName = otherDeviceName,
-                        onReverseAction = onReverseAction,
-
-                        openApp = {
-                            startActivity(MainActivity.airPodsIntent(this, device.macAddress))
-                        },
-
-                        showOffListeningMode = state.controlStates[ControlCommandIdentifier.ALLOW_OFF_OPTION]?.getOrNull(0)?.toInt() == 1,
-                        noiseControlModeValue = state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.getOrNull(0)?.toInt() ?: 3,
-                        onNoiseControlModeChanged = {
-                            device.setControlCommand(
-                                ControlCommandIdentifier.LISTENING_MODE, it
-                            )
-                        },
-                        adaptiveStrength = state.controlStates[ControlCommandIdentifier.AUTO_ANC_STRENGTH]?.getOrNull(0)?.toInt() ?: 50,
-                        onAdaptiveStrengthChanged = {
-                            device.setControlCommand(
-                                ControlCommandIdentifier.AUTO_ANC_STRENGTH, it
-                            )
-                        }
-                    )
-                }
-            }
-
-            else -> {
-                Log.d(
-                    TAG,
-                    "Unsupported device state: ${device.state.value.javaClass.simpleName}, not showing island"
-                )
-                return
-            }
+        if (device !is AppleDevice) return
+        when (type) {
+            IslandType.CONNECTED, IslandType.MOVED_TO_REMOTE -> Unit
+            IslandType.TAKING_OVER -> alerts?.takenOver(device)
+            IslandType.MOVED_TO_OTHER_DEVICE -> alerts?.moved(device, otherDeviceName ?: "another device", onReverseAction)
         }
     }
 
@@ -3196,6 +3188,7 @@ class LibrePodsService: Service() {
         speakerVolumeJob?.cancel()
         clearYieldedAudioStrategies()
         scheduleRestoreSpeakerVolume()
+        (device as? AppleDevice)?.let { alerts?.checkConnected(it) }
         if (isAudioConnected(device.bluetoothDevice) == true && !hasActiveA2dpDevice()) {
             setActiveAudioDevice(device.bluetoothDevice)
         }
