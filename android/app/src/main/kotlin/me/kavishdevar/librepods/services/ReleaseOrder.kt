@@ -1,6 +1,13 @@
 package me.kavishdevar.librepods.services
 
 /**
+ * Whether profiles released with the buds out go back on without Android connecting them: whenever the link has
+ * ended, since the phone doesn't come back by itself after being pushed out or disconnected by hand, and with both
+ * buds out.
+ */
+internal fun restoresQuietly(linkEnded: Boolean, bothOut: Boolean) = linkEnded || bothOut
+
+/**
  * The order of LibrePods' changes to the AirPods' audio profiles: turning them off (both buds out, or a hold) and
  * whatever turns them back on (a bud going in, the link ending) run one at a time, each to its end. Written from
  * proxy callbacks, a "0" could land after the restore that should have undone it, and nothing turned the profiles on

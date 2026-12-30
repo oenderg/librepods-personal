@@ -102,6 +102,42 @@ class ReleaseOrderTest {
         assertEquals(listOf(ON, ON), listOf(a2dp, hfp))
     }
 
+    // Released, then a bud in while another device has them, which leaves the mark and the policies off
+    private val connectedByAndroid = mutableListOf<Boolean>()
+    private fun linkEnds() = order.end(PODS) {
+        connectedByAndroid += !restoresQuietly(linkEnded = true, bothOut = false)
+        restore()
+    }
+
+    @Test
+    fun aLinkEndingWithABudInIsRestoredQuietlyByTheDropHandlerFirst() {
+        release()
+        linkEnds()      // onDeviceDisconnected
+        linkEnds()      // the connection observer, which finds no mark
+        assertEquals(listOf(ON, ON), listOf(a2dp, hfp))
+        assertEquals(listOf(false), connectedByAndroid)
+    }
+
+    @Test
+    fun aLinkEndingWithABudInIsRestoredQuietlyByTheObserverFirst() {
+        release()
+        order.end(PODS) {
+            connectedByAndroid += !restoresQuietly(linkEnded = true, bothOut = false)
+            restore()
+        }
+        linkEnds()      // onDeviceDisconnected, which finds no mark
+        assertEquals(listOf(ON, ON), listOf(a2dp, hfp))
+        assertEquals(listOf(false), connectedByAndroid)
+    }
+
+    @Test
+    fun onlyWithTheLinkUpAndABudInDoesARestoreConnect() {
+        assertFalse(restoresQuietly(linkEnded = false, bothOut = false))
+        assertTrue(restoresQuietly(linkEnded = false, bothOut = true))
+        assertTrue(restoresQuietly(linkEnded = true, bothOut = false))
+        assertTrue(restoresQuietly(linkEnded = true, bothOut = true))
+    }
+
     @Test
     fun aReleaseThatStillHoldsIsNotUndone() {
         release()

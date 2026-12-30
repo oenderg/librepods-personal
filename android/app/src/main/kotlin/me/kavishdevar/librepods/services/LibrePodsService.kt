@@ -847,23 +847,26 @@ class LibrePodsService: Service() {
         serviceCoroutineScope.launch {
             delay(LATE_POLICY_MS)
             releases.undoIfOver(device.macAddress) {
-                (device as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = false) }
+                (device as? AppleDevice)?.let {
+                    restoreAfterRelease(it, linkEnded = it.connectionState.value != ConnectionState.CONNECTED)
+                }
             }
         }
     }
 
     /**
-     * LibrePods turned Media audio / Phone calls off with the buds out, and that connection has ended: left off, the
-     * next one can't bring audio up. Turning them on makes Android connect right away, so with both buds out they go
-     * back on without that connect, whatever ended the link: the phone would come back to AirPods that lie on the
-     * table, push another device off them, or undo a manual disconnect. [onlyQuietly]: with a bud in, leave them.
+     * LibrePods turned Media audio / Phone calls off with the buds out, and that release is over: left off, the next
+     * connection can't bring audio up. Turning them on makes Android connect right away, so once the link has ended
+     * they go back on without that connect, a bud in or not: the phone would come back to AirPods that lie on the
+     * table or that another device took, or undo a manual disconnect.
      */
-    private fun restoreAfterRelease(device: AppleDevice, onlyQuietly: Boolean) {
-        if (earPresenceOf(device.state.value.componentState) == EarPresence.NONE) {
-            restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected with both buds out", quietly = true)
-        } else if (!onlyQuietly) {
-            restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
-        }
+    private fun restoreAfterRelease(device: AppleDevice, linkEnded: Boolean) {
+        val bothOut = earPresenceOf(device.state.value.componentState) == EarPresence.NONE
+        restoreAudioProfilePolicies(
+            device.bluetoothDevice,
+            if (linkEnded) "disconnected" else "no longer released",
+            quietly = restoresQuietly(linkEnded, bothOut)
+        )
     }
 
     /**
@@ -1802,7 +1805,7 @@ class LibrePodsService: Service() {
         (devices.value[mac] as? AppleDevice)?.let { endHold(it, "the link ended", quietly = true) }
         // This can run before the connection's own observer sees the drop, which then finds nothing to restore
         releases.end(mac) {
-            (devices.value[mac] as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = true) }
+            (devices.value[mac] as? AppleDevice)?.let { restoreAfterRelease(it, linkEnded = true) }
         }
         audioRequestedAt.remove(mac)
         audioConnectedAt.remove(mac)
@@ -2332,7 +2335,11 @@ class LibrePodsService: Service() {
                             // Turning the profiles off is only meant for this connection (buds out of the ears);
                             // left off, the next connection can't bring audio up on its own.
                             endHold(device, "the link ended", quietly = true)
-                            releases.end(device.macAddress) { restoreAfterRelease(device, onlyQuietly = false) }
+                            // Usually first here: the control channel closes before Android reports the link gone.
+                            // A connect asked while linked leaves CONNECTED too, and that one should bring audio up.
+                            releases.end(device.macAddress) {
+                                restoreAfterRelease(device, linkEnded = state != ConnectionState.CONNECTING)
+                            }
                         }
                     }
                 }
