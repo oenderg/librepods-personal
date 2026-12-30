@@ -9,8 +9,8 @@
 
     <ImageView
         android:id="@+id/lpui_case_ring"
-        android:layout_width="32dp"
-        android:layout_height="32dp" />
+        android:layout_width="28dp"
+        android:layout_height="28dp" />
 
     <TextView
         android:id="@+id/lpui_case_level"
@@ -18,6 +18,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:includeFontPadding="false"
-        android:textColor="#CCFFFFFF"
-        android:textSize="11sp" />
+        android:textColor="#FFFFFFFF"
+        android:textSize="14sp" />
 </LinearLayout>

@@ -34,6 +34,7 @@ import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.R
 import me.kavishdevar.librepods.ui.batteryRingColor
+import me.kavishdevar.librepods.ui.batteryRingTrack
 import me.kavishdevar.librepods.ui.drawBatteryRing
 import me.kavishdevar.librepods.ui.isUnknown
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -59,7 +60,14 @@ private const val GlyphInset = 0.09f
  * The rings of the alerts, with thickness and size as measured in iPhone screenshots. [inset] is the room around the
  * ring in its picture, [number] the height of the level inside it, both relative.
  */
-internal enum class AlertRing(val thickness: Float, val inset: Float, val number: Float?, val sizePx: Int) {
+internal enum class AlertRing(
+    val thickness: Float,
+    val inset: Float,
+    val number: Float?,
+    val sizePx: Int,
+    /** The empty part is a shade of the ring's color, or the dark gray of the app's own pages. */
+    val tintedTrack: Boolean = true,
+) {
     /** 0.53 of the pill's height. */
     ConnectedPill(thickness = 0.106f, inset = 0.1f, number = null, sizePx = 96),
 
@@ -68,8 +76,8 @@ internal enum class AlertRing(val thickness: Float, val inset: Float, val number
 
     Banner(thickness = 0.078f, inset = 0f, number = 0.26f, sizePx = 180),
 
-    /** The open case: the bolt says where each AirPod is, and the level is below. */
-    Case(thickness = 0.078f, inset = 0f, number = null, sizePx = 144),
+    /** The open case, as on Apple's own card: the bolt says where each AirPod is, and the level is below. */
+    Case(thickness = 0.088f, inset = 0f, number = null, sizePx = 144, tintedTrack = false),
 }
 
 /** The battery ring for the dark capsule and card. A number takes the place of the bolt. */
@@ -77,7 +85,11 @@ internal fun batteryRingBitmap(reading: BatteryReading, ring: AlertRing): Bitmap
     val image = ImageBitmap(ring.sizePx, ring.sizePx)
     val size = Size(ring.sizePx.toFloat(), ring.sizePx.toFloat())
     val color = batteryRingColor(reading, dark = true)
-    val track = Color(color.red * TrackShade, color.green * TrackShade, color.blue * TrackShade)
+    val track = if (ring.tintedTrack) {
+        Color(color.red * TrackShade, color.green * TrackShade, color.blue * TrackShade)
+    } else {
+        batteryRingTrack(dark = true)
+    }
     CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, ComposeCanvas(image), size) {
         inset(ring.sizePx * ring.inset) {
             drawBatteryRing(reading, dark = true, ring.thickness, track, showBolt = ring.number == null)
