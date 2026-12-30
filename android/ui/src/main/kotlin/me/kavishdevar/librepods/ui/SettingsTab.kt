@@ -932,6 +932,22 @@ internal fun AppLicensesSubPage(state: LibrePodsUiState, dark: Boolean) {
             NavRow(stringResource(R.string.lpui_coui_kit), subtitle = stringResource(R.string.lpui_license_coui_kit), dark = dark, showChevron = false)
             Divider()
             NavRow(stringResource(R.string.lpui_jetpack_compose), subtitle = stringResource(R.string.lpui_license_compose), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_materialkolor), subtitle = stringResource(R.string.lpui_license_materialkolor), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_material_symbols), subtitle = stringResource(R.string.lpui_license_material_symbols), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_keyline), subtitle = stringResource(R.string.lpui_license_keyline), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_phosphor), subtitle = stringResource(R.string.lpui_license_phosphor), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_remix), subtitle = stringResource(R.string.lpui_license_remix), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_mingcute), subtitle = stringResource(R.string.lpui_license_mingcute), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_ionicons), subtitle = stringResource(R.string.lpui_license_ionicons), dark = dark, showChevron = false)
+            Divider()
+            NavRow(stringResource(R.string.lpui_icon_pack_tabler), subtitle = stringResource(R.string.lpui_license_tabler), dark = dark, showChevron = false)
         }
     }
 }

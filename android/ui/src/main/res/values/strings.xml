@@ -6,6 +6,7 @@
     <string name="lpui_github" translatable="false">GitHub</string>
     <string name="lpui_jetpack_compose" translatable="false">Jetpack Compose</string>
     <string name="lpui_coui_kit" translatable="false">COUI-Kit</string>
+    <string name="lpui_materialkolor" translatable="false">MaterialKolor</string>
     <string name="lpui_icon_pack_material_symbols" translatable="false">Material Symbols</string>
     <string name="lpui_icon_pack_keyline" translatable="false">Keyline</string>
     <string name="lpui_icon_pack_phosphor" translatable="false">Phosphor</string>
@@ -30,6 +31,14 @@
     <string name="lpui_license_librepods" translatable="false">GNU GPL v3.0</string>
     <string name="lpui_license_coui_kit" translatable="false">MPL 2.0 · ColorOS 17 Compose UI</string>
     <string name="lpui_license_compose" translatable="false">Apache 2.0</string>
+    <string name="lpui_license_materialkolor" translatable="false">MIT · © 2026 Jordon de Hoog · includes Material Color Utilities (Apache 2.0)</string>
+    <string name="lpui_license_material_symbols" translatable="false">Apache 2.0 · © Google LLC</string>
+    <string name="lpui_license_keyline" translatable="false">MIT · © 2026 Keyline Icons</string>
+    <string name="lpui_license_phosphor" translatable="false">MIT · © 2023 Phosphor Icons</string>
+    <string name="lpui_license_remix" translatable="false">Apache 2.0 · © Remix Design</string>
+    <string name="lpui_license_mingcute" translatable="false">Apache 2.0 · MingCute</string>
+    <string name="lpui_license_ionicons" translatable="false">MIT · © 2015-present Ionic</string>
+    <string name="lpui_license_tabler" translatable="false">MIT · © 2020-2026 Paweł Kuna</string>
     <string name="lpui_media_volume_limit_value" translatable="false">82 dBA</string>
 
     <!-- Values -->
