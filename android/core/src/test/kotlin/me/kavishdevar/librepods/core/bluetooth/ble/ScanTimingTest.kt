@@ -40,4 +40,38 @@ class ScanTimingTest {
         assertTrue(newest.take(other, 1_000))
         assertFalse(newest.take(other, 999))
     }
+
+    /** What the lid is after each of these, as (lid byte, heard at). */
+    private fun lidAfter(vararg adverts: Pair<Int, Long>): List<String> {
+        val order = LidOrder()
+        var lid = "closed"
+        return adverts.map { (byte, at) ->
+            if (order.take(pair, byte, at)) lid = if (byte and 0x08 == 0) "open" else "closed"
+            lid
+        }
+    }
+
+    @Test
+    fun oldLidSignalsDoNotOpenTheCaseAgain() {
+        // Heard on the phone: the right AirPod hands over old signals after the left one's newer ones
+        val lid = lidAfter(
+            0x51 to 8_000, 0x59 to 14_600, 0x52 to 21_100,
+            0x59 to 27_200, 0x59 to 30_200, 0x53 to 30_200, 0x52 to 30_700, 0x5a to 34_200, 0x53 to 37_200,
+        )
+        assertEquals(listOf("open", "closed") + List(7) { "open" }, lid)
+    }
+
+    @Test
+    fun theLidCountGoesAroundAndAnOpeningMayBeMissed() {
+        // The seventh opening closes, the next one counts from 0 again
+        assertEquals(listOf("open", "closed", "open"), lidAfter(0x57 to 0, 0x5f to 100, 0x50 to 200))
+        // Two openings and their closings unheard
+        assertEquals(listOf("closed", "open"), lidAfter(0x59 to 0, 0x54 to 100))
+    }
+
+    @Test
+    fun anyLidValueCountsAfterHalfAMinuteWithoutACurrentOne() {
+        // The old value doesn't keep the newer one alive
+        assertEquals(listOf("open", "open", "closed"), lidAfter(0x55 to 0, 0x59 to 29_999, 0x59 to 30_000))
+    }
 }

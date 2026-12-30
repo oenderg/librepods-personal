@@ -98,6 +98,7 @@ class BLEManager(
     private var retryJob: Job? = null
 
     private val newestAdvert = NewestAdvert()
+    private val lidOrder = LidOrder()
     private val lastSeenMap = mutableMapOf<MacAddress, Long>()
     private var connectionTimeoutJob: Job? = null
 
@@ -479,8 +480,9 @@ class BLEManager(
 
         if (device != null) {
             val previousState = device.state.value
-            // The lid and the connection state of an advert that arrives after a newer one are out of date
+            // The connection state of an advert that arrives after a newer one is out of date. The lid has its own order.
             val isNewest = newestAdvert.take(publicMac, heardAt)
+            val isCurrentLid = lidOrder.take(publicMac, lid, heardAt)
 
             val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
@@ -528,7 +530,7 @@ class BLEManager(
                 // Without an address. The AirPod that sends is the primary one.
                 val heard = "lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
                     "from the ${if (primaryLeft) "left" else "right"} AirPod, inCase=$thisInCase, canBeOpen=$caseCanBeOpen"
-                if (isNewest) {
+                if (isCurrentLid) {
                     device.updateState {
                         it.copy(
                             caseLidOpen = lidOpen
