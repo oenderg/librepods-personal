@@ -112,6 +112,12 @@ class AppleDevice(
         if (!_microphoneFrames.tryEmit(frame)) android.util.Log.w("AppleDevice", "mic frame buffer full, dropped ts=${frame.timestamp}")
     }
 
+    /**
+     * Set while audio is held back and the AirPods haven't said over AACP where the buds are yet: an advert with a
+     * bud in an ear then counts, or one put in early would go unnoticed until they do.
+     */
+    @Volatile var advertReportsEars = false
+
     val aacp = AACPManager(this)
     val att = ATTManager(
         tag = "ATTManager[${macAddress.toRedactedString()}]",
@@ -171,6 +177,15 @@ class AppleDevice(
             }
         } else {
             connectAudio()
+        }
+
+        return connectControlLink()
+    }
+
+    /** LibrePods' own link alone, without asking Android for A2DP or HFP. */
+    fun connectControlLink(): Boolean {
+        _connectionState.update {
+            ConnectionState.CONNECTING
         }
 
         val success = aacp.connect()

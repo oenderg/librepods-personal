@@ -16,6 +16,8 @@ import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.NoiseControlMode
 import me.kavishdevar.librepods.data.app.LibrePodsIntents
 import me.kavishdevar.librepods.services.LibrePodsService
+import me.kavishdevar.librepods.services.connectByUser
+import me.kavishdevar.librepods.services.disconnectByUser
 
 // Headless target for dynamic home-screen app-icon shortcuts (individual listening modes,
 // connect, and disconnect).
@@ -44,10 +46,12 @@ class ShortcutActionActivity : Activity() {
 
             ACTION_CONNECT -> {
                 val device = findKnownAppleDevice(service, mac)
-                if (device != null) {
+                if (device != null && service?.staysInCase(device) == true) {
+                    Log.d(TAG, "Shortcut connect ignored: both buds are in the case")
+                } else if (device != null) {
                     Log.d(TAG, "Shortcut connecting to ${device.macAddress.toRedactedString()}")
                     CoroutineScope(Dispatchers.IO).launch {
-                        device.connect()
+                        device.connectByUser()
                     }
                     Toast.makeText(this, R.string.connecting, Toast.LENGTH_SHORT).show()
                 } else if (mac != null) {
@@ -67,7 +71,7 @@ class ShortcutActionActivity : Activity() {
                 val device = findConnectedAppleDevice(service, mac)
                 if (device != null) {
                     Log.d(TAG, "Shortcut disconnecting ${device.macAddress.toRedactedString()}")
-                    device.disconnect()
+                    device.disconnectByUser()
                     Toast.makeText(this, R.string.disconnect, Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, R.string.airpods_not_connected, Toast.LENGTH_SHORT).show()

@@ -32,6 +32,8 @@ data class AppleState(
     val lastDisconnected: Long = -1L,
 
     val componentState: Set<DeviceComponentState> = emptySet(),
+    /** Where the last advert put the buds, also while [componentState] comes from the AirPods over AACP. */
+    val advertComponents: Set<DeviceComponentState> = emptySet(),
 
     val conversationAwarenessState: Int = 0,
 

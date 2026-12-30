@@ -47,6 +47,7 @@ import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.repository.HeartRateRepository
 import me.kavishdevar.librepods.repository.RecordingRepository
 import me.kavishdevar.librepods.services.AirPodsPreferences
+import me.kavishdevar.librepods.services.disconnectByUser
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -140,7 +141,7 @@ class AppleViewModel(
         )
     )
 
-    fun disconnect() = device.disconnect()
+    fun disconnect() = device.disconnectByUser()
     fun recordings(): List<Recording> = recordingRepository.recordings()
 
     fun setControlCommand(identifier: ControlCommandIdentifier, value: ByteArray): Boolean =

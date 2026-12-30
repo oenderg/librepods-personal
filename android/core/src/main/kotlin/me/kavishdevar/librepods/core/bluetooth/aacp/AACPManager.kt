@@ -625,6 +625,7 @@ class AACPManager(private val device: AppleDevice) {
 
             MessageOpcode.EAR_DETECTION -> {
                 val earDetectionResponsePacket = EarDetectionResponsePacket.parse(packet, device.state.value.primaryComponent == DeviceComponent.LEFT)
+                device.advertReportsEars = false
 
                 device.updateState {
                     it.copy(

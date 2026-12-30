@@ -515,28 +515,31 @@ class BLEManager(
                 }
             }
 
-            if (device.connectionState.value == ConnectionState.DISCONNECTED) {
-                device.updateConnectionState(ConnectionState.AVAILABLE)
+            val leftCharging = batteries.any { it.component == BatteryComponent.LEFT && it.status == BatteryStatus.CHARGING }
+            val rightCharging = batteries.any { it.component == BatteryComponent.RIGHT && it.status == BatteryStatus.CHARGING }
+            val advertComponents = setOf(
+                DeviceComponentState(
+                    component = DeviceComponent.LEFT,
+                    status = if (isLeftInEar) ComponentStatus.IN_EAR else if (leftCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
+                ),
+                DeviceComponentState(
+                    component = DeviceComponent.RIGHT,
+                    status = if (isRightInEar) ComponentStatus.IN_EAR else if (rightCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
+                )
+            )
+            val takesEars = device.connectionState.value != ConnectionState.CONNECTED ||
+                (device.advertReportsEars && (isLeftInEar || isRightInEar))
+
+            // Before AVAILABLE: the connection rules that react to it read where the buds are
+            device.updateState {
+                it.copy(
+                    advertComponents = advertComponents,
+                    componentState = if (takesEars) advertComponents else it.componentState
+                )
             }
 
-            if (device.connectionState.value != ConnectionState.CONNECTED) {
-                val leftCharging = batteries.any { it.component == BatteryComponent.LEFT && it.status == BatteryStatus.CHARGING }
-                val rightCharging = batteries.any { it.component == BatteryComponent.RIGHT && it.status == BatteryStatus.CHARGING }
-
-                device.updateState {
-                    it.copy(
-                        componentState = setOf(
-                            DeviceComponentState(
-                                component = DeviceComponent.LEFT,
-                                status = if (isLeftInEar) ComponentStatus.IN_EAR else if (leftCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
-                            ),
-                            DeviceComponentState(
-                                component = DeviceComponent.RIGHT,
-                                status = if (isRightInEar) ComponentStatus.IN_EAR else if (rightCharging) ComponentStatus.IN_CASE else ComponentStatus.OUT_OF_EAR
-                            )
-                        )
-                    )
-                }
+            if (device.connectionState.value == ConnectionState.DISCONNECTED) {
+                device.updateConnectionState(ConnectionState.AVAILABLE)
             }
         } else {
             Log.w(

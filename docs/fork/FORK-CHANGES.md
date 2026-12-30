@@ -16,6 +16,7 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - After a break long enough for the AirPods to drop it, a bud going in takes the phone's place back, also while another device is connected: only after a link timeout, only when the AirPods have a place free, and quietly if the other device is playing. Needs `BLUETOOTH_PRIVILEGED`.
   - With both buds out, the phone no longer reconnects by itself, whatever ended the link: *Disconnect When Not Wearing*'s audio settings go back on without connecting. Needs the LSPosed module for Bluetooth.
   - With both buds out, ear detection resumes only within 15 s, as on the Mac.
+  - Opening the case connects LibrePods' own link only; the audio stays where it is until a bud is used.
   - The other devices now get what the phone plays (media, call or nothing) and an intact takeover banner message; both arrived broken before, and the Mac could refuse to play its own sounds after a takeover.
   - Details in [`SMART-ROUTING.md`](SMART-ROUTING.md).
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
