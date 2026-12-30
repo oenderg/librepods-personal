@@ -141,7 +141,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                     caption = alert.device.name,
                     title = mode,
                     image = alert.device.pods,
-                    trailing = Icon.createWithBitmap(modeBitmap(context, alert.modes.mode, active = false, white = true)),
+                    trailing = Icon.createWithBitmap(modePillBitmap(context, alert.modes.mode)),
                     chip = mode,
                 )
             }

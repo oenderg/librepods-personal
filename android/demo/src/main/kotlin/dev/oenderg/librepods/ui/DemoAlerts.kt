@@ -79,11 +79,14 @@ internal class DemoAlerts(
         handler.postDelayed({ fire(event) }, DelayMillis)
     }
 
+    /** Over adb only, to try a long name. */
+    var testName: String? = null
+
     fun fire(event: DemoEvent) {
         val device = device ?: return note("No simulated AirPods")
         val alert = AlertDevice(
             id = device.id,
-            name = device.info.name,
+            name = testName ?: device.info.name,
             pods = device.info.images.main,
             case = device.info.images.case.takeIf { !device.info.overEar },
             left = device.info.images.left,
@@ -249,6 +252,7 @@ class DemoAlertReceiver : BroadcastReceiver() {
                 intent.getStringExtra("form")?.let { name ->
                     DemoForm.entries.firstOrNull { it.name == name }?.let { alerts.form = it }
                 }
+                if (intent.hasExtra("name")) alerts.testName = intent.getStringExtra("name")?.ifEmpty { null }
                 if (intent.hasExtra("symbols")) {
                     app.uiState.app.update { it.copy(pillSymbols = intent.getBooleanExtra("symbols", false)) }
                 }

@@ -174,26 +174,43 @@ internal fun modeBitmap(context: Context, mode: ListeningMode, active: Boolean, 
     return out
 }
 
-/** [resId] without its transparent margins, [heightPx] high. */
-internal fun trimmedBitmap(context: Context, @DrawableRes resId: Int, heightPx: Int = 144, padding: Float = 0.07f): Bitmap {
-    val source = BitmapFactory.decodeResource(context.resources, resId)
-    val pixels = IntArray(source.width * source.height)
-    source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-    var left = source.width
-    var top = source.height
+/** A listening mode symbol for the pill: white, as high as the pictures there, in the middle of the ring's place. */
+internal fun modePillBitmap(context: Context, mode: ListeningMode, sizePx: Int = 96): Bitmap {
+    val source = modeBitmap(context, mode, active = false, white = true, sizePx = 256)
+    val bounds = source.drawnBounds()
+    val height = sizePx * (1 - 2 * PillPicturePadding)
+    val width = height * bounds.width() / bounds.height()
+    val place = RectF((sizePx - width) / 2, (sizePx - height) / 2, (sizePx + width) / 2, (sizePx + height) / 2)
+    val out = createBitmap(sizePx, sizePx)
+    Canvas(out).drawBitmap(source, bounds, place, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    return out
+}
+
+/** The part that isn't transparent, or everything if all of it is. */
+private fun Bitmap.drawnBounds(): Rect {
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    var left = width
+    var top = height
     var right = 0
     var bottom = 0
     pixels.forEachIndexed { index, pixel ->
         if (pixel ushr 24 > 12) {
-            val x = index % source.width
-            val y = index / source.width
+            val x = index % width
+            val y = index / width
             left = minOf(left, x)
             top = minOf(top, y)
             right = maxOf(right, x + 1)
             bottom = maxOf(bottom, y + 1)
         }
     }
-    val bounds = if (right > left) Rect(left, top, right, bottom) else Rect(0, 0, source.width, source.height)
+    return if (right > left) Rect(left, top, right, bottom) else Rect(0, 0, width, height)
+}
+
+/** [resId] without its transparent margins, [heightPx] high. */
+internal fun trimmedBitmap(context: Context, @DrawableRes resId: Int, heightPx: Int = 144, padding: Float = 0.07f): Bitmap {
+    val source = BitmapFactory.decodeResource(context.resources, resId)
+    val bounds = source.drawnBounds()
     val pad = heightPx * padding
     val height = heightPx - 2 * pad
     val width = (height * bounds.width() / bounds.height()).toInt().coerceAtLeast(1)
