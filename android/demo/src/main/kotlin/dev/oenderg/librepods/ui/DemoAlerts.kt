@@ -38,6 +38,7 @@ internal enum class DemoEvent(val label: String) {
     BothLow("AirPods and Case Low"),
     InARow("Several in a Row"),
     OpenCase("Case: Open"),
+    OpenLowCase("Case: Open, Battery Low"),
     TakeOneOut("Case: Take One Out"),
     TakeBothOut("Case: Take Both Out"),
     CloseCase("Case: Close"),
@@ -111,6 +112,8 @@ internal class DemoAlerts(
             DemoEvent.InARow -> listOf(DemoEvent.Connected, DemoEvent.Squeeze, DemoEvent.Squeeze, DemoEvent.Moved)
                 .forEachIndexed { index, next -> handler.postDelayed({ fire(next) }, index * RowPauseMillis) }
             DemoEvent.OpenCase -> showCase(alert, battery, leftIn = true, rightIn = true)
+            DemoEvent.OpenLowCase ->
+                showCase(alert, battery.copy(case = BatteryReading(LowLevel)), leftIn = true, rightIn = true)
             DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true)
             DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false)
             DemoEvent.CloseCase -> {

@@ -64,7 +64,7 @@ internal fun batteryRingColor(reading: BatteryReading, dark: Boolean): Color = w
     else -> if (dark) Color(0xFF30D158) else IosGreen
 }
 
-internal fun batteryRingTrack(dark: Boolean) = if (dark) Color(0xFF2C2C2E) else Color(0xFFDCDCE2)
+private fun batteryRingTrack(dark: Boolean) = if (dark) Color(0xFF2C2C2E) else Color(0xFFDCDCE2)
 
 /**
  * [reading] as it looks once nothing moves. The alerts have Apple's thinner or thicker rings and a track in a shade of
