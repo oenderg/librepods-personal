@@ -132,6 +132,15 @@ class AlertQueueTest {
     }
 
     @Test
+    fun theAirPodsShareARingAsOnTheirPage() {
+        fun inCase(percent: Int) = BatteryReading(percent, BatteryCharge.Charging)
+        fun split(left: BatteryReading, right: BatteryReading) = open(90).copy(left = left, right = right).isSplit
+        assertTrue(split(inCase(40), inCase(80)))
+        assertFalse(split(inCase(80), inCase(84)))
+        assertTrue(split(inCase(80), BatteryReading(84)))
+    }
+
+    @Test
     fun buttonsFollowTheMode() {
         queue.offer(request(connected.copy(modes = modes(ListeningMode.Transparency)), AlertForm.Banner))
         assertTrue(queue.follow(device.id, modes(ListeningMode.NoiseCancellation))!!.inPlace)

@@ -2,9 +2,11 @@ package me.kavishdevar.librepods.ui.alerts
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.isUnknown
+import me.kavishdevar.librepods.ui.podsCombined
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.R
 import kotlin.time.Duration
@@ -57,15 +59,10 @@ sealed interface LiveAlert {
         val case: BatteryReading?,
     ) : LiveAlert {
         /**
-         * One AirPod is in the case and the other isn't, so each gets its own level. A missing level doesn't say that
-         * its AirPod is out.
+         * The AirPods don't share a ring, by the rule of their page: one is in the case and the other isn't, or their
+         * levels are far apart. A missing level doesn't part them.
          */
-        val isSplit: Boolean
-            get() {
-                val left = left.known() ?: return false
-                val right = right.known() ?: return false
-                return left.charging != right.charging
-            }
+        val isSplit get() = left.known() != null && right.known() != null && !DeviceBattery(left, right).podsCombined
     }
 }
 
