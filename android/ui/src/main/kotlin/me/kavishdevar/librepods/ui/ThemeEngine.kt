@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.ui
 
 import android.app.Activity
 import android.os.Build
+import android.util.LruCache
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
@@ -35,7 +36,7 @@ import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.CouiTypography
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.material3.rememberDynamicColorScheme
+import com.materialkolor.material3.dynamicColorScheme
 
 internal const val PageScaleMin = 0.8f
 internal const val PageScaleMax = 1.1f
@@ -178,14 +179,30 @@ internal fun rememberGeneratedMaterialScheme(
     } else {
         seedColor
     }
-    return rememberDynamicColorScheme(
-        seedColor = resolvedSeed,
-        isDark = isDark,
-        isAmoled = isAmoled,
-        style = style,
-        specVersion = style.effectiveColorSpec(),
-    ).withAmoledBackground(isAmoled)
+    return remember(resolvedSeed, isDark, isAmoled, style) {
+        generatedMaterialScheme(GeneratedSchemeKey(resolvedSeed, isDark, isAmoled, style))
+    }
 }
+
+private data class GeneratedSchemeKey(
+    val seedColor: Color,
+    val isDark: Boolean,
+    val isAmoled: Boolean,
+    val style: PaletteStyle,
+)
+
+/** Enough for the seed colors of a few themes. */
+private val generatedSchemes = LruCache<GeneratedSchemeKey, ColorScheme>(64)
+
+/** Kept, because a scheme takes long to calculate and every page needs one, plus one for each seed color on show. */
+private fun generatedMaterialScheme(key: GeneratedSchemeKey): ColorScheme =
+    generatedSchemes[key] ?: dynamicColorScheme(
+        seedColor = key.seedColor,
+        isDark = key.isDark,
+        isAmoled = key.isAmoled,
+        style = key.style,
+        specVersion = key.style.effectiveColorSpec(),
+    ).withAmoledBackground(key.isAmoled).also { generatedSchemes.put(key, it) }
 
 @Composable
 private fun ColorScheme.animateAsState(): ColorScheme {
