@@ -53,6 +53,11 @@
 
     <uses-permission android:name="android.permission.health.WRITE_HEART_RATE"/>
 
+    <!-- Not a permission: marks the profile restore the Bluetooth module answers without connecting -->
+    <attribution
+        android:tag="no_reconnect"
+        android:label="@string/attribution_no_reconnect" />
+
     <application
         android:name=".LibrePodsApplication"
         android:allowBackup="true"

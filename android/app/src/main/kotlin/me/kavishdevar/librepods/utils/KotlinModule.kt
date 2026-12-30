@@ -3,10 +3,12 @@ package me.kavishdevar.librepods.utils
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.AttributionSource
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Binder
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -555,6 +557,7 @@ class KotlinModule: XposedModule() {
                     hookColorOsBluetoothBattery(param)
                     hookHiResScoBlock(param)
                     hookBluetoothOnAutoConnect(param)
+                    hookQuietProfileRestore(param)
                     pushAirPodsForFirstKeyRule(param.defaultClassLoader)
                 }
             } catch (e: Exception) {
@@ -778,6 +781,51 @@ class KotlinModule: XposedModule() {
         }
         log(Log.INFO, TAG, "Hooked PhonePolicy auto-connect ($hooked of 3 profile methods)")
     }
+
+    /**
+     * Turning Media audio / Phone calls back on connects the profile at once. After the AirPods' link timed out with
+     * both buds out, that brought them back while they lay on the table, and they then dropped the phone as a bud
+     * went in (2026-12-29). LibrePods sends that one change with [ATTRIBUTION_NO_RECONNECT], and the connect made
+     * while it is saved is refused. The policy stays on, so the Bluetooth menu works. Any error here, or no hook at
+     * all, lets the connect through.
+     */
+    private fun hookQuietProfileRestore(param: PackageLoadedParam) {
+        val quiet = QuietConnects<BluetoothDevice>()
+        for ((profile, pkg, name) in listOf(Triple("A2DP", "a2dp", "A2dp"), Triple("HFP", "hfp", "Headset"))) {
+            try {
+                fun load(suffix: String) =
+                    Class.forName("com.android.bluetooth.$pkg.$name$suffix", false, param.defaultClassLoader)
+                val connect = load("Service").getDeclaredMethod("connect", BluetoothDevice::class.java)
+                val setPolicy = load("ServiceBinder").getDeclaredMethod(
+                    "setConnectionPolicy",
+                    BluetoothDevice::class.java, Int::class.javaPrimitiveType, AttributionSource::class.java
+                )
+                hook(connect).intercept { chain ->
+                    val device = chain.args.getOrNull(0) as? BluetoothDevice
+                    if (runCatching { quiet.covers(device) }.getOrDefault(false)) {
+                        log(Log.INFO, TAG, "quiet restore: refused the $profile connect to ..${device?.address?.takeLast(5)}; the policy stays on")
+                        false
+                    } else chain.proceed()
+                }
+                hook(setPolicy).intercept { chain ->
+                    val device = runCatching {
+                        val source = chain.args.getOrNull(2) as? AttributionSource
+                        (chain.args.getOrNull(0) as? BluetoothDevice)?.takeIf {
+                            asksForNoConnect(source?.attributionTag, chain.args.getOrNull(1) as? Int, Binder.getCallingUid(), librePodsUid())
+                        }
+                    }.getOrNull()
+                    quiet.during(device) { chain.proceed() }
+                }
+                log(Log.INFO, TAG, "Hooked $profile connect for quiet restores")
+            } catch (e: Throwable) {
+                log(Log.WARN, TAG, "quiet restore: can't hook $profile, it connects as before: ${e.javaClass.name}")
+            }
+        }
+    }
+
+    private fun librePodsUid(): Int? = runCatching {
+        currentApplication()?.packageManager?.getPackageUid("me.kavishdevar.librepods", 0)
+    }.getOrNull()
 
     private fun hookColorOsBluetoothBattery(param: PackageLoadedParam) {
         val cl = param.defaultClassLoader

@@ -98,6 +98,7 @@ import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.presentation.widgets.BatteryWidget
 import me.kavishdevar.librepods.presentation.widgets.NoiseControlWidget
 import me.kavishdevar.librepods.utils.ACTION_INJECT_COLOROS_BATTERY
+import me.kavishdevar.librepods.utils.ATTRIBUTION_NO_RECONNECT
 import me.kavishdevar.librepods.utils.AppShortcutsManager
 import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_ARRAY
 import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_MAC
@@ -274,6 +275,11 @@ class LibrePodsService: Service() {
     @Volatile private var a2dpProxy: BluetoothA2dp? = null
     @Volatile private var headsetProxy: BluetoothHeadset? = null
 
+    // The same profiles through an attribution context: a policy set through these reaches the Bluetooth app tagged,
+    // and the module there leaves out the connect it would otherwise make (see restoreAfterRelease).
+    @Volatile private var quietA2dpProxy: BluetoothA2dp? = null
+    @Volatile private var quietHeadsetProxy: BluetoothHeadset? = null
+
     // Devices whose audio LibrePods itself dropped ("disconnect when not
     // wearing"). Their AACP link is kept so ear detection can restore audio.
     private val audioReleasedByLibrePods: MutableSet<MacAddress> =
@@ -327,6 +333,7 @@ class LibrePodsService: Service() {
     // The phone's place on each pair of AirPods (see OwnSpot). onDeviceDisconnected keeps it on purpose.
     private val ownSpots = ConcurrentHashMap<MacAddress, OwnSpot>()
     private val spotHeldChecks = ConcurrentHashMap<MacAddress, Job>()
+    private val linkEndReasons = LinkEndReasons<MacAddress>()
     private var stopWatchingDisconnects: Runnable? = null
     // Put-ins waiting for a dropped link to be torn down
     private val droppedRejoins: MutableSet<MacAddress> = Collections.synchronizedSet(mutableSetOf())
@@ -364,6 +371,7 @@ class LibrePodsService: Service() {
     }
 
     private fun onDisconnectReason(mac: MacAddress, reason: Int) {
+        linkEndReasons.ended(mac, reason, SystemClock.elapsedRealtime())
         val device = devices.value[mac] as? AppleDevice ?: return
         updateSpot(mac) { it.disconnected(reason, SystemClock.elapsedRealtime()) }
         Log.i(TAG, "Link to ${mac.toRedactedString()} ended with reason $reason; the phone's place on them is lost: ${ownSpots[mac]?.lost == true}")
@@ -610,9 +618,40 @@ class LibrePodsService: Service() {
         }
     }
 
-    /** Sets A2DP and HFP back to ALLOWED if they're FORBIDDEN (what [Device.disableAudio] leaves behind). */
-    private fun restoreAudioProfilePolicies(bluetoothDevice: BluetoothDevice, why: String) {
-        val restored = listOfNotNull(a2dpProxy, headsetProxy).filter { proxy ->
+    /**
+     * LibrePods turned Media audio / Phone calls off with the buds out, and that connection has ended: left off, the
+     * next one can't bring audio up. Turning them on makes Android connect right away, so after a timeout with both
+     * buds out they go back on without that connect. [onlyQuietly]: in any other case, leave them.
+     */
+    private fun restoreAfterRelease(device: AppleDevice, onlyQuietly: Boolean) {
+        val endSeenAt = SystemClock.elapsedRealtime()
+        val budsOut = earPresenceOf(device.state.value.componentState) == EarPresence.NONE
+        if (!budsOut) {
+            if (!onlyQuietly) restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
+            return
+        }
+        serviceCoroutineScope.launch {
+            val quietly = restoresWithoutConnecting(budsOut, linkEndReasons.reason(device.macAddress, endSeenAt))
+            // Released again on a new connection in the meantime
+            if (device.macAddress in audioReleasedByLibrePods) return@launch
+            if (quietly) {
+                restoreAudioProfilePolicies(device.bluetoothDevice, "timed out with both buds out", quietly = true)
+            } else if (!onlyQuietly) {
+                restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
+            }
+        }
+    }
+
+    /**
+     * Sets A2DP and HFP back to ALLOWED if they're FORBIDDEN (what [Device.disableAudio] leaves behind), which makes
+     * Android connect them. [quietly]: asks the LibrePods module in the Bluetooth app to leave that connect out.
+     */
+    private fun restoreAudioProfilePolicies(bluetoothDevice: BluetoothDevice, why: String, quietly: Boolean = false) {
+        val proxies = listOfNotNull(
+            quietA2dpProxy.takeIf { quietly } ?: a2dpProxy,
+            quietHeadsetProxy.takeIf { quietly } ?: headsetProxy
+        )
+        val restored = proxies.filter { proxy ->
             runCatching {
                 val cls = proxy.javaClass
                 val policy = cls.getMethod("getConnectionPolicy", BluetoothDevice::class.java).invoke(proxy, bluetoothDevice) as Int
@@ -623,8 +662,25 @@ class LibrePodsService: Service() {
             }.getOrDefault(false)
         }
         if (restored.isNotEmpty()) {
-            Log.i(TAG, "Turned Media audio / Phone calls back on for ${MacAddress(bluetoothDevice.address).toRedactedString()} ($why)")
+            val asked = when {
+                !quietly -> ""
+                quietA2dpProxy == null || quietHeadsetProxy == null -> ", too early to ask for no connect"
+                else -> ", asking not to connect"
+            }
+            Log.i(TAG, "Turned Media audio / Phone calls back on for ${MacAddress(bluetoothDevice.address).toRedactedString()} ($why$asked)")
         }
+    }
+
+    /**
+     * The link timed out and both buds still lie outside the case. Connecting now is what restoreAfterRelease avoids;
+     * a bud going in, or both going into the case, ends this.
+     */
+    private fun isLeftLyingOut(device: AppleDevice): Boolean {
+        val components = device.state.value.componentState
+        val lyingOut = ownSpots[device.macAddress]?.lost == true && components.isNotEmpty() &&
+            components.all { it.status == ComponentStatus.OUT_OF_EAR }
+        if (lyingOut) Log.i(TAG, "Not connecting ${device.macAddress.toRedactedString()} (nearby): the link timed out with both buds lying out")
+        return lyingOut
     }
 
     private fun isAutoConnectPaused(mac: MacAddress, what: String): Boolean {
@@ -1514,7 +1570,10 @@ class LibrePodsService: Service() {
         if (devices.value[mac] is AppleDevice) claimPendingSince = 0L
         audioYieldedToOtherDevice.remove(mac)
         audioDisconnectingDevices.remove(mac)
-        audioReleasedByLibrePods.remove(mac)
+        // This can run before the connection's own observer sees the drop, which then finds nothing to restore
+        if (audioReleasedByLibrePods.remove(mac)) {
+            (devices.value[mac] as? AppleDevice)?.let { restoreAfterRelease(it, onlyQuietly = true) }
+        }
         audioRequestedAt.remove(mac)
         audioConnectedAt.remove(mac)
         pendingAudioReleaseChecks.remove(mac)?.cancel()
@@ -1677,10 +1736,30 @@ class LibrePodsService: Service() {
         }
     }
 
+    private val quietProfileListener = object : BluetoothProfile.ServiceListener {
+        override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
+            when (profile) {
+                BluetoothProfile.A2DP -> quietA2dpProxy = proxy as BluetoothA2dp
+                BluetoothProfile.HEADSET -> quietHeadsetProxy = proxy as BluetoothHeadset
+            }
+        }
+
+        override fun onServiceDisconnected(profile: Int) {
+            when (profile) {
+                BluetoothProfile.A2DP -> quietA2dpProxy = null
+                BluetoothProfile.HEADSET -> quietHeadsetProxy = null
+            }
+        }
+    }
+
     private fun registerAudioProfileProxies() {
         val adapter = getSystemService(BluetoothManager::class.java).adapter ?: return
         adapter.getProfileProxy(this, audioProfileListener, BluetoothProfile.A2DP)
         adapter.getProfileProxy(this, audioProfileListener, BluetoothProfile.HEADSET)
+        val tagged = createAttributionContext(ATTRIBUTION_NO_RECONNECT)
+        val taggedAdapter = tagged.getSystemService(BluetoothManager::class.java).adapter ?: return
+        taggedAdapter.getProfileProxy(tagged, quietProfileListener, BluetoothProfile.A2DP)
+        taggedAdapter.getProfileProxy(tagged, quietProfileListener, BluetoothProfile.HEADSET)
     }
 
     private fun closeAudioProfileProxies() {
@@ -1689,6 +1768,10 @@ class LibrePodsService: Service() {
         headsetProxy?.let { adapter.closeProfileProxy(BluetoothProfile.HEADSET, it) }
         a2dpProxy = null
         headsetProxy = null
+        quietA2dpProxy?.let { adapter.closeProfileProxy(BluetoothProfile.A2DP, it) }
+        quietHeadsetProxy?.let { adapter.closeProfileProxy(BluetoothProfile.HEADSET, it) }
+        quietA2dpProxy = null
+        quietHeadsetProxy = null
     }
 
     /**
@@ -1974,7 +2057,8 @@ class LibrePodsService: Service() {
                                 settings.alwaysConnectWhenAccessoryDisconnected &&
                                 appleState.state == AccessoryState.Disconnected &&
                                 System.currentTimeMillis() - appleState.lastDisconnected > 5_000 &&
-                                !isAutoConnectPaused(device.macAddress, "nearby")
+                                !isAutoConnectPaused(device.macAddress, "nearby") &&
+                                !isLeftLyingOut(device)
                             ) {
                                 Log.i(TAG, "device ${device.macAddress.toRedactedString()} is nearby and disconnected, connecting")
                                 noteAudioRequest(device.macAddress)
@@ -1994,9 +2078,8 @@ class LibrePodsService: Service() {
                             broadcastColorOsBattery(device, disconnected = true)
                             // Turning the profiles off is only meant for this connection (buds out of the ears);
                             // left off, the next connection can't bring audio up on its own.
-                            if (device.macAddress in audioReleasedByLibrePods) {
-                                audioReleasedByLibrePods.remove(device.macAddress)
-                                restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
+                            if (audioReleasedByLibrePods.remove(device.macAddress)) {
+                                restoreAfterRelease(device, onlyQuietly = false)
                             }
                         }
                     }
