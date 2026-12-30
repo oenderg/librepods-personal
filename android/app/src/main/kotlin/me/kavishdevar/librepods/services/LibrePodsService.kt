@@ -256,7 +256,7 @@ class LibrePodsService: Service() {
             scope = serviceCoroutineScope,
 
             scanMode = ScanSettings.SCAN_MODE_BALANCED,
-            reportDelay = 500L,
+            reportDelay = 0L,
 
             getDevices = { devices.value },
 

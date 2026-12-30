@@ -63,10 +63,6 @@ class BLEManager(
         private const val SEEN_TIMEOUT_LOW_POWER_MS = 15_000L
         private const val LOW_POWER_GRACE_MS = 10_000L
 
-        // Batch results at least this long while the screen is off, so a pair advertising
-        // nearby (e.g. connected to another device) doesn't wake the phone several times a second.
-        private const val SCREEN_OFF_REPORT_DELAY_MS = 5_000L
-
         // How often old battery levels are grayed, much shorter than the time they stay current.
         private const val BATTERY_CHECK_MS = 15_000L
     }
@@ -101,6 +97,7 @@ class BLEManager(
     private var flushJob: Job? = null
     private var retryJob: Job? = null
 
+    private val newestAdvert = NewestAdvert()
     private val lastSeenMap = mutableMapOf<MacAddress, Long>()
     private var connectionTimeoutJob: Job? = null
 
@@ -119,8 +116,7 @@ class BLEManager(
     private fun effectiveScanMode(): Int =
         if (screenOff && scanMode > ScanSettings.SCAN_MODE_LOW_POWER) ScanSettings.SCAN_MODE_LOW_POWER else scanMode
 
-    private fun effectiveReportDelay(): Long =
-        if (screenOff) maxOf(reportDelay, SCREEN_OFF_REPORT_DELAY_MS) else reportDelay
+    private fun effectiveReportDelay(): Long = scanReportDelay(reportDelay, screenOff)
 
     private fun seenTimeoutMs(): Long {
         val recentlyLowPower = SystemClock.elapsedRealtime() - screenOnSince < LOW_POWER_GRACE_MS
@@ -175,7 +171,8 @@ class BLEManager(
         }
 
         override fun onBatchScanResults(results: List<ScanResult?>?) {
-            results?.filterNotNull()?.forEach { processScanResult(it) }
+            // A bundle isn't in the order its results were heard
+            results?.filterNotNull()?.sortedBy { it.timestampNanos }?.forEach { processScanResult(it) }
         }
 
         override fun onScanFailed(errorCode: Int) {
@@ -482,6 +479,8 @@ class BLEManager(
 
         if (device != null) {
             val previousState = device.state.value
+            // The lid and the connection state of an advert that arrives after a newer one are out of date
+            val isNewest = newestAdvert.take(publicMac, heardAt)
 
             val budInCase = batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.CHARGING ||
                     batteries.find { it.component == BatteryComponent.LEFT }?.status != BatteryStatus.OPTIMIZED_CHARGING ||
@@ -515,7 +514,7 @@ class BLEManager(
             }
 
             val advertByte = data[10].toInt() and 0xFF
-            if (previousState.state != state || previousState.advertByte != advertByte) {
+            if (isNewest && (previousState.state != state || previousState.advertByte != advertByte)) {
                 device.updateState { appleState ->
                     appleState.copy(
                         state = state,
@@ -526,12 +525,19 @@ class BLEManager(
             }
 
             if (previousState.caseLidOpen != lidOpen) {
-                device.updateState {
-                    it.copy(
-                        caseLidOpen = lidOpen
-                    )
+                // Without an address. The AirPod that sends is the primary one.
+                val heard = "lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
+                    "from the ${if (primaryLeft) "left" else "right"} AirPod, inCase=$thisInCase, canBeOpen=$caseCanBeOpen"
+                if (isNewest) {
+                    device.updateState {
+                        it.copy(
+                            caseLidOpen = lidOpen
+                        )
+                    }
+                    Log.d(TAG, "case lid open changed: $lidOpen ($heard)")
+                } else {
+                    Log.d(TAG, "older advert with case lid open $lidOpen ignored ($heard)")
                 }
-                Log.d(TAG, "case lid open changed for ${device.macAddress.toRedactedString()}: $lidOpen")
             }
 
             if (device.metadata.value.color != color) {

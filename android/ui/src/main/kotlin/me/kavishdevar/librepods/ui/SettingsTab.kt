@@ -900,7 +900,7 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
 @Composable
 internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
-    val delayStops = listOf(50, 100, 250, 500, 750, 1000, 1500, 2000, 2500)
+    val delayStops = listOf(0, 500, 750, 1000, 1500, 2000, 2500)
     // The host can have another value saved. It stays until the slider is moved.
     val delayIdx = delayStops.indices.minBy { abs(delayStops[it] - app.bleReportDelayMs) }
 

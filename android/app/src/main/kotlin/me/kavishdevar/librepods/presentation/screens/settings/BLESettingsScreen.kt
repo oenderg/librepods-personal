@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.debounce
+import me.kavishdevar.librepods.core.bluetooth.ble.chosenReportDelay
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.primitives.StyledList
 import me.kavishdevar.librepods.presentation.components.primitives.StyledListItemOrientation
@@ -45,7 +46,7 @@ fun BLESettingsScreenRoute(
                 it.copy(bleScanMode = scanMode)
             }
         },
-        reportDelay = settings.bleReportDelay,
+        reportDelay = chosenReportDelay(settings.bleReportDelay),
         onReportDelayChanged = { reportDelay ->
             viewModel.updateSettings {
                 it.copy(bleReportDelay = reportDelay)
@@ -120,8 +121,8 @@ fun BLESettingsScreen(
                 label = stringResource(R.string.ble_report_delay),
                 value = sliderValue.floatValue,
                 onValueChange = { sliderValue.floatValue = it },
-                valueRange = 50f..2500f,
-                snapPoints = listOf(50f, 100f, 250f, 500f, 750f, 1000f, 1500f, 2000f, 2500f),
+                valueRange = 0f..2500f,
+                snapPoints = listOf(0f, 500f, 750f, 1000f, 1500f, 2000f, 2500f),
                 description = sliderValue.floatValue.toString() + "ms",
                 independent = true // i thought I got rid of all this lol <- TODO
             )

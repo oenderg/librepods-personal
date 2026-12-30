@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import me.kavishdevar.librepods.core.bluetooth.ble.chosenReportDelay
 import me.kavishdevar.librepods.data.app.NightTheme
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
@@ -73,7 +74,7 @@ internal class LibrePodsAppSettings(
             debugMode = saved.debugMode,
             // The same numbers as Android's
             bleScanMode = BleScanMode.entries.getOrElse(saved.bleScanMode) { BleScanMode.Balanced },
-            bleReportDelayMs = saved.bleReportDelay.toInt(),
+            bleReportDelayMs = chosenReportDelay(saved.bleReportDelay).toInt(),
             newDesign = prefs.newDesign,
         ).withSavedAlerts(prefs)
     }
