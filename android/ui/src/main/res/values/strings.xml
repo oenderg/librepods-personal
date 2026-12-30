@@ -556,7 +556,7 @@
     <string name="lpui_alert_undo">Undo</string>
     <string name="lpui_alert_channel_banner">Live Alerts: Banners</string>
     <string name="lpui_alert_channel_pill">Live Alerts: Pills</string>
-    <string name="lpui_pop_up_card">Pop-Up Card</string>
+    <string name="lpui_pop_up_card">Charging Case</string>
     <string name="lpui_proximity_card">Proximity Card</string>
     <string name="lpui_case_alert">Opening the Case</string>
     <string name="lpui_case_alert_description">When you open the charging case</string>

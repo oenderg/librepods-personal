@@ -99,7 +99,8 @@ internal class LibrePodsAlerts(
         if (state.caseLidOpen && (state.battery != previous.battery || state.componentState != previous.componentState)) {
             settings().shapeOf(caseOpen(device, state))?.let(alerts::updateCase)
         }
-        checkConnectedNow(device)
+        // Audio that connects or goes is reported on its own, see checkConnected
+        if (state.componentState != previous.componentState) checkConnectedNow(device)
     }
 
     private fun AppleState.inEar() = componentState.filter { it.status == ComponentStatus.IN_EAR }.map { it.component }
@@ -140,9 +141,11 @@ internal class LibrePodsAlerts(
         val buds = device.state.value.componentState
         // Nothing is known about the buds before the first report
         if (buds.isEmpty()) return
-        val audio = audioHere(device) ?: return
+        val worn = buds.any { it.status == ComponentStatus.IN_EAR }
+        // Only asked while it matters
+        val audio = if (worn) audioHere(device) ?: return else false
         val due = pair(device).connected.update(
-            worn = buds.any { it.status == ComponentStatus.IN_EAR },
+            worn = worn,
             audioHere = audio,
             handedOver = handedOver(device.macAddress),
             now = SystemClock.elapsedRealtime(),
