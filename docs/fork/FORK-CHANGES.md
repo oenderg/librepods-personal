@@ -3,6 +3,16 @@
 Base: `upstream/android/rewrite` (`2e244d3`, `2.0.0-alpha.4`).
 This document summarizes the fixes and features carried on `oenderg/librepods-personal` (`fork`).
 
+## What needs root, LSPosed or ColorOS
+These parts need more than [LibrePods itself does](../../android/README.md#root-requirement). The fork is tested on a OnePlus 13 (ColorOS 17) with AirPods Pro 3.
+
+| Needs | For |
+|---|---|
+| LibrePods installed as a privileged system app (root module) | *Disconnect When Not Wearing*, taking the phone's place back after a break, connecting only LibrePods' link when the case opens, the hi-res mic, ColorOS native battery |
+| LSPosed, scope Bluetooth | *Act as an Apple Device* (needed for multi-device use, Loud Sound Reduction and customized Transparency), staying away while both buds are out, *Use These Rules When Bluetooth Turns On*, the hi-res mic for assistants, ColorOS native battery |
+| LSPosed, scope System Framework | App calls on the hi-res mic |
+| ColorOS | Native battery in the status bar and Bluetooth settings, the first-squeeze fix (both also need LSPosed) |
+
 ## Multi-Device Handoff & Apple Smart Routing
 - **Active-A2DP handoff & Apple Smart Routing handshake (`ac2a1c9`, `8e596a1`):**
   - Reverses little-endian MAC bytes in `AudioSourcePacket` and fixes the OPACK length byte for `"YES"` in `AACPManager.sendMediaInformataion()` (upstream `#943`).
@@ -13,10 +23,12 @@ This document summarizes the fixes and features carried on `oenderg/librepods-pe
   - Doesn't trust a stale audio-source report (`c4dca0c`): right after the phone starts media or A2DP connects, the AirPods can still name the device they were on before. While the phone is playing, within 5 s of media starting or 10 s of A2DP connecting, LibrePods claims the AirPods instead of yielding. A real yield now pauses phone playback and mutes the speaker until the claim back.
   - Ear detection plays or pauses the phone only while it has the AirPods' audio, or is reconnecting them for that put-in. It used to press play half an hour after the AirPods had moved to a Mac.
   - When LibrePods connects the AirPods for the phone's own media, it now also claims them once they've listed their other devices; before, the stem controls stayed with the Mac.
-  - After a break long enough for the AirPods to drop it, a bud going in takes the phone's place back, also while another device is connected: only after a link timeout, only when the AirPods have a place free, and quietly if the other device is playing. Needs `BLUETOOTH_PRIVILEGED`.
+  - After a break long enough for the AirPods to drop it, a bud going in takes the phone's place back, also while another device is connected: only after a link timeout or the AirPods' own drop as a bud goes in, only when the AirPods have a place free, and quietly if the other device is playing. Needs `BLUETOOTH_PRIVILEGED`.
+  - While another device has the AirPods, taking the buds out and putting them back releases and connects nothing, so the phone's next notification sound no longer takes them. When Android makes them the active headset by itself right after connecting, the handover stays.
+  - A bud going in or out is no longer missed when the same update also changes something else, such as the lid or the battery.
   - With both buds out, the phone no longer reconnects by itself, whatever ended the link: *Disconnect When Not Wearing*'s audio settings go back on without connecting. Needs the LSPosed module for Bluetooth.
   - With both buds out, ear detection resumes only within 15 s, as on the Mac.
-  - Opening the case connects LibrePods' own link only; the audio stays where it is until a bud is used.
+  - With *Connect when no other device is connected*, opening the case connects LibrePods' own link only; the audio stays where it is until a bud is used.
   - The other devices now get what the phone plays (media, call or nothing) and an intact takeover banner message; both arrived broken before, and the Mac could refuse to play its own sounds after a takeover.
   - Details in [`SMART-ROUTING.md`](SMART-ROUTING.md).
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
