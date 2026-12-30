@@ -783,11 +783,11 @@ class KotlinModule: XposedModule() {
     }
 
     /**
-     * Turning Media audio / Phone calls back on connects the profile at once. After the AirPods' link timed out with
-     * both buds out, that brought them back while they lay on the table, and they then dropped the phone as a bud
-     * went in (2026-12-29). LibrePods sends that one change with [ATTRIBUTION_NO_RECONNECT], and the connect made
-     * while it is saved is refused. The policy stays on, so the Bluetooth menu works. Any error here, or no hook at
-     * all, lets the connect through.
+     * Turning Media audio / Phone calls back on connects the profile at once. After the AirPods' link ended with
+     * both buds out, that brought them back while they lay on the table (they then dropped the phone as a bud went
+     * in, 2026-12-29). LibrePods sends that one change with [ATTRIBUTION_NO_RECONNECT], and the connect made while
+     * it is saved is refused. The policy stays on, so the Bluetooth menu works. Any error here, or no hook at all,
+     * lets the connect through.
      */
     private fun hookQuietProfileRestore(param: PackageLoadedParam) {
         val quiet = QuietConnects<BluetoothDevice>()

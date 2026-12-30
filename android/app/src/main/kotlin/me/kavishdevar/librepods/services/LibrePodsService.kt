@@ -333,7 +333,6 @@ class LibrePodsService: Service() {
     // The phone's place on each pair of AirPods (see OwnSpot). onDeviceDisconnected keeps it on purpose.
     private val ownSpots = ConcurrentHashMap<MacAddress, OwnSpot>()
     private val spotHeldChecks = ConcurrentHashMap<MacAddress, Job>()
-    private val linkEndReasons = LinkEndReasons<MacAddress>()
     private var stopWatchingDisconnects: Runnable? = null
     // Put-ins waiting for a dropped link to be torn down
     private val droppedRejoins: MutableSet<MacAddress> = Collections.synchronizedSet(mutableSetOf())
@@ -371,7 +370,6 @@ class LibrePodsService: Service() {
     }
 
     private fun onDisconnectReason(mac: MacAddress, reason: Int) {
-        linkEndReasons.ended(mac, reason, SystemClock.elapsedRealtime())
         val device = devices.value[mac] as? AppleDevice ?: return
         updateSpot(mac) { it.disconnected(reason, SystemClock.elapsedRealtime()) }
         Log.i(TAG, "Link to ${mac.toRedactedString()} ended with reason $reason; the phone's place on them is lost: ${ownSpots[mac]?.lost == true}")
@@ -620,25 +618,15 @@ class LibrePodsService: Service() {
 
     /**
      * LibrePods turned Media audio / Phone calls off with the buds out, and that connection has ended: left off, the
-     * next one can't bring audio up. Turning them on makes Android connect right away, so after a timeout with both
-     * buds out they go back on without that connect. [onlyQuietly]: in any other case, leave them.
+     * next one can't bring audio up. Turning them on makes Android connect right away, so with both buds out they go
+     * back on without that connect, whatever ended the link: the phone would come back to AirPods that lie on the
+     * table, push another device off them, or undo a manual disconnect. [onlyQuietly]: with a bud in, leave them.
      */
     private fun restoreAfterRelease(device: AppleDevice, onlyQuietly: Boolean) {
-        val endSeenAt = SystemClock.elapsedRealtime()
-        val budsOut = earPresenceOf(device.state.value.componentState) == EarPresence.NONE
-        if (!budsOut) {
-            if (!onlyQuietly) restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
-            return
-        }
-        serviceCoroutineScope.launch {
-            val quietly = restoresWithoutConnecting(budsOut, linkEndReasons.reason(device.macAddress, endSeenAt))
-            // Released again on a new connection in the meantime
-            if (device.macAddress in audioReleasedByLibrePods) return@launch
-            if (quietly) {
-                restoreAudioProfilePolicies(device.bluetoothDevice, "timed out with both buds out", quietly = true)
-            } else if (!onlyQuietly) {
-                restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
-            }
+        if (earPresenceOf(device.state.value.componentState) == EarPresence.NONE) {
+            restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected with both buds out", quietly = true)
+        } else if (!onlyQuietly) {
+            restoreAudioProfilePolicies(device.bluetoothDevice, "disconnected")
         }
     }
 
