@@ -30,6 +30,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
   - With both buds out, ear detection resumes only within 15 s, as on the Mac.
   - With *Connect when no other device is connected*, opening the case connects LibrePods' own link only; the audio stays where it is until a bud is used.
   - The other devices now get what the phone plays (media, call or nothing) and an intact takeover banner message; both arrived broken before, and the Mac could refuse to play its own sounds after a takeover.
+  - The speaker mute and the Conversation Awareness volume also work while LibrePods isn't on screen: ColorOS ignores `AudioManager.setStreamVolume` from such an app, without an error. Both now use Android 17's per-device call (`AudioDeviceVolumeManager.setVolumeForDevice`, needs `MODIFY_AUDIO_ROUTING`) and read the volume back. Sound the phone doesn't take the AirPods over for, such as spoken directions, opens the speaker while it plays. Conversation Awareness only changes the volume of the AirPods that report the talking, and puts it back when they disconnect, leave or move to another device meanwhile. On older Android, `setStreamVolume` as before.
   - Details in [`SMART-ROUTING.md`](SMART-ROUTING.md).
 - **Non-MediaSession audio takeover toggle (`56121a4`):**
   - Adds *Settings → Interaction → Switch audio for games & social apps* (`takeover_non_media_session_audio`, **off by default**).

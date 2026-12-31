@@ -109,6 +109,8 @@ import me.kavishdevar.librepods.utils.AppShortcutsManager
 import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_ARRAY
 import me.kavishdevar.librepods.utils.EXTRA_COLOROS_BATTERY_MAC
 import me.kavishdevar.librepods.utils.MediaController
+import me.kavishdevar.librepods.utils.MediaOutput
+import me.kavishdevar.librepods.utils.MediaVolume
 import me.kavishdevar.librepods.utils.calculateLevel
 import me.kavishdevar.librepods.utils.canUseBluetooth
 import me.kavishdevar.librepods.utils.isGranted
@@ -128,6 +130,13 @@ private const val COLOROS_BATTERY_RESEND_DELAY_MS = 1_000L
 private const val CHANNEL_LOW_BATTERY = "low_battery"
 private const val CHANNEL_FULLY_CHARGED = "fully_charged"
 private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
+// Longer than AIRPODS_ROUTE_TIMEOUT_MS in steps of 100 ms, so a restore waiting for the AirPods still happens
+private const val SPEAKER_RESTORE_TRIES = 60
+// For the takeover rule to see a sound start; right after a mute also for the pause LibrePods sent to take effect
+private const val TAKEOVER_DECISION_MS = 500L
+private const val SPEAKER_JUST_MUTED_MS = 1_500L
+// Quiet this long ends a sound, so a short gap in spoken directions doesn't
+private const val SOUND_OVER_MS = 500L
 
 // How long after the phone starts media, or after the AirPods' A2DP connects to it, a report that another device is
 // their audio source counts as stale while the phone is playing (see shouldClaimInsteadOfYield).
@@ -461,7 +470,10 @@ class LibrePodsService: Service() {
     private val categoryReportPending = AtomicBoolean(false)
 
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) = reportAudioCategorySoon()
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+            reportAudioCategorySoon()
+            openSpeakerForUnclaimedSound()
+        }
     }
     private val modeListener = AudioManager.OnModeChangedListener { reportAudioCategorySoon() }
 
@@ -541,6 +553,21 @@ class LibrePodsService: Service() {
 
     @Volatile
     private var speakerVolumeJob: Job? = null
+
+    private val mediaVolume by lazy { MediaVolume(applicationContext) }
+
+    // Until when the AirPods are expected to take the media over: the speaker stays muted while it's still on it
+    @Volatile
+    private var airPodsExpectedUntil = 0L
+
+    // Sound that LibrePods doesn't take over for, heard on the speaker while another device has the AirPods
+    private var unclaimedSoundJob: Job? = null
+
+    @Volatile
+    private var speakerOpenForSound = false
+
+    @Volatile
+    private var speakerMutedAt = 0L
 
     // Devices whose A2DP/HFP profile is disconnecting externally (outside
     // LibrePods's "disconnect when not wearing"). Prevents ear-detection from
@@ -1010,7 +1037,7 @@ class LibrePodsService: Service() {
         loadDevices()
 
         clearYieldedAudioStrategies()
-        restoreSavedSpeakerVolumeIfOnSpeaker()
+        restoreSpeakerVolume()
 
         observeDynamicShortcuts()
 
@@ -1031,6 +1058,7 @@ class LibrePodsService: Service() {
                 reportAudioCategorySoon()
             }
         )
+        MediaController.restoreStoredTalkingVolume()
 
         listenForCalls()
 
@@ -1143,8 +1171,11 @@ class LibrePodsService: Service() {
         pendingA2dpReceivers.keys.toList().forEach { cancelPendingA2dpReceiver(it) }
         audioDisconnectingDevices.clear()
         audioYieldedToOtherDevice.clear()
+        airPodsExpectedUntil = 0L
+        unclaimedSoundJob?.cancel()
         clearYieldedAudioStrategies()
-        restoreSavedSpeakerVolumeIfOnSpeaker()
+        restoreSpeakerVolume()
+        MediaController.endSpeaking(null, "LibrePods stops")
         runCatching { unregisterBluetoothReceivers() }
         runCatching { unregisterReceiver(screenReceiver) }
         bleLowPowerJob?.cancel()
@@ -1383,30 +1414,37 @@ class LibrePodsService: Service() {
     private fun setSavedSpeakerVolume(volume: Int) {
         getSharedPreferences("settings", MODE_PRIVATE).edit().apply {
             if (volume < 0) remove(PREF_SAVED_SPEAKER_VOLUME) else putInt(PREF_SAVED_SPEAKER_VOLUME, volume)
-            apply()
+            // Written at once: the mute follows, and a killed process would lose a delayed write
+            commit()
         }
     }
 
     /**
      * While AirPods are yielded to another host, Android routes STREAM_MUSIC to
      * the phone speaker. Silently zeroing speaker volume prevents the brief
-     * (~40-50 ms) speaker bleed when media starts before A2DP finishes switching.
+     * speaker bleed when media starts before A2DP finishes switching.
      * Android tracks A2DP volume separately, so AirPods play at their own level.
      *
-     * Must only run once AudioPolicyManager actually routes USAGE_MEDIA to
-     * TYPE_BUILTIN_SPEAKER (which lags ~500 ms behind removeActiveDevice()),
-     * otherwise setStreamVolume would mutate A2DP volume instead of speaker.
+     * Only the speaker's volume is written, and only once the media is on it. False if it isn't muted.
      */
     @Synchronized
     private fun muteSpeakerWhileYielded(): Boolean {
         if (audioYieldedToOtherDevice.isEmpty()) return false
+        if (speakerOpenForSound) return true
         if (!isMediaRoutedToSpeaker()) return false
-        val audioManager = getSystemService(AudioManager::class.java) ?: return false
-        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val current = mediaVolume.get(MediaOutput.Speaker) ?: return false
         if (current > 0) {
+            // Stored before the mute, so a restart in between can't leave the speaker at 0 for good
             setSavedSpeakerVolume(current)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-            Log.i(TAG, "Smart Routing: muted phone speaker while yielded (saved volume=$current)")
+            val now = mediaVolume.set(MediaOutput.Speaker, 0)
+            if (now != 0) {
+                setSavedSpeakerVolume(-1)
+                Log.w(TAG, "Smart Routing: couldn't mute the phone speaker, its volume is $now")
+                return false
+            }
+            speakerMutedAt = SystemClock.elapsedRealtime()
+            Log.i(TAG, "Smart Routing: muted phone speaker while yielded (saved volume=$current, now $now)")
+            openSpeakerForUnclaimedSound()
         }
         return true
     }
@@ -1422,34 +1460,112 @@ class LibrePodsService: Service() {
         }
     }
 
+    /**
+     * Gives the speaker its volume back where that's due. False while it has to wait, or if it didn't work; the
+     * volume then stays stored. [forSound]: for sound on the speaker while the handover stays.
+     */
     @Synchronized
-    private fun restoreSavedSpeakerVolumeIfOnSpeaker(): Boolean {
+    private fun restoreSpeakerVolume(forSound: Boolean = false): Boolean {
         val saved = getSavedSpeakerVolume()
-        if (saved < 0) return true
-        if (audioYieldedToOtherDevice.isNotEmpty()) return false
-        if (!isMediaRoutedToSpeaker()) return false
-        val audioManager = getSystemService(AudioManager::class.java) ?: return false
-        setSavedSpeakerVolume(-1)
-        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        if (current == 0) {
-            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val target = saved.coerceIn(0, maxVol)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-            Log.i(TAG, "Smart Routing: restored phone speaker volume to $target")
-        } else {
-            Log.d(TAG, "Smart Routing: speaker volume already changed by user ($current); not overwriting with $saved")
+        val current = if (saved < 0) null else mediaVolume.get(MediaOutput.Speaker)
+        val decision = speakerRestore(
+            saved = saved,
+            current = current,
+            handedOver = !forSound && audioYieldedToOtherDevice.isNotEmpty(),
+            onSpeaker = isMediaRoutedToSpeaker(),
+            airPodsComing = !forSound && SystemClock.elapsedRealtime() < airPodsExpectedUntil
+        )
+        return when (decision) {
+            SpeakerRestore.NOTHING_SAVED -> true
+            SpeakerRestore.LATER -> false
+            SpeakerRestore.FORGET -> {
+                setSavedSpeakerVolume(-1)
+                Log.d(TAG, "Smart Routing: speaker volume already changed by user ($current); not overwriting with $saved")
+                true
+            }
+            SpeakerRestore.NOW -> {
+                val now = mediaVolume.set(MediaOutput.Speaker, saved.coerceAtMost(mediaVolume.max(MediaOutput.Speaker)))
+                if (now != null && now > 0) {
+                    setSavedSpeakerVolume(-1)
+                    Log.i(TAG, "Smart Routing: restored phone speaker volume to $now (saved $saved)")
+                    true
+                } else {
+                    Log.w(TAG, "Smart Routing: couldn't restore the phone speaker volume $saved, it is $now")
+                    false
+                }
+            }
         }
-        return true
     }
 
     private fun scheduleRestoreSpeakerVolume() {
-        if (getSavedSpeakerVolume() < 0) return
+        if (getSavedSpeakerVolume() < 0 || audioYieldedToOtherDevice.isNotEmpty()) return
         speakerVolumeJob?.cancel()
         speakerVolumeJob = serviceCoroutineScope.launch {
-            repeat(15) {
+            repeat(SPEAKER_RESTORE_TRIES) {
                 if (audioYieldedToOtherDevice.isNotEmpty()) return@launch
-                if (restoreSavedSpeakerVolumeIfOnSpeaker()) return@launch
+                if (restoreSpeakerVolume()) return@launch
                 delay(100L)
+            }
+        }
+    }
+
+    /**
+     * After a handover ended on this phone. While the AirPods are [airPodsComing], the speaker stays muted until the
+     * media has left it, so nothing comes out of it.
+     */
+    private fun restoreSpeakerAfterTakeover(airPodsComing: Boolean) {
+        airPodsExpectedUntil =
+            if (airPodsComing) SystemClock.elapsedRealtime() + AIRPODS_ROUTE_TIMEOUT_MS else 0L
+        scheduleRestoreSpeakerVolume()
+    }
+
+    /** A takeover that has yet to happen: the AirPods' control link or audio is still coming up. */
+    private fun isTakeoverPending(): Boolean {
+        val since = claimPendingSince
+        return pendingA2dpReceivers.isNotEmpty() ||
+            since != 0L && SystemClock.elapsedRealtime() - since < PENDING_CLAIM_MAX_AGE_MS
+    }
+
+    /**
+     * Sound LibrePods doesn't take the AirPods over for (spoken directions, a game) has to be heard, also on the
+     * muted speaker. The takeover rule decides which that is: it gets its time, and if the handover still holds then,
+     * the speaker opens until the sound stops.
+     */
+    @Synchronized
+    private fun openSpeakerForUnclaimedSound() {
+        if (audioYieldedToOtherDevice.isEmpty() || getSavedSpeakerVolume() < 0) return
+        if (unclaimedSoundJob?.isActive == true) return
+        unclaimedSoundJob = serviceCoroutineScope.launch {
+            val audioManager = getSystemService(AudioManager::class.java) ?: return@launch
+            try {
+                while (true) {
+                    val justMuted = speakerMutedAt + SPEAKER_JUST_MUTED_MS - SystemClock.elapsedRealtime()
+                    delay(maxOf(TAKEOVER_DECISION_MS, justMuted))
+                    while (MediaController.mayStillTakeOver()) delay(100L)
+                    val handedOver = audioYieldedToOtherDevice.isNotEmpty()
+                    val pending = isTakeoverPending()
+                    val playing = audioManager.isMusicActive
+                    // Looked at again, or a takeover that then fails would leave this sound muted
+                    if (handedOver && pending && playing) continue
+                    val opens = opensSpeakerForSound(handedOver, pending, playing)
+                    // Above 0, the owner turned it up: theirs to keep
+                    if (!opens || mediaVolume.get(MediaOutput.Speaker) != 0) return@launch
+                    speakerOpenForSound = true
+                    if (!restoreSpeakerVolume(forSound = true)) return@launch
+                    Log.i(TAG, "Smart Routing: phone speaker open for sound that doesn't take the AirPods over")
+                    var quietSince = 0L
+                    while (audioYieldedToOtherDevice.isNotEmpty()) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (audioManager.isMusicActive) quietSince = 0L
+                        else if (quietSince == 0L) quietSince = now
+                        else if (now - quietSince >= SOUND_OVER_MS) break
+                        delay(100L)
+                    }
+                    speakerOpenForSound = false
+                    if (!muteSpeakerWhileYielded()) return@launch
+                }
+            } finally {
+                speakerOpenForSound = false
             }
         }
     }
@@ -1642,10 +1758,12 @@ class LibrePodsService: Service() {
         // Always ensure the AirPods are active A2DP when intentional media starts
         // on this phone (prevents getting stuck on speaker if state ever desyncs).
         val audioConnected = isAudioConnected(connectedApple.bluetoothDevice)
+        var airPodsComing = false
         if (audioConnected == false &&
             earPresenceOf(connectedApple.state.value.componentState) != EarPresence.NONE &&
             !isAutoConnectPaused(connectedApple.macAddress, "media start")
         ) {
+            airPodsComing = true
             Log.i(TAG, "Phone started media playback while wearing ${connectedApple.macAddress.toRedactedString()} but A2DP is disconnected; re-enabling audio")
             endHold(connectedApple, "this phone plays media")
             noteAudioRequest(connectedApple.macAddress)
@@ -1653,6 +1771,7 @@ class LibrePodsService: Service() {
             connectedApple.connectA2dp()
             setActiveAudioDevice(connectedApple.bluetoothDevice)
         } else if (wasYielded || audioConnected == true) {
+            airPodsComing = audioConnected != false
             if (!hasActiveA2dpDevice()) {
                 Log.i(TAG, "Phone started media playback; ensuring ${connectedApple.macAddress.toRedactedString()} is active A2DP device (wasYielded=$wasYielded)")
                 setActiveAudioDevice(connectedApple.bluetoothDevice)
@@ -1660,6 +1779,8 @@ class LibrePodsService: Service() {
                 Log.i(TAG, "Phone started media playback; A2DP already active for ${connectedApple.macAddress.toRedactedString()} (fast strategy resume, wasYielded=$wasYielded)")
             }
         }
+
+        restoreSpeakerAfterTakeover(airPodsComing)
 
         if (wasYielded) {
             showIsland(
@@ -1693,6 +1814,7 @@ class LibrePodsService: Service() {
         if (!hasActiveA2dpDevice()) {
             setActiveAudioDevice(device.bluetoothDevice)
         }
+        restoreSpeakerAfterTakeover(airPodsComing = true)
         if (localMac != null) {
             serviceCoroutineScope.launch {
                 device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
@@ -1716,6 +1838,7 @@ class LibrePodsService: Service() {
         Log.i(TAG, "Smart Routing: yielding ${device.macAddress.toRedactedString()} ($reason)")
         updateSpot(device.macAddress) { it.usedByAnother() }
         device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, byteArrayOf(0x00))
+        MediaController.endSpeaking(device.macAddress.value, "another device has them")
         MediaController.onOwnershipLost()
         if (!yieldStrategiesToSpeaker()) {
             removeActiveAudioDevice()
@@ -1816,7 +1939,11 @@ class LibrePodsService: Service() {
 
     private fun onDeviceDisconnected(mac: MacAddress) {
         aclDroppedAt[mac] = SystemClock.elapsedRealtime()
-        if (devices.value[mac] is AppleDevice) claimPendingSince = 0L
+        if (devices.value[mac] is AppleDevice) {
+            claimPendingSince = 0L
+            airPodsExpectedUntil = 0L
+            MediaController.endSpeaking(mac.value, "disconnected")
+        }
         audioYieldedToOtherDevice.remove(mac)
         audioDisconnectingDevices.remove(mac)
         (devices.value[mac] as? AppleDevice)?.let { endHold(it, "the link ended", quietly = true) }
@@ -1898,6 +2025,12 @@ class LibrePodsService: Service() {
                         ownSpots.clear()
                         bleManager.stop()
                         bleManager.onBluetoothOff()
+                        // The disconnect broadcasts do this too; here for a link Android drops without one
+                        audioYieldedToOtherDevice.clear()
+                        airPodsExpectedUntil = 0L
+                        clearYieldedAudioStrategies()
+                        scheduleRestoreSpeakerVolume()
+                        MediaController.endSpeaking(null, "Bluetooth off")
                     }
                 }
                 return
@@ -1923,6 +2056,7 @@ class LibrePodsService: Service() {
                         // respect that and stop treating them as yielded.
                         audioYieldedToOtherDevice.remove(mac)
                         speakerVolumeJob?.cancel()
+                        restoreSpeakerAfterTakeover(airPodsComing = true)
                         reportAudioCategorySoon()
                         (devices.value[mac] as? AppleDevice)?.let { alerts?.checkConnected(it) }
                     }
@@ -2086,7 +2220,10 @@ class LibrePodsService: Service() {
                 }
                 audioDisconnectingDevices.remove(mac)
                 pendingAudioReleaseChecks.remove(mac)?.cancel()
-                if (isA2dp) phoneA2dpConnectedAt = SystemClock.elapsedRealtime()
+                if (isA2dp) {
+                    phoneA2dpConnectedAt = SystemClock.elapsedRealtime()
+                    MediaController.restoreStoredTalkingVolume(mac.value)
+                }
                 val firstAudioOnLink = audioConnectedAt.put(mac, SystemClock.elapsedRealtime()) == null
                 noteSpotAudio(bluetoothDevice)
                 (devices.value[mac] as? AppleDevice)?.let { apple ->
@@ -2360,6 +2497,7 @@ class LibrePodsService: Service() {
                             ensureAudioProfilesAllowed(device)
                         } else if (previousConnectionState == ConnectionState.CONNECTED) {
                             broadcastColorOsBattery(device, disconnected = true)
+                            MediaController.endSpeaking(device.macAddress.value, "the link ended")
                             // Turning the profiles off is only meant for this connection (buds out of the ears);
                             // left off, the next connection can't bring audio up on its own.
                             endHold(device, "the link ended", quietly = true)
@@ -2480,6 +2618,7 @@ class LibrePodsService: Service() {
                                 TAG,
                                 "Another device (${src.mac.toRedactedString()}, ${src.type}) is using ${device.macAddress.toRedactedString()}; clearing active A2DP device on this phone"
                             )
+                            MediaController.endSpeaking(device.macAddress.value, "another device has them")
                             // Like the OWNS_CONNECTION yield: pause the phone and reset its music state, so pressing
                             // play again claims the AirPods back. Without this, playback kept going on the speaker
                             // and, still counted as playing, never triggered a claim.
@@ -2515,6 +2654,7 @@ class LibrePodsService: Service() {
                             alerts?.checkConnected(device)
                             clearYieldedAudioStrategies()
                             if (!hasActiveA2dpDevice()) setActiveAudioDevice(device.bluetoothDevice)
+                            restoreSpeakerAfterTakeover(airPodsComing = true)
                         }
                     }
                 }
@@ -2719,7 +2859,7 @@ class LibrePodsService: Service() {
 
                         when (state.conversationAwarenessState) {
                             1 -> {
-                                MediaController.startSpeaking()
+                                MediaController.startSpeaking(device.macAddress.value)
                                 MediaController.duckVolume(
                                     deviceSettings.conversationAwarenessVolume.toInt()
                                 )
@@ -2728,7 +2868,7 @@ class LibrePodsService: Service() {
                             2 -> {
                                 // 1 and 2 both mean "started speaking"; only the first one records
                                 // the volume to come back to, so a sequence starting at 2 still restores
-                                MediaController.startSpeaking()
+                                MediaController.startSpeaking(device.macAddress.value)
                                 MediaController.duckVolume(
                                     deviceSettings.conversationAwarenessReducedVolume.toInt()
                                 )
@@ -3183,7 +3323,7 @@ class LibrePodsService: Service() {
         reportAudioCategorySoon()
         speakerVolumeJob?.cancel()
         clearYieldedAudioStrategies()
-        scheduleRestoreSpeakerVolume()
+        restoreSpeakerAfterTakeover(airPodsComing = isAudioConnected(device.bluetoothDevice) == true)
         (device as? AppleDevice)?.let { alerts?.checkConnected(it) }
         if (isAudioConnected(device.bluetoothDevice) == true && !hasActiveA2dpDevice()) {
             setActiveAudioDevice(device.bluetoothDevice)
@@ -3254,6 +3394,7 @@ class LibrePodsService: Service() {
         )
         val accessoryState = (device as? AppleDevice)?.state?.value?.state ?: AccessoryState.Unknown
         if (new == EarPresence.NONE) {
+            MediaController.endSpeaking(device.macAddress.value, "both out")
             ownSpots.compute(device.macAddress) { _, spot ->
                 (spot ?: OwnSpot()).budsOut(SystemClock.elapsedRealtime(), audioHere = audioConnected != false, handedOver = handedOver)
             }
@@ -3399,6 +3540,7 @@ class LibrePodsService: Service() {
                     releaseAudio(device)
                     // After the mark: this phone then says it has given them up
                     reportAudioCategorySoon()
+                    airPodsExpectedUntil = 0L
                     scheduleRestoreSpeakerVolume()
                 }
             }

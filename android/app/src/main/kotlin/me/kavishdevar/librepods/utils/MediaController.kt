@@ -28,11 +28,16 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import androidx.core.content.edit
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 // TODO: fragile play/pause, don't refactor unless needed. userPlayedMedia and iPaused etc. probably should not be here
 object MediaController {
-    private var initialVolume: Int? = null
+    private val talking = TalkingVolume()
+    private var talkingOn: MediaOutput.AirPods? = null
+    private var mediaVolume: MediaVolume? = null
+    private const val PREF_TALKING_VOLUME = "talking_saved_volume"
+    private const val PREF_TALKING_ADDRESS = "talking_saved_address"
     private lateinit var audioManager: AudioManager
     var iPausedTheMedia = false
     var userPlayedTheMedia = false
@@ -292,6 +297,7 @@ object MediaController {
         musicStopped: () -> Unit = {}
     ) {
         this.localMac = localMac
+        if (mediaVolume == null && context != null) mediaVolume = MediaVolume(context.applicationContext)
         if (context != null) this.appContext = context.applicationContext
         if (this::audioManager.isInitialized) {
             return
@@ -628,60 +634,112 @@ object MediaController {
 //        }
 //    }
 
-    @Synchronized
-    fun setVolume(volumePercent: Int) {
-        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val targetVolume = maxVolume * volumePercent / 100
-
-        smoothVolumeTransition(
-            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
-            targetVolume,
-        )
-    }
-
     /**
      * Conversation awareness levels are a fixed share of the maximum volume, so on their own they
      * can sit *above* what the user was listening at. Never let ducking raise the volume.
      */
     @Synchronized
     fun duckVolume(volumePercent: Int) {
-        val current = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val ceiling = initialVolume ?: current
-        smoothVolumeTransition(current, minOf(maxVolume * volumePercent / 100, ceiling))
+        val volume = mediaVolume ?: return
+        val airPods = talkingOn ?: return
+        val current = volume.get(airPods) ?: return
+        val target = talking.ducked(volumePercent, volume.max(airPods)) ?: return
+        smoothVolumeTransition(airPods, current, target)
     }
 
+    /** The AirPods at [address] report that their wearer talks. Only their volume is changed. */
     @Synchronized
-    fun startSpeaking() {
-        if (initialVolume == null) {
-            initialVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+    fun startSpeaking(address: String) {
+        val volume = mediaVolume ?: return
+        val airPods = MediaOutput.AirPods(address)
+        talkingOn?.takeIf { it != airPods }?.let { endSpeaking(it.address, "other AirPods report talking") }
+        if (talking.original == null && !volume.isCurrent(airPods)) {
+            Log.d("MediaController", "Talking, but the media isn't on these AirPods; leaving the volume")
+            return
         }
-
-        Log.d(
-            "MediaController",
-            "Starting speaking, initial volume: $initialVolume",
-        )
+        val current = volume.get(airPods) ?: return
+        talking.start(current)
+        talkingOn = airPods
+        // Stored, so the volume comes back also if LibrePods is restarted meanwhile
+        sharedPreferences.edit(commit = true) {
+            putInt(PREF_TALKING_VOLUME, talking.original ?: current)
+            putString(PREF_TALKING_ADDRESS, address)
+        }
+        Log.d("MediaController", "Starting speaking, initial volume: ${talking.original}")
     }
-
 
     @Synchronized
     fun stopSpeaking() {
-        val original = initialVolume ?: return
-
-        smoothVolumeTransition(
-            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC),
-            original,
-        )
-
-        initialVolume = null
+        val volume = mediaVolume ?: return
+        val airPods = talkingOn ?: return
+        val original = talking.stop() ?: return
+        smoothVolumeTransition(airPods, volume.get(airPods) ?: original, original) { reached ->
+            // Talking again just as it arrived: the next ducking ramp still needs these
+            if (talking.original != null) return@smoothVolumeTransition
+            talking.returned()
+            talkingOn = null
+            // Left stored if it didn't arrive, for the next time these AirPods connect
+            if (reached == original) forgetTalkingVolume()
+        }
     }
+
+    /**
+     * Puts the volume back at once, for when "stopped talking" can't come or the media is leaving. [address]: only if
+     * it's these AirPods.
+     */
+    @Synchronized
+    fun endSpeaking(address: String?, why: String) {
+        val airPods = talkingOn ?: return
+        if (address != null && !airPods.address.equals(address, ignoreCase = true)) return
+        volumeTransitionGeneration++
+        talkingOn = null
+        talking.end()?.let { restoreTalkingVolume(airPods, it, why) }
+    }
+
+    /** A volume still stored from talking: LibrePods was restarted during it, or the restore didn't work. */
+    @Synchronized
+    fun restoreStoredTalkingVolume(address: String? = null) {
+        if (talkingOn != null || !this::sharedPreferences.isInitialized) return
+        val original = sharedPreferences.getInt(PREF_TALKING_VOLUME, -1)
+        val stored = sharedPreferences.getString(PREF_TALKING_ADDRESS, null)
+        if (original < 0 || stored == null) return
+        if (address != null && !stored.equals(address, ignoreCase = true)) return
+        restoreTalkingVolume(MediaOutput.AirPods(stored), original, "left over from talking")
+    }
+
+    private fun restoreTalkingVolume(airPods: MediaOutput.AirPods, original: Int, why: String) {
+        val volume = mediaVolume ?: return
+        if (volume.isOnOtherHeadphones(airPods)) {
+            Log.d("MediaController", "Other headphones play ($why); the volume comes back when these AirPods do")
+            return
+        }
+        val now = volume.set(airPods, original)
+        Log.d("MediaController", "Restoring the volume from before talking ($why): asked $original, now $now")
+        if (now == original) forgetTalkingVolume()
+    }
+
+    private fun forgetTalkingVolume() = sharedPreferences.edit {
+        remove(PREF_TALKING_VOLUME)
+        remove(PREF_TALKING_ADDRESS)
+    }
+
+    /** Whether the takeover rule still has a look scheduled at what's playing. */
+    fun mayStillTakeOver(): Boolean =
+        handler.hasCallbacks(pendingSessionCheck) || handler.hasCallbacks(pendingSustainedMediaCheck)
 
     // Bumped by every transition; a stale one stops instead of finishing. Without this, a ramp still
     // running towards the ducked level could finish after the restore and leave the volume there.
     @Volatile
     private var volumeTransitionGeneration = 0
 
-    private fun smoothVolumeTransition(fromVolume: Int, toVolume: Int) {
+    /** Ramps [output] in steps of one. [onDone] gets the volume read back at the end, unless a newer ramp took over. */
+    private fun smoothVolumeTransition(
+        output: MediaOutput,
+        fromVolume: Int,
+        toVolume: Int,
+        onDone: (Int?) -> Unit = {},
+    ) {
+        val volume = mediaVolume ?: return
         Log.d("MediaController", "Smooth volume transition from $fromVolume to $toVolume")
         val step = if (fromVolume < toVolume) 1 else -1
         val delay = 50L
@@ -690,11 +748,18 @@ object MediaController {
 
         handler.post(object : Runnable {
             override fun run() {
-                if (generation != volumeTransitionGeneration) return
-                if (currentVolume != toVolume) {
-                    currentVolume += step
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, currentVolume, 0)
-                    handler.postDelayed(this, delay)
+                synchronized(this@MediaController) {
+                    if (generation != volumeTransitionGeneration) return
+                    if (currentVolume != toVolume) {
+                        currentVolume += step
+                        volume.write(output, currentVolume)
+                        handler.postDelayed(this, delay)
+                    } else {
+                        // Written once more: a ramp of no steps has written nothing yet
+                        val reached = volume.set(output, toVolume)
+                        Log.d("MediaController", "Volume transition done: asked $toVolume, now $reached")
+                        onDone(reached)
+                    }
                 }
             }
         })
