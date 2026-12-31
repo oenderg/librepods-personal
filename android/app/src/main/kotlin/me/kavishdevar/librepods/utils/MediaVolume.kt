@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.util.Log
 
 private const val TAG = "MediaVolume"
@@ -14,6 +15,21 @@ internal sealed interface MediaOutput {
     data object Speaker : MediaOutput
     data class AirPods(val address: String) : MediaOutput
 }
+
+// AudioPlaybackConfiguration.PLAYER_STATE_STARTED, hidden from the SDK like getPlayerState
+private const val PLAYER_STARTED = 2
+
+/**
+ * The usages of the players that are started now, null if that can't be told. With `MODIFY_AUDIO_ROUTING` the list
+ * also holds idle and paused players. `isActive()` isn't asked: it leaves muted players out, which is every media
+ * player while the speaker is at 0.
+ */
+internal fun startedPlayerUsages(audioManager: AudioManager): List<Int>? = runCatching {
+    val playerState = AudioPlaybackConfiguration::class.java.getMethod("getPlayerState")
+    audioManager.activePlaybackConfigurations
+        .filter { playerState.invoke(it) == PLAYER_STARTED }
+        .map { it.audioAttributes.usage }
+}.onFailure { Log.w(TAG, "getPlayerState failed", it) }.getOrNull()
 
 /** [index] of a scale up to [from], on a scale up to [to]. */
 internal fun rescaleVolume(index: Int, from: Int, to: Int): Int =

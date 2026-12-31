@@ -115,6 +115,7 @@ import me.kavishdevar.librepods.utils.calculateLevel
 import me.kavishdevar.librepods.utils.canUseBluetooth
 import me.kavishdevar.librepods.utils.isGranted
 import me.kavishdevar.librepods.utils.notIn
+import me.kavishdevar.librepods.utils.startedPlayerUsages
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -132,9 +133,6 @@ private const val CHANNEL_FULLY_CHARGED = "fully_charged"
 private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
 // Longer than AIRPODS_ROUTE_TIMEOUT_MS in steps of 100 ms, so a restore waiting for the AirPods still happens
 private const val SPEAKER_RESTORE_TRIES = 60
-// For the takeover rule to see a sound start; right after a mute also for the pause LibrePods sent to take effect
-private const val TAKEOVER_DECISION_MS = 500L
-private const val SPEAKER_JUST_MUTED_MS = 1_500L
 // Quiet this long ends a sound, so a short gap in spoken directions doesn't
 private const val SOUND_OVER_MS = 500L
 
@@ -472,6 +470,7 @@ class LibrePodsService: Service() {
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
             reportAudioCategorySoon()
+            lastPlaybackChangeAt = SystemClock.elapsedRealtime()
             openSpeakerForUnclaimedSound()
         }
     }
@@ -568,6 +567,9 @@ class LibrePodsService: Service() {
 
     @Volatile
     private var speakerMutedAt = 0L
+
+    @Volatile
+    private var lastPlaybackChangeAt = 0L
 
     // Devices whose A2DP/HFP profile is disconnecting externally (outside
     // LibrePods's "disconnect when not wearing"). Prevents ear-detection from
@@ -1526,6 +1528,23 @@ class LibrePodsService: Service() {
             since != 0L && SystemClock.elapsedRealtime() - since < PENDING_CLAIM_MAX_AGE_MS
     }
 
+    /** Waits until the takeover rule had its time with what plays: see [speakerDecisionAt]. */
+    private suspend fun awaitTakeoverRule(audioManager: AudioManager) {
+        val since = SystemClock.elapsedRealtime()
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        while (true) {
+            val due = speakerDecisionAt(
+                firstChangeAt = since,
+                lastChangeAt = maxOf(since, lastPlaybackChangeAt),
+                mutedAt = speakerMutedAt,
+                startedUsages = startedPlayerUsages(audioManager),
+                gamesTakeOver = prefs.getBoolean(MediaController.PREF_TAKEOVER_NON_MEDIA_SESSION_AUDIO, false)
+            )
+            if (SystemClock.elapsedRealtime() >= due && !MediaController.mayStillTakeOver()) return
+            delay(100L)
+        }
+    }
+
     /**
      * Sound LibrePods doesn't take the AirPods over for (spoken directions, a game) has to be heard, also on the
      * muted speaker. The takeover rule decides which that is: it gets its time, and if the handover still holds then,
@@ -1539,9 +1558,7 @@ class LibrePodsService: Service() {
             val audioManager = getSystemService(AudioManager::class.java) ?: return@launch
             try {
                 while (true) {
-                    val justMuted = speakerMutedAt + SPEAKER_JUST_MUTED_MS - SystemClock.elapsedRealtime()
-                    delay(maxOf(TAKEOVER_DECISION_MS, justMuted))
-                    while (MediaController.mayStillTakeOver()) delay(100L)
+                    awaitTakeoverRule(audioManager)
                     val handedOver = audioYieldedToOtherDevice.isNotEmpty()
                     val pending = isTakeoverPending()
                     val playing = audioManager.isMusicActive
