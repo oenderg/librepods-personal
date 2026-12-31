@@ -575,11 +575,14 @@ class AACPManager(private val device: AppleDevice) {
 
                 Log.i(TAG, "Received control command: ${controlCommand.identifier}, value: ${controlCommand.value.toHexString()}")
 
+                // In one update: who reads the report from the log sees it with the value, not after what the value
+                // alone sets off, such as redrawing the notification and the widgets
                 device.updateState {
                     it.copy(
                         controlStates = it.controlStates.toMutableMap().apply {
                             put(controlCommand.identifier, controlCommand.value)
-                        }
+                        },
+                        aacpPackets = it.aacpPackets + controlCommandPacket
                     )
                 }
 
@@ -592,12 +595,6 @@ class AACPManager(private val device: AppleDevice) {
                         )
                     }
                     Log.i(TAG, "Owns connection: $owns")
-                }
-
-                device.updateState {
-                    it.copy(
-                        aacpPackets = it.aacpPackets + controlCommandPacket
-                    )
                 }
             }
 

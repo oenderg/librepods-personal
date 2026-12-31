@@ -2726,7 +2726,8 @@ class LibrePodsService: Service() {
 
                 // On its own too: the AirPods often advertise a new connection state, a lid or a battery level together
                 // with the buds going out or in, and an ear change dropped here is never seen again.
-                if (state.componentState != previousState.componentState) {
+                val budsMoved = state.componentState != previousState.componentState
+                if (budsMoved) {
                     Log.i(
                         TAG,
                         "component state changed for device ${device.macAddress.toRedactedString()}"
@@ -2750,13 +2751,16 @@ class LibrePodsService: Service() {
                             disconnectWhenNotWearing = deviceSettings.disconnectWhenNotWearing
                         )
                     }
+                }
 
+                // After what the ear change did to the audio, and before the slower redraws
+                alerts?.onState(device, previousState, state)
+
+                if (budsMoved) {
                     Log.d(TAG, "updating notification")
                     updateDeviceNotification(device = device)
                     updateWidgets()
                 }
-
-                alerts?.onState(device, previousState, state)
 
                 when {
                     state.state != previousState.state -> {
