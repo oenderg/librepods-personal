@@ -122,9 +122,9 @@ internal class LibrePodsAlerts(
 
     private fun readMessages(pair: AlertedPair, state: AppleState, now: Long) {
         val log = state.aacpPackets
-        // It starts over with every connection
+        // It starts over as a connection ends
         val continues = log.continues(pair.read)
-        if (!continues) pair.mode.connected(now)
+        if (!continues) pair.mode.startOver()
         val messages = log.since(if (continues) pair.read.end else 0)
         pair.read = log
         for (packet in messages) {

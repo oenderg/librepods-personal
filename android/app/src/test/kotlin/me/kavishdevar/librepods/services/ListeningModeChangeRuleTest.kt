@@ -12,7 +12,7 @@ class ListeningModeChangeRuleTest {
 
     /** Connected at 0 in noise cancellation, long enough ago. */
     private fun settled() {
-        rule.connected(0)
+        rule.startOver()
         rule.reported(off, 100, elsewhere = false)
         rule.reported(noiseCancellation, 2_000, elsewhere = false)
     }
@@ -27,10 +27,20 @@ class ListeningModeChangeRuleTest {
 
     @Test
     fun theReportsAfterConnectingAreNot() {
-        rule.connected(0)
+        rule.startOver()
         assertFalse(rule.reported(off, 100, elsewhere = false))
         assertFalse(rule.reported(noiseCancellation, 5_000, elsewhere = false))
-        assertTrue(rule.reported(transparency, 8_000, elsewhere = false))
+        assertTrue(rule.reported(transparency, 8_100, elsewhere = false))
+    }
+
+    /** The messages start over as the last connection ends, long before the next one. */
+    @Test
+    fun theReportsAfterConnectingLaterAreNot() {
+        settled()
+        rule.startOver()
+        assertFalse(rule.reported(off, 600_000, elsewhere = false))
+        assertFalse(rule.reported(transparency, 601_500, elsewhere = false))
+        assertTrue(rule.reported(noiseCancellation, 610_000, elsewhere = false))
     }
 
     @Test
@@ -123,7 +133,7 @@ class ListeningModeChangeRuleTest {
     fun aNewConnectionForgetsTheTalking() {
         settled()
         rule.awareness(1, 20_000)
-        rule.connected(30_000)
+        rule.startOver()
         rule.reported(noiseCancellation, 31_000, elsewhere = false)
         assertTrue(rule.reported(transparency, 40_000, elsewhere = false))
     }
@@ -131,7 +141,7 @@ class ListeningModeChangeRuleTest {
     @Test
     fun aNewConnectionStartsOver() {
         settled()
-        rule.connected(30_000)
+        rule.startOver()
         assertFalse(rule.reported(off, 30_100, elsewhere = false))
         assertFalse(rule.reported(noiseCancellation, 31_000, elsewhere = false))
     }

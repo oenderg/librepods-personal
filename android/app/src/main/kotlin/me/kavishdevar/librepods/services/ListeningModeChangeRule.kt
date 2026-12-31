@@ -13,17 +13,17 @@ package me.kavishdevar.librepods.services
  */
 internal class ListeningModeChangeRule {
     private var mode: Byte? = null
-    private var connectedAt = NEVER
+    /** The first report of this connection. */
+    private var firstAt = NEVER
     private var sentAt = NEVER
     private var budsAt = NEVER
     private var toldAt = NEVER
     private var talking = false
     private var talkEndingAt = NEVER
 
-    /** A new connection: what was reported before doesn't count anymore. */
-    fun connected(now: Long) {
+    /** The connection ended or a new one began: what was reported before doesn't count anymore. */
+    fun startOver() {
         mode = null
-        connectedAt = now
         talking = false
     }
 
@@ -65,8 +65,9 @@ internal class ListeningModeChangeRule {
     fun reported(value: Byte, now: Long, elsewhere: Boolean): Boolean {
         val before = mode
         mode = value
+        if (before == null) firstAt = now
         val tell = before != null && before != value && !elsewhere && !talking(now) &&
-            now - connectedAt >= CONNECTED_MS && now - sentAt >= SENT_MS && now - budsAt >= BUDS_MS
+            now - firstAt >= FIRST_MS && now - sentAt >= SENT_MS && now - budsAt >= BUDS_MS
         if (tell) toldAt = now
         return tell
     }
@@ -77,7 +78,9 @@ internal class ListeningModeChangeRule {
     companion object {
         /** How long to wait before telling: the report of the AirPod is usually there first, or right after. */
         const val DELAY_MS = 150L
-        private const val CONNECTED_MS = 8_000L
+
+        /** The real mode comes up to some seconds after the first report, which says Off. */
+        private const val FIRST_MS = 8_000L
 
         /** Answers to what LibrePods sent were seen after up to 3 s. */
         private const val SENT_MS = 4_000L
