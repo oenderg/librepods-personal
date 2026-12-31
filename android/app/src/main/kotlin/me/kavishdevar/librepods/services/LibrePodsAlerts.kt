@@ -66,6 +66,8 @@ internal class LibrePodsAlerts(
         /** Takes them back after they moved away. */
         var undo: (() -> Unit)? = null
         var caseRedrawPending = false
+        /** When an AirPod last moved, which its battery report follows. */
+        var movedAt = 0L
         val case = CaseBannerRule()
         /** The case's banner as it was last posted, null without one. */
         var banner: CaseBanner? = null
@@ -97,6 +99,7 @@ internal class LibrePodsAlerts(
         val now = SystemClock.elapsedRealtime()
         // Before the messages: a mode that changed with a bud isn't one to tell
         if (state.componentState != previous.componentState) {
+            pair.movedAt = now
             if (pair.mode.budsChanged(now)) alerts.closeModeChange(device.macAddress.value)
         }
         // Before the messages: with the banner up they aren't told
@@ -161,7 +164,7 @@ internal class LibrePodsAlerts(
             // Back after both AirPods were out
             before == null -> show(caseOpen(device, state, banner), stillTrue = { pair.banner != null })
             // A button that comes with an AirPod moving waits for its battery, like the rest
-            banner != before -> redrawCaseSoon(pair)
+            banner != before -> if (now - pair.movedAt < CASE_REDRAW_DELAY_MS) redrawCaseSoon(pair) else redrawCase(pair)
         }
     }
 
