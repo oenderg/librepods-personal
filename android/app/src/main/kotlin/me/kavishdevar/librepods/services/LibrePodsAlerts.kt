@@ -50,6 +50,8 @@ internal class LibrePodsAlerts(
     private val audioHere: (AppleDevice) -> Boolean?,
     /** While another device has the AirPods. */
     private val handedOver: (MacAddress) -> Boolean,
+    /** While another device is connected to the AirPods too. */
+    private val shared: (AppleDevice) -> Boolean,
     /** Whether a bud going into an ear brings the audio here by itself. */
     private val putInBringsAudio: (AppleDevice) -> Boolean,
     /** The Connect button of the case's banner. */
@@ -103,6 +105,8 @@ internal class LibrePodsAlerts(
             pair.movedAt = now
             if (pair.mode.budsChanged(now)) alerts.closeModeChange(device.macAddress.value)
         }
+        // The link was opened anew
+        if (previous.reportedOwner != null && state.reportedOwner == null) pair.mode.ownerUnknown()
         // Before the messages: with the banner up they aren't told
         updateCaseBanner(pair)
         readMessages(pair, state, now)
@@ -191,10 +195,13 @@ internal class LibrePodsAlerts(
                 if (identifier in ModeSettings) pair.mode.sent(now)
                 continue
             }
-            if (identifier != ControlCommandIdentifier.LISTENING_MODE) continue
             val value = packet.controlCommand.value.firstOrNull() ?: continue
-            if (listeningModeOf(value) == null) continue
-            if (pair.mode.reported(value, now, elsewhere = handedOver(pair.device.macAddress))) {
+            if (identifier == ControlCommandIdentifier.OWNS_CONNECTION) {
+                pair.mode.owner(value == 1.toByte(), shared(pair.device), now)
+                continue
+            }
+            if (identifier != ControlCommandIdentifier.LISTENING_MODE || listeningModeOf(value) == null) continue
+            if (pair.mode.reported(value, now, handedOver(pair.device.macAddress), shared(pair.device))) {
                 modes(pair.device)?.let { show(LiveAlert.ModeChanged(alertDevice(pair.device), it)) }
             }
         }

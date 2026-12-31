@@ -59,4 +59,14 @@ class HandoverRuleTest {
         assertTrue(isAutomaticActivation(5_000, requestedAt = 1_000, connectedAt = 0))
         assertFalse(isAutomaticActivation(11_000, requestedAt = 1_000, connectedAt = 0))
     }
+
+    @Test
+    fun anotherDeviceSharesTheAirPods() {
+        val local = "AA:BB:CC:00:00:01"
+        val other = "AA:BB:CC:00:00:02"
+        assertTrue(sharesThem(listOf(local.lowercase(), other), local))
+        assertFalse(sharesThem(listOf(local.lowercase()), local))
+        assertFalse(sharesThem(emptyList(), local))
+        assertFalse(sharesThem(listOf(local, other), null))
+    }
 }

@@ -101,6 +101,65 @@ class ListeningModeChangeRuleTest {
         assertFalse(rule.reported(transparency, 30_000, elsewhere = false))
     }
 
+    /** The other device hears about talking, this phone doesn't. */
+    @Test
+    fun aChangeWhileAnotherDeviceOwnsThemIsNot() {
+        settled()
+        rule.owner(owns = false, shared = true, now = 19_000)
+        assertFalse(rule.reported(transparency, 20_000, elsewhere = false, shared = true))
+        assertFalse(rule.reported(noiseCancellation, 30_000, elsewhere = false, shared = true))
+    }
+
+    @Test
+    fun itIsWhenThePhoneIsTheOnlyDevice() {
+        settled()
+        rule.owner(owns = false, shared = false, now = 19_000)
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false, shared = false))
+    }
+
+    @Test
+    fun itIsWhenTheAirPodsNeverSaidWhoOwnsThem() {
+        settled()
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false, shared = true))
+    }
+
+    @Test
+    fun itIsWhileThisPhoneOwnsThem() {
+        settled()
+        rule.owner(owns = true, shared = true, now = 19_000)
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false, shared = true))
+    }
+
+    @Test
+    fun theFirstReportsAfterOwningThemAgainAreNot() {
+        settled()
+        rule.owner(owns = false, shared = true, now = 19_000)
+        rule.owner(owns = true, shared = true, now = 25_000)
+        assertFalse(rule.reported(transparency, 25_100, elsewhere = false, shared = true))
+        assertFalse(rule.reported(noiseCancellation, 27_999, elsewhere = false, shared = true))
+        assertTrue(rule.reported(transparency, 28_000, elsewhere = false, shared = true))
+    }
+
+    @Test
+    fun ownershipComingAndGoingWithoutAnotherDeviceSilencesNothing() {
+        settled()
+        rule.owner(owns = false, shared = false, now = 19_000)
+        rule.owner(owns = true, shared = false, now = 19_500)
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false, shared = false))
+    }
+
+    @Test
+    fun aNewLinkForgetsWhoOwnedThem() {
+        settled()
+        rule.owner(owns = false, shared = true, now = 19_000)
+        rule.ownerUnknown()
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false, shared = true))
+        rule.owner(owns = false, shared = true, now = 21_000)
+        rule.startOver()
+        rule.reported(noiseCancellation, 30_000, elsewhere = false, shared = true)
+        assertTrue(rule.reported(transparency, 40_000, elsewhere = false, shared = true))
+    }
+
     @Test
     fun talkingIsNot() {
         settled()

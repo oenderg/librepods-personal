@@ -8,6 +8,10 @@ package me.kavishdevar.librepods.services
 internal fun isHandedOver(yielded: Boolean, peers: List<String>, localMac: String?): Boolean =
     yielded && (localMac == null || peers.isEmpty() || peers.any { !it.equals(localMac, ignoreCase = true) })
 
+/** Whether a device other than this phone is among the [peers] the AirPods listed. */
+internal fun sharesThem(peers: List<String>, localMac: String?): Boolean =
+    localMac != null && peers.any { !it.equals(localMac, ignoreCase = true) }
+
 /** How long after LibrePods asks for audio, or a profile then connects, Android may still make the AirPods active. */
 internal const val AUTOMATIC_ACTIVATION_MS = 10_000L
 

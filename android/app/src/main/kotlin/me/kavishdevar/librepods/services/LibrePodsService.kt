@@ -1177,6 +1177,7 @@ class LibrePodsService: Service() {
             settings = { AppSettings().withSavedAlerts(alertPrefs) },
             audioHere = ::hasAudio,
             handedOver = { it in audioYieldedToOtherDevice },
+            shared = { sharesThem(it.state.value.connectedDevices.map { peer -> peer.macAddress.value }, getLocalBluetoothMac()) },
             putInBringsAudio = ::putInBringsAudio,
             connect = ::userConnects,
         )
