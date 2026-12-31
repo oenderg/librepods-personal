@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -31,6 +32,17 @@ internal class LiveAlertPoster(private val context: Context, private val intents
 
     /** Whether the case that is showing has its AirPods apart. */
     private var caseSplit = false
+
+    /**
+     * The pictures that are the same every time, so that only the first alert that has one waits for its drawing. All
+     * that makes one differ is in its key: the colors are fixed and no source varies with the theme or the language.
+     * There are only as many as pictures of models and listening modes.
+     */
+    private val pictures = mutableMapOf<String, Icon>()
+
+    private fun kept(key: String, draw: () -> Bitmap) = pictures.getOrPut(key) { Icon.createWithBitmap(draw()) }
+
+    private fun modeIcon(mode: ListeningMode, active: Boolean) = kept("mode/$mode/$active") { modeBitmap(context, mode, active) }
 
     init {
         createChannels()
@@ -115,7 +127,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                 caption = text(R.string.lpui_alert_moved, alert.to),
                 title = alert.device.name,
                 image = alert.device.pods,
-                trailing = Icon.createWithBitmap(undoBadgeBitmap(context)),
+                trailing = kept("undoBadge") { undoBadgeBitmap(context) },
                 chip = alert.to,
             )
             is LiveAlert.CaseOpen -> {
@@ -141,7 +153,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
                     caption = alert.device.name,
                     title = mode,
                     image = alert.device.pods,
-                    trailing = Icon.createWithBitmap(modePillBitmap(context, alert.modes.mode)),
+                    trailing = kept("pillMode/${alert.modes.mode}") { modePillBitmap(context, alert.modes.mode) },
                     chip = mode,
                 )
             }
@@ -154,12 +166,15 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val isPill = shaped.form == AlertForm.Pill
         val buttons = shaped.buttons
         val activeMode = alert.modeState?.mode
-        val image = Icon.createWithBitmap(trimmedBitmap(context, content.image))
+        val image = kept("large/${content.image}") { trimmedBitmap(context, content.image) }
         // The card keeps the picture
         val pillPadding = if (alert is LiveAlert.LowBattery) LowBatteryPicturePadding else PillPicturePadding
-        val pillImage = Icon.createWithBitmap(
-            if (shaped.symbols) symbolBitmap(symbolFor(alert), pillPadding) else trimmedBitmap(context, content.image, padding = pillPadding),
-        )
+        val pillImage = if (shaped.symbols) {
+            val symbol = symbolFor(alert)
+            kept("symbol/${symbol.name}/$pillPadding") { symbolBitmap(symbol, pillPadding) }
+        } else {
+            kept("pill/${content.image}/$pillPadding") { trimmedBitmap(context, content.image, padding = pillPadding) }
+        }
 
         val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
             .setSmallIcon(intents.smallIcon)
@@ -192,19 +207,19 @@ internal class LiveAlertPoster(private val context: Context, private val intents
 
         if (alert is LiveAlert.Moved) {
             val undo = intents.undo(alert.device)
-            val icon = Icon.createWithBitmap(undoBitmap(context))
+            val icon = kept("undo") { undoBitmap(context) }
             extras.putParcelable(UndoIconKey, icon)
             extras.putParcelable(UndoIntentKey, undo)
             builder.addAction(Notification.Action.Builder(icon, context.getString(R.string.lpui_alert_undo), undo).build())
         }
         buttons.forEach { mode ->
-            extras.putParcelable(modeIconKey(mode), Icon.createWithBitmap(modeBitmap(context, mode, mode == activeMode)))
+            extras.putParcelable(modeIconKey(mode), modeIcon(mode, mode == activeMode))
             extras.putParcelable(modeIntentKey(mode), intents.setMode(alert.device, mode))
         }
         // The plain live update takes three buttons: Off is the one left out
         val plain = if (buttons.size > MaxPlainButtons) buttons - ListeningMode.Off else buttons
         plain.forEach { mode ->
-            val icon = Icon.createWithBitmap(modeBitmap(context, mode, mode == activeMode))
+            val icon = modeIcon(mode, mode == activeMode)
             builder.addAction(Notification.Action.Builder(icon, context.getString(mode.label), intents.setMode(alert.device, mode)).build())
         }
 
