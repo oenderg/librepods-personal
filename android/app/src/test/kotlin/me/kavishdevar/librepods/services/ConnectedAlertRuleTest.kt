@@ -36,13 +36,51 @@ class ConnectedAlertRuleTest {
     }
 
     @Test
-    fun notAgainAfterAShortBreak() {
+    fun dueAgainAfterAShortBreak() {
         update(0, worn = false)
-        assertTrue(update(1_000))
-        update(2_000, worn = false)
-        assertFalse(update(2_000 + RESUME_WITHIN_MS))
-        update(30_000, worn = false)
-        assertTrue(update(30_001 + RESUME_WITHIN_MS))
+        assertTrue(update(2_000))
+        update(10_000, worn = false)
+        assertTrue(update(16_500))
+        assertFalse(update(17_000))
+    }
+
+    @Test
+    fun dueAgainOnceTheSoundIsBackAfterAShortBreak() {
+        update(0, worn = false)
+        assertTrue(update(2_000))
+        update(10_000, worn = false)
+        update(11_000, worn = false, audioHere = false)
+        assertFalse(update(16_500, audioHere = false))
+        assertTrue(update(17_500))
+    }
+
+    @Test
+    fun notAgainForAnAirPodThatWasOnlyMoved() {
+        update(0, worn = false)
+        assertTrue(update(2_000))
+        update(10_000, worn = false)
+        assertFalse(update(10_600))
+        assertFalse(update(12_000))
+    }
+
+    @Test
+    fun notAgainAfterAShortGapInTheConnection() {
+        update(0, worn = false)
+        assertTrue(update(2_000))
+        update(10_000, audioHere = false)
+        assertFalse(update(24_000))
+        update(30_000, audioHere = false)
+        assertTrue(update(50_000))
+    }
+
+    @Test
+    fun aTakeoverRightAfterPuttingThemInSaysItOnce() {
+        update(0, worn = false)
+        assertFalse(update(2_000, handedOver = true))
+        rule.takenOver()
+        assertFalse(update(2_500))
+        update(4_000, audioHere = false)
+        assertFalse(update(5_000))
     }
 
     @Test
