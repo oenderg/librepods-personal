@@ -13,6 +13,7 @@ import me.kavishdevar.librepods.core.bluetooth.MacAddress
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.AACPPacketLog
 import me.kavishdevar.librepods.core.bluetooth.aacp.packet.ControlCommandPacket
 import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifier
+import me.kavishdevar.librepods.core.bluetooth.aacp.types.MessageOpcode
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.BatteryComponent
@@ -127,6 +128,10 @@ internal class LibrePodsAlerts(
         val messages = log.since(if (continues) pair.read.end else 0)
         pair.read = log
         for (packet in messages) {
+            if (packet.opcode == MessageOpcode.CONVERSATION_AWARENESS) {
+                packet.payload.getOrNull(3)?.let { pair.mode.awareness(it.toInt(), now) }
+                continue
+            }
             if (packet !is ControlCommandPacket) continue
             val identifier = packet.controlCommand.identifier
             if (packet.destination != PacketDestination.HOST) {
