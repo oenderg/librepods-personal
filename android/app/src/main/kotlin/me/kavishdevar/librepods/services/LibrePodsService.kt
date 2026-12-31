@@ -825,11 +825,12 @@ class LibrePodsService: Service() {
             val press = connectPresses.getOrPut(mac) { ConnectPressRule() }
             press.pressed(SystemClock.elapsedRealtime(), takingOver = asUndo)
             if (isAudioConnected(device.bluetoothDevice) == true) press.audioHere(SystemClock.elapsedRealtime())
+            // Android making the AirPods active after this isn't the user picking them, which would end a later handover
+            noteAudioRequest(mac)
             if (asUndo) {
                 Log.i(TAG, "Connect: taking over ${mac.toRedactedString()} as Undo does")
                 reverseHandoff(device)
                 if (isAudioConnected(device.bluetoothDevice) == false) {
-                    noteAudioRequest(mac)
                     allowAudio(device)
                     device.connectA2dp()
                 }
@@ -848,6 +849,8 @@ class LibrePodsService: Service() {
                 }
             }
             device.connect()
+            // Connecting can take longer than an activation counts as LibrePods' own
+            noteAudioRequest(mac)
             takeOverForPress(device)
         }
     }
@@ -922,6 +925,7 @@ class LibrePodsService: Service() {
     private fun sendPressTakeover(device: AppleDevice, localMac: String) {
         val mac = device.macAddress
         Log.i(TAG, "Connect: taking over ${mac.toRedactedString()}")
+        noteAudioRequest(mac)
         // This is that takeover
         claimPendingSince = 0L
         val wasYielded = audioYieldedToOtherDevice.remove(mac)
@@ -2239,7 +2243,9 @@ class LibrePodsService: Service() {
                     } else {
                         // If the user manually selected the AirPods in Android's output switcher,
                         // respect that and stop treating them as yielded.
-                        audioYieldedToOtherDevice.remove(mac)
+                        if (audioYieldedToOtherDevice.remove(mac)) {
+                            Log.i(TAG, "Smart Routing: ${mac.toRedactedString()} was made the active device; no longer handed over")
+                        }
                         speakerVolumeJob?.cancel()
                         restoreSpeakerAfterTakeover(airPodsComing = true)
                         reportAudioCategorySoon()
