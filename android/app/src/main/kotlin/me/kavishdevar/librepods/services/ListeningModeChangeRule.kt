@@ -6,8 +6,9 @@ package me.kavishdevar.librepods.services
  *
  * The AirPods report every change and don't say who made it, so the ones with another cause are left out by when they
  * come: right after connecting (each connection first reports Off and then the real mode), after LibrePods sent a mode
- * or what changes the modes, or together with an AirPod going in or out, which changes the mode by itself. The report of the AirPod can come just
- * after the one of the mode: a change is told at once and taken back then, see [budsChanged].
+ * or what changes the modes, or together with an AirPod going in or out, which changes the mode by itself. The report
+ * of the AirPod can come just after the one of the mode: a change is told at once and taken back then, see
+ * [budsChanged].
  *
  * Conversational Awareness switches to Transparency and back. The AirPods say so themselves: [awareness] reports the
  * wearer talking before the first of the two changes, and the end after the second one.
