@@ -835,6 +835,8 @@ class LibrePodsService: Service() {
                     allowAudio(device)
                     device.connectA2dp()
                 }
+                // Nothing else says that the handover ended
+                alerts?.checkConnected(device)
             } else {
                 userConnects(device)
             }

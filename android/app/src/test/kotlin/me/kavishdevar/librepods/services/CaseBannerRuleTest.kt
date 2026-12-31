@@ -244,6 +244,37 @@ class CaseBannerRuleTest {
     }
 
     @Test
+    fun swipedAwayItStaysAwayWithBothBackWithinThirtySeconds() {
+        open()
+        rule.swiped()
+        takeBothOut(2_000)
+        inCase = 2
+        assertNull(at(31_999))
+    }
+
+    /** Nothing hears the lid closing with both out, such as before an hour of listening. */
+    @Test
+    fun aSwipeIsForgottenOnceBothWereOutForThirtySeconds() {
+        open()
+        rule.swiped()
+        takeBothOut(2_000)
+        // No report in between
+        inCase = 2
+        assertEquals(plain, at(32_000))
+    }
+
+    @Test
+    fun alsoWhenTheFirstOneGoesBackLongBeforeTheSecond() {
+        open()
+        rule.swiped()
+        takeBothOut(2_000)
+        inCase = 1
+        assertNull(at(40_000))
+        inCase = 2
+        assertEquals(plain, at(41_000))
+    }
+
+    @Test
     fun aClosedLidBeforeAnythingWasSeenOpenChangesNothing() {
         lid = false
         inCase = 0

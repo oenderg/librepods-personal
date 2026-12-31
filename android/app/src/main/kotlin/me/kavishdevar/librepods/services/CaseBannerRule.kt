@@ -10,7 +10,8 @@ internal data class CaseBanner(val connect: CaseConnect? = null, val modes: Bool
  *
  * It stays for as long as the lid is open. Only an AirPod in the case knows about the lid, so with both out nothing
  * says whether it's still open: the banner then closes by itself, and comes back once both are in again. Not with one,
- * as the first to go back reads like the case just being opened.
+ * as the first to go back reads like the case just being opened. Both out for [EMPTY_CLOSED_MS] counts as the case
+ * closed, which nothing hears then: a swipe from before no longer keeps the banner away.
  */
 internal class CaseBannerRule {
     private var showing = false
@@ -19,7 +20,7 @@ internal class CaseBannerRule {
     /** Both AirPods were out of the case since the lid was last seen closing. */
     private var wasEmpty = false
 
-    /** Swiped away since the lid was last seen closing. */
+    /** Swiped away since the case was last closed. */
     private var swiped = false
     private var emptySince: Long? = null
     private var earSince: Long? = null
@@ -74,6 +75,8 @@ internal class CaseBannerRule {
             swiped = false
         }
         lidOpen = lid
+        // Before the time starts over with one going back
+        if (emptySince?.let { now - it >= EMPTY_CLOSED_MS } == true) swiped = false
         if (inCase == 0) {
             wasEmpty = true
             emptySince = emptySince ?: now
@@ -142,6 +145,9 @@ internal class CaseBannerRule {
         /** How long the banner stays with both AirPods out, the longer one while there is something to press. */
         private const val EMPTY_MS = 5_000L
         private const val EMPTY_CONNECT_MS = 10_000L
+
+        /** With both AirPods out this long, the case counts as closed since. */
+        private const val EMPTY_CLOSED_MS = 30_000L
 
         /** Time to use the listening modes once connected. */
         private const val AFTER_CONNECT_MS = 5_000L
