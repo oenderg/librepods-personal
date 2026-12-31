@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
@@ -29,6 +30,9 @@ import org.json.JSONObject
 internal class LiveAlertPoster(private val context: Context, private val intents: LiveAlertIntents) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private var id = 0
+
+    /** The notification of the alert that is showing. */
+    val showingId get() = id
 
     /** Whether the case that is showing has its AirPods apart. */
     private var caseSplit = false
@@ -182,6 +186,7 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             .setContentText(listOfNotNull(content.caption, content.percent).joinToString(" · "))
             .setLargeIcon(image)
             .setContentIntent(intents.open(alert.device))
+            .setDeleteIntent(if (alert is LiveAlert.CaseOpen) intents.dismissed(alert.device, id) else null)
             .setCategory(Notification.CATEGORY_STATUS)
             .setColor(UndoColor)
             .setOngoing(true)
@@ -211,6 +216,15 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             extras.putParcelable(UndoIconKey, icon)
             extras.putParcelable(UndoIntentKey, undo)
             builder.addAction(Notification.Action.Builder(icon, context.getString(R.string.lpui_alert_undo), undo).build())
+        }
+        val connect = (alert as? LiveAlert.CaseOpen)?.connect
+        if (connect != null) {
+            val press = intents.connect(alert.device).takeIf { connect == CaseConnect.Offer }
+            extras.putParcelable(ConnectKey, connectViews(connect, press))
+            if (press != null) {
+                val icon = Icon.createWithResource(context, intents.smallIcon)
+                builder.addAction(Notification.Action.Builder(icon, context.getString(connect.label), press).build())
+            }
         }
         buttons.forEach { mode ->
             extras.putParcelable(modeIconKey(mode), modeIcon(mode, mode == activeMode))
@@ -244,6 +258,17 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             setContentDescription(R.id.lpui_alert_ring, content.percent)
         }
     }
+
+    /**
+     * Our own button: ColorOS's with a text is lower and narrower than the listening mode buttons, so the banner would
+     * change its height between them.
+     */
+    private fun connectViews(connect: CaseConnect, press: PendingIntent?) =
+        RemoteViews(context.packageName, R.layout.lpui_alert_connect).apply {
+            setTextViewText(R.id.lpui_connect, context.getString(connect.label))
+            if (press != null) setOnClickPendingIntent(R.id.lpui_connect, press)
+            setFloat(R.id.lpui_connect, "setAlpha", if (press != null) 1f else WaitingAlpha)
+        }
 
     /**
      * The open case. An update builds the card anew, so a layout in which the AirPods have just parted or met starts
@@ -305,6 +330,10 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         .put("remindType", remindType(shaped))
         .put("showHostMap", JSONArray().put(HostStatusBar))
         .put("lockScreenShowHostMap", JSONArray())
+        .apply {
+            // A swipe up closes the card for good instead of folding it into the pill, see the delete intent
+            if (shaped.alert is LiveAlert.CaseOpen) put("extensibleActionMap", JSONObject().put("cancelPanelActionConfig", 2))
+        }
         .toString()
 
     /**
@@ -342,6 +371,9 @@ internal class LiveAlertPoster(private val context: Context, private val intents
             val undo = button(context.getString(R.string.lpui_alert_undo), "CIRCLE", true, UndoIntentKey, UndoIconKey)
             card.put("subData", JSONObject().put("type", "t_actions").put("btns", JSONArray().put(undo)))
         }
+        if (alert is LiveAlert.CaseOpen && alert.connect != null) {
+            card.put("extensionData", JSONObject().put("type", "t_custom").put("rvId", "layout/$ConnectKey"))
+        }
         if (buttons.isNotEmpty()) {
             val row = JSONArray()
             buttons.forEach { mode ->
@@ -368,6 +400,8 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         const val TrailingKey = "la_trailing"
         const val CardKey = "la_card"
         const val CaseCardKey = "la_case_card"
+        const val ConnectKey = "la_connect"
+        const val WaitingAlpha = 0.6f
         const val UndoIconKey = "la_undo_icon"
         const val UndoIntentKey = "la_undo_intent"
 

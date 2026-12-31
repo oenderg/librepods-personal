@@ -31,7 +31,7 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         /** For its turn after the one that is showing, or until a pill can be seen. */
         Waiting,
 
-        /** The screen is off, or for the open case locked. */
+        /** The screen is off, for the open case locked, or the open case's banner says it already. */
         Dropped,
 
         /** Notifications or live updates aren't allowed. */
@@ -81,6 +81,10 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
     fun show(shaped: ShapedAlert, stillTrue: () -> Boolean = { true }, onShown: () -> Unit = {}): Outcome {
         if (!canShow()) return Outcome.NotAllowed
         val isLow = shaped.alert is LiveAlert.LowBattery
+        // The open case says it already
+        if ((shaped.alert is LiveAlert.Connected || shaped.alert is LiveAlert.ModeChanged) && queue.hasCase(shaped.alert.device.id)) {
+            return Outcome.Dropped
+        }
         if (!isLow && !(if (shaped.alert is LiveAlert.CaseOpen) isUnlocked else isScreenOn)) return Outcome.Dropped
         val post = queue.offer(AlertRequest(shaped, stillTrue, onShown))
         post?.let(::post)
@@ -105,6 +109,16 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
     /** Takes down the banner of the open case. */
     fun closeCase(deviceId: String) {
         if (queue.closeCase(deviceId)) dismiss()
+    }
+
+    /**
+     * The user swiped the alert of [notification] away, see [LiveAlertIntents.dismissed]. False if it isn't the one
+     * showing anymore.
+     */
+    fun dismissed(notification: Int): Boolean {
+        if (notification != poster.showingId || queue.showing == null) return false
+        dismiss()
+        return true
     }
 
     /** Takes back a listening mode change that turned out to come from an AirPod going in or out. */

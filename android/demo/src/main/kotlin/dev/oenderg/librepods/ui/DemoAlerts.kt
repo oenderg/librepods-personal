@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -17,8 +18,10 @@ import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.alerts.AlertDevice
 import me.kavishdevar.librepods.ui.alerts.AlertForm
+import me.kavishdevar.librepods.ui.alerts.CaseConnect
 import me.kavishdevar.librepods.ui.alerts.LiveAlert
 import me.kavishdevar.librepods.ui.alerts.LiveAlertIntents
 import me.kavishdevar.librepods.ui.alerts.LiveAlerts
@@ -40,6 +43,10 @@ internal enum class DemoEvent(val label: String) {
     OpenLowCase("Case: Open, Battery Low"),
     TakeOneOut("Case: Take One Out"),
     TakeBothOut("Case: Take Both Out"),
+    CaseConnect("Case: Connect Button"),
+    CaseConnecting("Case: Connecting"),
+    CaseConnected("Case: Connected, Mode Buttons"),
+    BothBackIn("Case: Both Back In"),
     CloseCase("Case: Close"),
 }
 
@@ -114,6 +121,13 @@ internal class DemoAlerts(
                 showCase(alert, battery.copy(case = BatteryReading(LowLevel)), leftIn = true, rightIn = true)
             DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true, update = true)
             DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false, update = true)
+            DemoEvent.CaseConnect ->
+                showCase(alert, battery, leftIn = false, rightIn = true, update = true, connect = CaseConnect.Offer)
+            DemoEvent.CaseConnecting ->
+                showCase(alert, battery, leftIn = false, rightIn = true, update = true, connect = CaseConnect.Connecting)
+            DemoEvent.CaseConnected -> showCase(alert, battery, leftIn = false, rightIn = true, update = true, modes = modes)
+            // LibrePods brings the banner back as a new one
+            DemoEvent.BothBackIn -> showCase(alert, battery, leftIn = true, rightIn = true)
             DemoEvent.CloseCase -> {
                 alerts.closeCase(alert.id)
                 note("Case closed")
@@ -122,11 +136,19 @@ internal class DemoAlerts(
     }
 
     /** An AirPod in the case charges. */
-    private fun showCase(alert: AlertDevice, battery: DeviceBattery, leftIn: Boolean, rightIn: Boolean, update: Boolean = false) {
+    private fun showCase(
+        alert: AlertDevice,
+        battery: DeviceBattery,
+        leftIn: Boolean,
+        rightIn: Boolean,
+        update: Boolean = false,
+        modes: ListeningModeState? = null,
+        connect: CaseConnect? = null,
+    ) {
         fun BatteryReading?.placed(inCase: Boolean) =
             this?.copy(charge = if (inCase) BatteryCharge.Charging else BatteryCharge.None)
         if (battery.case == null) return note("These AirPods have no case")
-        val case = LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case)
+        val case = LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case, modes, connect)
         if (update) shapeOf(case)?.let(alerts::updateCase) else show(case)
     }
 
@@ -140,7 +162,7 @@ internal class DemoAlerts(
         when (outcome) {
             LiveAlerts.Outcome.Shown -> Unit
             LiveAlerts.Outcome.Waiting -> note("Waits for the showing one, or until a pill can be seen")
-            LiveAlerts.Outcome.Dropped -> note("Dropped: screen off or locked")
+            LiveAlerts.Outcome.Dropped -> note("Dropped: screen off or locked, or the open case says it already")
             LiveAlerts.Outcome.NotAllowed -> note("Notifications or live updates aren't allowed")
         }
     }
@@ -175,6 +197,16 @@ internal class DemoAlerts(
         fire(DemoEvent.TakenOver)
     }
 
+    /** The Connect button of the open case: connected a moment later. */
+    fun connect() {
+        fire(DemoEvent.CaseConnecting)
+        handler.postDelayed({ fire(DemoEvent.CaseConnected) }, ConnectMillis)
+    }
+
+    fun dismissed(notification: Int) {
+        if (alerts.dismissed(notification)) note("Case banner swiped away")
+    }
+
     override val smallIcon = R.drawable.ic_airpods_chip
 
     override fun open(device: AlertDevice): PendingIntent = PendingIntent.getActivity(
@@ -193,6 +225,16 @@ internal class DemoAlerts(
 
     override fun undo(device: AlertDevice) = broadcast(requestCode = 0, Intent(DemoAlertReceiver.ACTION_UNDO))
 
+    override fun connect(device: AlertDevice) = broadcast(requestCode = 0, Intent(DemoAlertReceiver.ACTION_CONNECT))
+
+    override fun dismissed(device: AlertDevice, notification: Int) = broadcast(
+        requestCode = 0,
+        Intent(DemoAlertReceiver.ACTION_DISMISSED)
+            // Tells the notifications' intents apart
+            .setData(Uri.parse("demo:dismissed/$notification"))
+            .putExtra(DemoAlertReceiver.EXTRA_NOTIFICATION, notification),
+    )
+
     private fun broadcast(requestCode: Int, intent: Intent): PendingIntent = PendingIntent.getBroadcast(
         app,
         requestCode,
@@ -205,6 +247,7 @@ internal class DemoAlerts(
         const val DelayMillis = 5_000L
         const val RowPauseMillis = 1_500L
         const val LowLevel = 20
+        const val ConnectMillis = 2_000L
     }
 }
 
@@ -223,6 +266,8 @@ class DemoAlertReceiver : BroadcastReceiver() {
                 alerts.setMode(intent.getStringExtra(EXTRA_DEVICE) ?: return, mode)
             }
             ACTION_UNDO -> alerts.undo()
+            ACTION_CONNECT -> alerts.connect()
+            ACTION_DISMISSED -> alerts.dismissed(intent.getIntExtra(EXTRA_NOTIFICATION, -1))
             ACTION_TEST -> {
                 intent.getStringExtra("form")?.let { name ->
                     DemoForm.entries.firstOrNull { it.name == name }?.let { alerts.form = it }
@@ -244,6 +289,9 @@ class DemoAlertReceiver : BroadcastReceiver() {
         const val ACTION_TEST = "dev.oenderg.librepods.ui.TEST_ALERT"
         const val ACTION_SET_MODE = "dev.oenderg.librepods.ui.ALERT_SET_MODE"
         const val ACTION_UNDO = "dev.oenderg.librepods.ui.ALERT_UNDO"
+        const val ACTION_CONNECT = "dev.oenderg.librepods.ui.ALERT_CONNECT"
+        const val ACTION_DISMISSED = "dev.oenderg.librepods.ui.ALERT_DISMISSED"
+        const val EXTRA_NOTIFICATION = "notification"
         const val EXTRA_DEVICE = "device"
         const val EXTRA_MODE = "mode"
     }

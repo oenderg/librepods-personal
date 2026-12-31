@@ -6,6 +6,7 @@ import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -188,10 +189,10 @@ class AlertQueueTest {
     @Test
     fun anUpdateOfTheCaseNeverOpensItsBannerAgain() {
         queue.offer(request(open(90), AlertForm.Banner))
-        queue.offer(request(connected))
+        queue.offer(request(moved))
         val out = open(90).copy(left = BatteryReading(90, BatteryCharge.Charging))
         assertNull(queue.updateCase(request(out, AlertForm.Banner)))
-        assertEquals(connected, shown)
+        assertEquals(moved, shown)
     }
 
     @Test
@@ -252,6 +253,40 @@ class AlertQueueTest {
     fun followingTheModeAlreadyShownDoesNothing() {
         queue.offer(request(changed(ListeningMode.Adaptive)))
         assertNull(queue.follow(device.id, modes(ListeningMode.Adaptive)))
+    }
+
+    @Test
+    fun theOpenCaseSaysConnectedAndTheModeItself() {
+        queue.offer(request(open(90), AlertForm.Banner))
+        assertNull(queue.offer(request(connected)))
+        assertNull(queue.offer(request(changed(ListeningMode.Adaptive))))
+        assertTrue(shown is LiveAlert.CaseOpen)
+        assertTrue(queue.hasCase(device.id))
+    }
+
+    @Test
+    fun alsoWhileItWaitsForALowBatteryWarning() {
+        queue.offer(request(low(LowPart.AirPods, 10), AlertForm.Pill))
+        queue.offer(request(open(90), AlertForm.Banner))
+        assertNull(queue.offer(request(connected)))
+        assertTrue(queue.finished()!!.request.shaped.alert is LiveAlert.CaseOpen)
+    }
+
+    @Test
+    fun aButtonComingOrGoingRedrawsTheCase() {
+        queue.offer(request(open(90), AlertForm.Banner))
+        fun update(alert: LiveAlert.CaseOpen) = queue.updateCase(request(alert, AlertForm.Banner))
+        assertNotNull(update(open(90).copy(connect = CaseConnect.Offer)))
+        assertNull(update(open(90).copy(connect = CaseConnect.Offer)))
+        assertNotNull(update(open(90).copy(connect = CaseConnect.Connecting)))
+        assertNotNull(update(open(90).copy(modes = modes(ListeningMode.Adaptive))))
+        assertNotNull(update(open(90)))
+    }
+
+    @Test
+    fun theCasesButtonsFollowTheMode() {
+        queue.offer(request(open(90).copy(modes = modes(ListeningMode.Adaptive)), AlertForm.Banner))
+        assertTrue(queue.follow(device.id, modes(ListeningMode.Transparency))!!.inPlace)
     }
 
     @Test

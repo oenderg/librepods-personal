@@ -50,13 +50,16 @@ sealed interface LiveAlert {
 
     /**
      * The case was opened. An AirPod that charges is in it. A new one of these updates the showing one, which stays
-     * until [LiveAlerts.closeCase].
+     * until [LiveAlerts.closeCase] or a swipe. Below the case it can have a [connect] button or, once connected,
+     * buttons for the listening [modes].
      */
     data class CaseOpen(
         override val device: AlertDevice,
         val left: BatteryReading?,
         val right: BatteryReading?,
         val case: BatteryReading?,
+        val modes: ListeningModeState? = null,
+        val connect: CaseConnect? = null,
     ) : LiveAlert {
         /**
          * The AirPods don't share a ring, by the rule of their page: one is in the case and the other isn't, or their
@@ -70,6 +73,12 @@ sealed interface LiveAlert {
 internal fun BatteryReading?.known() = this?.takeUnless { it.isUnknown }
 
 enum class LowPart { AirPods, Case }
+
+/** The Connect button of the open case: to press, or pressed and waiting. */
+enum class CaseConnect(@param:StringRes val label: Int) {
+    Offer(R.string.lpui_alert_connect),
+    Connecting(R.string.lpui_alert_connecting),
+}
 
 /** How the user wants an alert. */
 enum class AlertStyle(@param:StringRes val label: Int) {
@@ -120,13 +129,15 @@ internal val LiveAlert.modeState: ListeningModeState?
     get() = when (this) {
         is LiveAlert.Connected -> modes
         is LiveAlert.ModeChanged -> modes
-        is LiveAlert.Moved, is LiveAlert.LowBattery, is LiveAlert.CaseOpen -> null
+        is LiveAlert.CaseOpen -> modes
+        is LiveAlert.Moved, is LiveAlert.LowBattery -> null
     }
 
 internal fun LiveAlert.withModes(modes: ListeningModeState): LiveAlert = when (this) {
     is LiveAlert.Connected -> copy(modes = modes)
     is LiveAlert.ModeChanged -> copy(modes = modes)
-    is LiveAlert.Moved, is LiveAlert.LowBattery, is LiveAlert.CaseOpen -> this
+    is LiveAlert.CaseOpen -> copy(modes = modes)
+    is LiveAlert.Moved, is LiveAlert.LowBattery -> this
 }
 
 /**
@@ -146,6 +157,8 @@ fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
         is LiveAlert.Moved -> shaped(movedAlert, alert)
         is LiveAlert.ModeChanged -> shaped(AlertForm.Pill).takeIf { modeChangeAlerts }
         is LiveAlert.LowBattery -> shaped(AlertForm.Pill)
-        is LiveAlert.CaseOpen -> shaped(AlertForm.Banner).takeIf { caseAlert == CaseAlert.Banner }
+        is LiveAlert.CaseOpen ->
+            shaped(AlertForm.Banner, if (listeningModeButtons) alert else alert.copy(modes = null))
+                .takeIf { caseAlert == CaseAlert.Banner }
     }
 }

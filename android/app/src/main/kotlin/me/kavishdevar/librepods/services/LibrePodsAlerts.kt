@@ -49,6 +49,10 @@ internal class LibrePodsAlerts(
     private val audioHere: (AppleDevice) -> Boolean?,
     /** While another device has the AirPods. */
     private val handedOver: (MacAddress) -> Boolean,
+    /** Whether a bud going into an ear brings the audio here by itself. */
+    private val putInBringsAudio: (AppleDevice) -> Boolean,
+    /** The Connect button of the case's banner. */
+    private val connect: (AppleDevice) -> Unit,
 ) : LiveAlertIntents {
     private val handler = Handler(Looper.getMainLooper())
     private val alerts by lazy { LiveAlerts(context, this) }
@@ -62,6 +66,10 @@ internal class LibrePodsAlerts(
         /** Takes them back after they moved away. */
         var undo: (() -> Unit)? = null
         var caseRedrawPending = false
+        val case = CaseBannerRule()
+        /** The case's banner as it was last posted, null without one. */
+        var banner: CaseBanner? = null
+        var caseWake: Runnable? = null
     }
 
     private val pairs = mutableMapOf<MacAddress, AlertedPair>()
@@ -90,15 +98,16 @@ internal class LibrePodsAlerts(
         // Before the messages: a mode that changed with a bud isn't one to tell
         if (state.componentState != previous.componentState) {
             if (pair.mode.budsChanged(now)) alerts.closeModeChange(device.macAddress.value)
-            if (state.inEar().any { it !in previous.inEar() }) alerts.closeCase(device.macAddress.value)
         }
+        // Before the messages: with the banner up they aren't told
+        updateCaseBanner(pair)
         readMessages(pair, state, now)
         if (state.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.firstOrNull() !=
             previous.controlStates[ControlCommandIdentifier.LISTENING_MODE]?.firstOrNull()
         ) {
             modes(device)?.let { alerts.follow(device.macAddress.value, it) }
         }
-        if (state.caseLidOpen && (state.battery != previous.battery || state.componentState != previous.componentState)) {
+        if (pair.banner != null && (state.battery != previous.battery || state.componentState != previous.componentState)) {
             redrawCaseSoon(pair)
         }
         // Audio that connects or goes is reported on its own, see checkConnected
@@ -113,9 +122,47 @@ internal class LibrePodsAlerts(
         pair.caseRedrawPending = true
         handler.postDelayed({
             pair.caseRedrawPending = false
-            val state = pair.device.state.value
-            if (state.caseLidOpen) settings().shapeOf(caseOpen(pair.device, state))?.let(alerts::updateCase)
+            redrawCase(pair)
         }, CASE_REDRAW_DELAY_MS)
+    }
+
+    private fun redrawCase(pair: AlertedPair) {
+        val banner = pair.banner ?: return
+        settings().shapeOf(caseOpen(pair.device, pair.device.state.value, banner))?.let(alerts::updateCase)
+    }
+
+    /** Asks the rule about the case's banner again and does what changed: shows, redraws or closes it. */
+    private fun updateCaseBanner(pair: AlertedPair) {
+        val device = pair.device
+        val state = device.state.value
+        val rule = pair.case
+        val inCase = state.budsInCase()
+        // Asking the system about the audio with every report would be a waste while there is no banner
+        val asks = rule.asksAboutAudio(state.caseLidSeen, inCase)
+        val now = SystemClock.elapsedRealtime()
+        val banner = rule.update(
+            lid = state.caseLidSeen,
+            inCase = inCase,
+            inEar = state.inEar().isNotEmpty(),
+            audioHere = asks && audioHere(device) == true && !handedOver(device.macAddress),
+            putInBringsAudio = asks && putInBringsAudio(device),
+            now = now,
+        )
+
+        pair.caseWake?.let(handler::removeCallbacks)
+        pair.caseWake = rule.wakeAt?.let { at ->
+            Runnable { updateCaseBanner(pair) }.also { handler.postDelayed(it, at - now) }
+        }
+
+        val before = pair.banner
+        pair.banner = banner
+        when {
+            banner == null -> if (before != null) alerts.closeCase(device.macAddress.value)
+            // Back after both AirPods were out
+            before == null -> show(caseOpen(device, state, banner), stillTrue = { pair.banner != null })
+            // A button that comes with an AirPod moving waits for its battery, like the rest
+            banner != before -> redrawCaseSoon(pair)
+        }
     }
 
     private fun AppleState.inEar() = componentState.filter { it.status == ComponentStatus.IN_EAR }.map { it.component }
@@ -148,7 +195,10 @@ internal class LibrePodsAlerts(
     }
 
     /** Call when the audio of a pair connected or went, or a handover ended. */
-    fun checkConnected(device: AppleDevice) = onMain { checkConnectedNow(device) }
+    fun checkConnected(device: AppleDevice) = onMain {
+        updateCaseBanner(pair(device))
+        checkConnectedNow(device)
+    }
 
     private fun checkConnectedNow(device: AppleDevice) {
         val buds = device.state.value.componentState
@@ -186,16 +236,15 @@ internal class LibrePodsAlerts(
     /** What opening the case shows. */
     val caseAlert get() = settings().caseAlert
 
+    /** The case was opened. The banner closes and comes back by itself from here on, see [CaseBannerRule]. */
     fun caseOpened(device: AppleDevice) = onMain {
-        show(
-            caseOpen(device, device.state.value),
-            stillTrue = { device.state.value.run { caseLidOpen && inEar().isEmpty() } },
-        )
+        val pair = pair(device)
+        // Another alert or a timeout can have taken the last one down unnoticed: this one is new
+        if (pair.case.opened()) pair.banner = null
+        updateCaseBanner(pair)
     }
 
-    fun caseClosed(device: AppleDevice) = onMain { alerts.closeCase(device.macAddress.value) }
-
-    private fun caseOpen(device: AppleDevice, state: AppleState): LiveAlert.CaseOpen {
+    private fun caseOpen(device: AppleDevice, state: AppleState, banner: CaseBanner): LiveAlert.CaseOpen {
         val battery = state.battery.toDeviceBattery()
         // An AirPod in the case shows as charging there, also when it's full
         fun BatteryReading?.placed(bud: DeviceComponent, component: BatteryComponent) =
@@ -205,6 +254,8 @@ internal class LibrePodsAlerts(
             left = battery.left.placed(DeviceComponent.LEFT, BatteryComponent.LEFT),
             right = battery.right.placed(DeviceComponent.RIGHT, BatteryComponent.RIGHT),
             case = battery.case,
+            modes = if (banner.modes) modes(device) else null,
+            connect = banner.connect,
         )
     }
 
@@ -218,6 +269,19 @@ internal class LibrePodsAlerts(
         val mac = MacAddress(intent.getStringExtra(EXTRA_DEVICE) ?: return@onMain)
         val pair = pairs[mac] ?: return@onMain
         when (intent.action) {
+            ACTION_CONNECT -> {
+                connect(pair.device)
+                pair.case.connect(SystemClock.elapsedRealtime())
+                updateCaseBanner(pair)
+                // The press shows at once
+                redrawCase(pair)
+            }
+
+            ACTION_DISMISSED -> if (alerts.dismissed(intent.getIntExtra(EXTRA_NOTIFICATION, -1))) {
+                pair.case.swiped()
+                updateCaseBanner(pair)
+            }
+
             ACTION_SET_MODE -> {
                 val mode = ListeningMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_MODE) } ?: return@onMain
                 pair.device.setControlCommand(ControlCommandIdentifier.LISTENING_MODE, mode.controlValue)
@@ -276,13 +340,19 @@ internal class LibrePodsAlerts(
 
     override fun undo(device: AlertDevice) = action(ACTION_UNDO, device, "")
 
-    private fun action(action: String, device: AlertDevice, mode: String): PendingIntent {
+    override fun connect(device: AlertDevice) = action(ACTION_CONNECT, device, "")
+
+    override fun dismissed(device: AlertDevice, notification: Int) =
+        action(ACTION_DISMISSED, device, "$notification") { putExtra(EXTRA_NOTIFICATION, notification) }
+
+    private fun action(action: String, device: AlertDevice, mode: String, extras: Intent.() -> Unit = {}): PendingIntent {
         val intent = Intent(context, LiveAlertReceiver::class.java)
             .setAction(action)
             // Tells the buttons' intents apart
             .setData("alert:${device.id}/$mode".toUri())
             .putExtra(EXTRA_DEVICE, device.id)
             .putExtra(EXTRA_MODE, mode)
+            .apply(extras)
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntentFlags)
     }
 
@@ -291,6 +361,9 @@ internal class LibrePodsAlerts(
         const val CASE_REDRAW_DELAY_MS = 500L
         const val ACTION_SET_MODE = "me.kavishdevar.librepods.ALERT_SET_MODE"
         const val ACTION_UNDO = "me.kavishdevar.librepods.ALERT_UNDO"
+        const val ACTION_CONNECT = "me.kavishdevar.librepods.ALERT_CONNECT"
+        const val ACTION_DISMISSED = "me.kavishdevar.librepods.ALERT_DISMISSED"
+        const val EXTRA_NOTIFICATION = "notification"
         const val EXTRA_DEVICE = "device"
         const val EXTRA_MODE = "mode"
         const val PendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

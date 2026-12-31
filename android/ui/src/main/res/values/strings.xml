@@ -554,6 +554,8 @@
     <string name="lpui_alert_case_low_battery">Case Low Battery</string>
     <string name="lpui_alert_percent">%1$d%%</string>
     <string name="lpui_alert_undo">Undo</string>
+    <string name="lpui_alert_connect">Connect</string>
+    <string name="lpui_alert_connecting">Connecting…</string>
     <string name="lpui_alert_channel_banner">Live Alerts: Banners</string>
     <string name="lpui_alert_channel_pill">Live Alerts: Pills</string>
     <string name="lpui_pop_up_card">Charging Case</string>

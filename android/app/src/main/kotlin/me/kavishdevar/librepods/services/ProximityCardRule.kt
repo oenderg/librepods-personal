@@ -26,3 +26,17 @@ internal fun AppleState.isInCase(bud: DeviceComponent, budBattery: BatteryCompon
         battery.find { it.component == budBattery }?.status.let {
             it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING
         }
+
+/** How many AirPods are in the case, asleep there included. Null before anything said where they are. */
+internal fun AppleState.budsInCase(): Int? {
+    if (componentState.isEmpty()) return null
+    return listOf(DeviceComponent.LEFT to BatteryComponent.LEFT, DeviceComponent.RIGHT to BatteryComponent.RIGHT)
+        .count { (bud, battery) ->
+            when (componentState.find { it.component == bud }?.status) {
+                // The battery can still say "charging" for a moment
+                ComponentStatus.IN_EAR -> false
+                ComponentStatus.DISCONNECTED -> true
+                else -> isInCase(bud, battery)
+            }
+        }
+}

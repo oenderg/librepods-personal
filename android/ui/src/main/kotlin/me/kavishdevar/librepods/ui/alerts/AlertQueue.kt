@@ -22,7 +22,8 @@ class AlertPost(val request: AlertRequest, val inPlace: Boolean)
  * One alert shows at a time, and a newer one replaces it. A low battery warning is the exception: it waits for its
  * turn and isn't cut short, so that it's never lost behind another one. It's also kept back while its pill couldn't be
  * seen, see [canSee] and [release]. One that isn't true when it comes is dropped: levels also arrive from a closed case
- * that isn't connected.
+ * that isn't connected. The banner of the open case says what "Connected" and a mode change would, so they're dropped
+ * while it's there, see [hasCase].
  */
 class AlertQueue(private val canSee: () -> Boolean = { true }) {
     var showing: AlertRequest? = null
@@ -40,6 +41,7 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
     /** What to show now, or null if [request] has to wait. */
     fun offer(request: AlertRequest): AlertPost? {
         val new = request.shaped.alert
+        if ((new is LiveAlert.Connected || new is LiveAlert.ModeChanged) && hasCase(new.device.id)) return null
         if (new is LiveAlert.LowBattery) {
             if (!request.stillTrue()) return null
             unseen.removeAll { new.isSameWarning(it.shaped.alert) }
@@ -84,10 +86,13 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
         return due.mapNotNull(::offer).firstOrNull()
     }
 
+    /** Whether the banner of the open case of [deviceId] is showing or waits for its turn. */
+    fun hasCase(deviceId: String) = showing.isCaseOf(deviceId) || next.isCaseOf(deviceId)
+
     /**
      * The open case changed. Only its showing or waiting banner follows, nothing new is started: it may have been
-     * replaced. A redraw opens a swiped card again, so only an AirPod leaving or returning redraws it, or a level
-     * that was missing. Percentages and charging wait for the next redraw. A level that goes missing stays on the
+     * replaced. A redraw opens a folded card again, so only an AirPod leaving or returning redraws it, a button
+     * coming or going, or a level that was missing. Percentages and charging wait for the next redraw. A level that goes missing stays on the
      * banner, so that it appears only once per opening.
      */
     fun updateCase(request: AlertRequest): AlertPost? {
@@ -104,7 +109,8 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
     }
 
     private fun LiveAlert.CaseOpen.needsRedraw(old: LiveAlert.CaseOpen) =
-        left?.charging != old.left?.charging || right?.charging != old.right?.charging ||
+        modes != old.modes || connect != old.connect ||
+            left?.charging != old.left?.charging || right?.charging != old.right?.charging ||
             appears(old.left, left) || appears(old.right, right) || appears(old.case, case)
 
     private fun appears(old: BatteryReading?, new: BatteryReading?) = old.known() == null && new.known() != null

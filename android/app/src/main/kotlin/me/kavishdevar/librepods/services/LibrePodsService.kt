@@ -820,6 +820,54 @@ class LibrePodsService: Service() {
         device.connect()
     }
 
+    /**
+     * The Connect button of the case's banner: the user wants the AirPods here, as with Connect on their page, or as
+     * with Undo while LibrePods is linked to them and another device has them.
+     */
+    private fun connectFromBanner(device: AppleDevice) {
+        val mac = device.macAddress
+        Log.i(TAG, "Connect pressed for ${mac.toRedactedString()}")
+        serviceCoroutineScope.launch {
+            if (!isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice) {
+                reverseHandoff(device)
+                if (isAudioConnected(device.bluetoothDevice) == false) {
+                    noteAudioRequest(mac)
+                    allowAudio(device)
+                    device.connectA2dp()
+                }
+            } else {
+                userConnects(device)
+            }
+        }
+    }
+
+    /**
+     * Whether a bud going into an ear brings these AirPods' audio here by itself, by the rules that handle the put-in
+     * (see [processComponentStateChange]). With the audio held back it does.
+     */
+    private fun putInBringsAudio(device: AppleDevice): Boolean {
+        val mac = device.macAddress
+        if (isHeld(mac)) return true
+        if (mac in manuallyDisconnected || !earDetectionOn(device.state.value, device.settings.value)) return false
+        val handedOver = isHandedOver(
+            mac in audioYieldedToOtherDevice,
+            device.state.value.connectedDevices.map { it.macAddress.value },
+            getLocalBluetoothMac()
+        )
+        if (handedOver) return false
+        return when (rejoinAtPutIn(device)) {
+            PutInRejoin.NORMAL -> true
+            PutInRejoin.HANDED_OVER, PutInRejoin.BOTH_SPOTS_TAKEN -> false
+            PutInRejoin.NOT_OURS -> mac in audioReleasedByLibrePods ||
+                (mac !in audioDisconnectingDevices && !pendingAudioReleaseChecks.containsKey(mac) && reconnectsOnPutIn(device))
+        }
+    }
+
+    private fun earDetectionOn(state: AppleState, settings: AppleSettings): Boolean {
+        val command = state.controlStates[ControlCommandIdentifier.EAR_DETECTION_CONFIG] ?: byteArrayOf(0x01)
+        return command.getOrNull(0) == 0x01.toByte() || settings.earDetectionEnabled // temporary, cache broken (?)
+    }
+
     /** A disconnect the user asked for in LibrePods. */
     fun userDisconnects(device: AppleDevice) {
         if (isHeld(device.macAddress)) {
@@ -1016,6 +1064,8 @@ class LibrePodsService: Service() {
             settings = { AppSettings().withSavedAlerts(alertPrefs) },
             audioHere = ::hasAudio,
             handedOver = { it in audioYieldedToOtherDevice },
+            putInBringsAudio = ::putInBringsAudio,
+            connect = ::connectFromBanner,
         )
         _running.value = this
 
@@ -2717,10 +2767,8 @@ class LibrePodsService: Service() {
                         alerts?.caseOpened(device)
                     }
 
-                    false -> {
-                        proximityCardWindow.close()
-                        alerts?.caseClosed(device)
-                    }
+                    // The banner goes by its own rule, see CaseBannerRule
+                    false -> proximityCardWindow.close()
                     null -> Unit
                 }
 
@@ -3358,14 +3406,18 @@ class LibrePodsService: Service() {
      * phone, bypassing the connection rules.
      */
     private fun shouldReconnectOnPutIn(device: Device<*, *, *>): Boolean {
-        val mac = device.macAddress
-        if (mac in audioReleasedByLibrePods) return true
+        if (reconnectsOnPutIn(device)) return true
+        val accessoryState = (device as? AppleDevice)?.state?.value?.state
+        Log.i(TAG, "Bud went in, but this phone didn't have ${device.macAddress.toRedactedString()} (AirPods: $accessoryState); leaving it to the connection rules")
+        return false
+    }
+
+    private fun reconnectsOnPutIn(device: Device<*, *, *>): Boolean {
+        if (device.macAddress in audioReleasedByLibrePods) return true
         if (isAudioConnected(device.bluetoothDevice) != false) return true
         val apple = device as? AppleDevice ?: return true
-        val accessoryState = apple.state.value.state
-        if (accessoryState == AccessoryState.Disconnected && apple.settings.value.alwaysConnectWhenAccessoryDisconnected) return true
-        Log.i(TAG, "Bud went in, but this phone didn't have ${mac.toRedactedString()} (AirPods: $accessoryState); leaving it to the connection rules")
-        return false
+        return apple.state.value.state == AccessoryState.Disconnected &&
+            apple.settings.value.alwaysConnectWhenAccessoryDisconnected
     }
 
     private fun processComponentStateChange(

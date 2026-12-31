@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The size of the listening mode buttons, which take its place -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lpui_connect"
+    android:layout_width="match_parent"
+    android:layout_height="42dp"
+    android:background="@drawable/lpui_connect_button"
+    android:fontFamily="sans-serif"
+    android:gravity="center"
+    android:maxLines="1"
+    android:textColor="#FFFFFFFF"
+    android:textFontWeight="500"
+    android:textSize="16sp" />

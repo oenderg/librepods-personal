@@ -17,4 +17,13 @@ interface LiveAlertIntents {
 
     /** Takes the AirPods back after they moved away. */
     fun undo(device: AlertDevice): PendingIntent
+
+    /** The Connect button of the open case. */
+    fun connect(device: AlertDevice): PendingIntent
+
+    /**
+     * The open case's banner was swiped away, or went with the screen. [notification] names it, for
+     * [LiveAlerts.dismissed]: this also comes late, after a newer alert took its place.
+     */
+    fun dismissed(device: AlertDevice, notification: Int): PendingIntent
 }
