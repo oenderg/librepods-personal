@@ -21,8 +21,10 @@ class CaseBannerRuleTest {
 
     /** A bud going in would connect the phone. */
     private var brings = true
+    private var modeKnown = true
+    private var buttons = true
 
-    private fun at(now: Long) = rule.update(lid, inCase, inEar, audio, brings, now)
+    private fun at(now: Long) = rule.update(lid, inCase, inEar, audio, brings, modeKnown, buttons, now)
 
     /** Opened at 0 with both in the case. */
     private fun open(): CaseBanner? {
@@ -101,6 +103,80 @@ class CaseBannerRuleTest {
         assertEquals(connecting, at(2_000))
         audio = true
         assertEquals(modes, at(4_000))
+    }
+
+    /** Pressed at 2 s with one bud in an ear; the AirPods haven't said their mode on this connection. */
+    private fun pressedWithoutMode() {
+        brings = false
+        modeKnown = false
+        open()
+        inCase = 1
+        inEar = true
+        at(1_000)
+        rule.connect(2_000)
+        assertEquals(connecting, at(2_000))
+    }
+
+    @Test
+    fun connectingStaysUntilTheModeIsKnown() {
+        pressedWithoutMode()
+        audio = true
+        assertEquals(connecting, at(4_000))
+        assertEquals(7_000L, rule.wakeAt)
+        assertEquals(connecting, at(4_700))
+        modeKnown = true
+        assertEquals(modes, at(4_800))
+    }
+
+    @Test
+    fun aModeKnownBeforeTheAudioGivesTheButtonsAtOnce() {
+        pressedWithoutMode()
+        modeKnown = true
+        assertEquals(connecting, at(3_000))
+        audio = true
+        assertEquals(modes, at(4_000))
+    }
+
+    /** Also past the ten seconds of the connect itself, which succeeded. */
+    @Test
+    fun withoutTheModeConnectingGivesUpAndDoesNotCountAsFailed() {
+        pressedWithoutMode()
+        audio = true
+        assertEquals(connecting, at(11_000))
+        assertEquals(connecting, at(13_999))
+        assertEquals(plain, at(14_000))
+        brings = true
+        audio = false
+        inEar = false
+        assertEquals(plain, at(15_000))
+    }
+
+    @Test
+    fun noWaitWithoutButtonsToCome() {
+        pressedWithoutMode()
+        buttons = false
+        audio = true
+        assertEquals(plain, at(4_000))
+    }
+
+    @Test
+    fun noWaitWithoutABudInAnEar() {
+        pressedWithoutMode()
+        inEar = false
+        audio = true
+        assertEquals(plain, at(4_000))
+    }
+
+    @Test
+    fun connectedByItselfTheButtonsComeWithTheModeAndNothingBefore() {
+        modeKnown = false
+        open()
+        inCase = 1
+        inEar = true
+        audio = true
+        assertEquals(plain, at(1_000))
+        modeKnown = true
+        assertEquals(modes, at(1_800))
     }
 
     @Test

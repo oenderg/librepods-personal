@@ -22,6 +22,7 @@ import me.kavishdevar.librepods.core.devices.DeviceComponent
 import me.kavishdevar.librepods.core.devices.PacketDestination
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.presentation.airpods.controlValue
+import me.kavishdevar.librepods.presentation.airpods.hasListeningModes
 import me.kavishdevar.librepods.presentation.airpods.listeningModeOf
 import me.kavishdevar.librepods.presentation.airpods.listeningModeState
 import me.kavishdevar.librepods.presentation.airpods.toDeviceBattery
@@ -149,6 +150,8 @@ internal class LibrePodsAlerts(
             inEar = state.inEar().isNotEmpty(),
             audioHere = asks && audioHere(device) == true && !handedOver(device.macAddress),
             putInBringsAudio = asks && putInBringsAudio(device),
+            modeKnown = asks && modes(device) != null,
+            modeButtons = asks && settings().listeningModeButtons && hasListeningModes(device.metadata.value),
             now = now,
         )
 

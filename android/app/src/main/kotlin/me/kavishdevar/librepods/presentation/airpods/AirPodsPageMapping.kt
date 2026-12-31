@@ -152,6 +152,9 @@ internal class AirPodsReports {
     }
 }
 
+internal fun hasListeningModes(metadata: AppleMetadata) =
+    BaseCapability.LISTENING_MODE in AirPodsSpecs.getSpec(metadata.model).baseCapabilities
+
 /** The listening modes to offer with [mode] active, or null for AirPods without them or before the mode is known. */
 internal fun listeningModeState(
     metadata: AppleMetadata,
@@ -160,7 +163,7 @@ internal fun listeningModeState(
     adaptiveLevel: Float? = null,
 ): ListeningModeState? {
     val capabilities = AirPodsSpecs.getSpec(metadata.model).baseCapabilities
-    if (BaseCapability.LISTENING_MODE !in capabilities || mode == null) return null
+    if (!hasListeningModes(metadata) || mode == null) return null
     return ListeningModeState(
         mode = mode,
         offAllowed = controls.isOn(ControlCommandIdentifier.ALLOW_OFF_OPTION) == true,

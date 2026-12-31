@@ -27,6 +27,7 @@ internal class CaseBannerRule {
     private var connectingSince: Long? = null
     private var connectFailed = false
     private var audio = false
+    private var audioAt = NEVER
     private var keepUntil = NEVER
 
     /** When [update] is to be asked again, though nothing changed. */
@@ -59,7 +60,8 @@ internal class CaseBannerRule {
     /**
      * The banner as it is now, null while there is none. [lid] as the AirPods in the case last saw it, [inCase] how
      * many are in it, null while that isn't known. [audioHere] with the phone having the AirPods, [putInBringsAudio]
-     * while a bud going into an ear would bring them by itself.
+     * while a bud going into an ear would bring them by itself. [modeKnown] once the AirPods said which listening mode
+     * they're in, [modeButtons] while the banner is to have buttons for them at all.
      */
     fun update(
         lid: Boolean,
@@ -67,6 +69,8 @@ internal class CaseBannerRule {
         inEar: Boolean,
         audioHere: Boolean,
         putInBringsAudio: Boolean,
+        modeKnown: Boolean,
+        modeButtons: Boolean,
         now: Long,
     ): CaseBanner? {
         if (lidOpen && !lid) {
@@ -92,13 +96,17 @@ internal class CaseBannerRule {
         wakeAt = null
         if (!showing) return null
 
-        if (audioHere && !audio) keepUntil = now + AFTER_CONNECT_MS
-        audio = audioHere
-        if (audioHere || inCase == BOTH) {
-            connectingSince = null
-            connectFailed = false
+        if (audioHere && !audio) {
+            audioAt = now
+            keepUntil = now + AFTER_CONNECT_MS
         }
-        if (connectingSince?.let { now - it >= CONNECT_MS } == true) {
+        audio = audioHere
+        if (audioHere || inCase == BOTH) connectFailed = false
+        if (inCase == BOTH) connectingSince = null
+        if (audioHere) {
+            // "Connecting…" stays until the buttons can take its place, so that the banner keeps its height
+            if (!(modeButtons && inEar) || modeKnown || now - audioAt >= MODE_WAIT_MS) connectingSince = null
+        } else if (connectingSince?.let { now - it >= CONNECT_MS } == true) {
             connectingSince = null
             connectFailed = true
         }
@@ -106,8 +114,8 @@ internal class CaseBannerRule {
         val away = !audioHere && inCase != null && inCase < BOTH
         val worn = earSince?.let { now - it >= IN_EAR_MS } == true
         val connect = when {
+            connectingSince != null && (away || audioHere) -> CaseConnect.Connecting
             !away -> null
-            connectingSince != null -> CaseConnect.Connecting
             !putInBringsAudio || connectFailed || worn -> CaseConnect.Offer
             else -> null
         }
@@ -118,10 +126,10 @@ internal class CaseBannerRule {
         }
         wakeAt = listOfNotNull(
             earSince?.plus(IN_EAR_MS).takeIf { away },
-            connectingSince?.plus(CONNECT_MS),
+            connectingSince?.let { if (audioHere) audioAt + MODE_WAIT_MS else it + CONNECT_MS },
             closeAt,
         ).filter { it > now }.minOrNull()
-        return CaseBanner(connect, modes = audioHere && inEar)
+        return CaseBanner(connect, modes = audioHere && inEar && modeKnown)
     }
 
     private fun show() {
@@ -129,6 +137,7 @@ internal class CaseBannerRule {
         connectingSince = null
         connectFailed = false
         audio = false
+        audioAt = NEVER
         keepUntil = NEVER
     }
 
@@ -141,6 +150,9 @@ internal class CaseBannerRule {
 
         /** A connect that takes longer than this is offered again. */
         private const val CONNECT_MS = 10_000L
+
+        /** How long "Connecting…" waits for the listening mode once the audio is here. */
+        private const val MODE_WAIT_MS = 3_000L
 
         /** How long the banner stays with both AirPods out, the longer one while there is something to press. */
         private const val EMPTY_MS = 5_000L
