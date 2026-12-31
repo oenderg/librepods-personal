@@ -6,7 +6,8 @@ package me.kavishdevar.librepods.services
  *
  * The AirPods report every change and don't say who made it, so the ones with another cause are left out by when they
  * come: right after connecting (each connection first reports Off and then the real mode), after LibrePods sent a mode
- * or what changes the modes, or together with an AirPod going in or out, which changes the mode by itself.
+ * or what changes the modes, or together with an AirPod going in or out, which changes the mode by itself. The report of the AirPod can come just
+ * after the one of the mode: a change is told at once and taken back then, see [budsChanged].
  *
  * Conversational Awareness switches to Transparency and back. The AirPods say so themselves: [awareness] reports the
  * wearer talking before the first of the two changes, and the end after the second one.
@@ -59,8 +60,8 @@ internal class ListeningModeChangeRule {
     }
 
     /**
-     * The AirPods reported [value]. True if that's a change to tell, which [stillStands] confirms a moment later.
-     * [elsewhere] while another device has the AirPods.
+     * The AirPods reported [value]. True if that's a change to tell. [elsewhere] while another device has the
+     * AirPods.
      */
     fun reported(value: Byte, now: Long, elsewhere: Boolean): Boolean {
         val before = mode
@@ -72,13 +73,7 @@ internal class ListeningModeChangeRule {
         return tell
     }
 
-    /** False if an AirPod went in or out since the report at [reportedAt]. */
-    fun stillStands(reportedAt: Long): Boolean = budsAt < reportedAt
-
     companion object {
-        /** How long to wait before telling: the report of the AirPod is usually there first, or right after. */
-        const val DELAY_MS = 150L
-
         /** The real mode comes up to some seconds after the first report, which says Off. */
         private const val FIRST_MS = 8_000L
 

@@ -21,7 +21,6 @@ class ListeningModeChangeRuleTest {
     fun aSqueezeIsTold() {
         settled()
         assertTrue(rule.reported(transparency, 20_000, elsewhere = false))
-        assertTrue(rule.stillStands(20_000))
         assertTrue(rule.reported(noiseCancellation, 21_000, elsewhere = false))
     }
 
@@ -74,11 +73,17 @@ class ListeningModeChangeRuleTest {
     fun aBudReportedRightAfterTakesTheChangeBack() {
         settled()
         assertTrue(rule.reported(transparency, 20_000, elsewhere = false))
-        // Before it was told
-        assertTrue(rule.budsChanged(20_100))
-        assertFalse(rule.stillStands(20_000))
+        assertTrue(rule.budsChanged(20_030))
         // Only once
         assertFalse(rule.budsChanged(20_200))
+    }
+
+    @Test
+    fun aBudTakesBackTheNewerOfTwoChanges() {
+        settled()
+        assertTrue(rule.reported(transparency, 20_000, elsewhere = false))
+        assertTrue(rule.reported(noiseCancellation, 24_000, elsewhere = false))
+        assertTrue(rule.budsChanged(24_030))
     }
 
     @Test

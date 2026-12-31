@@ -239,6 +239,21 @@ class AlertQueueTest {
         assertFalse(queue.closeModeChange(device.id))
     }
 
+    /** The earlier one updates in place, so it goes with the one taken back and no wrong mode stays. */
+    @Test
+    fun aChangeThatUpdatedAnEarlierOneIsTakenBackWithIt() {
+        queue.offer(request(changed(ListeningMode.Adaptive)))
+        assertTrue(queue.offer(request(changed(ListeningMode.Transparency)))!!.inPlace)
+        assertTrue(queue.closeModeChange(device.id))
+        assertNull(queue.finished())
+    }
+
+    @Test
+    fun followingTheModeAlreadyShownDoesNothing() {
+        queue.offer(request(changed(ListeningMode.Adaptive)))
+        assertNull(queue.follow(device.id, modes(ListeningMode.Adaptive)))
+    }
+
     @Test
     fun closingTheCaseEndsOnlyItsBanner() {
         queue.offer(request(connected))

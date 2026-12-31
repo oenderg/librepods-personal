@@ -117,7 +117,9 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
         val request = showing ?: return null
         val alert = request.shaped.alert
         if (alert.device.id != deviceId || alert.modeState == null) return null
-        return update(request.with(alert.withModes(modes)))
+        val changed = alert.withModes(modes)
+        // The alert of the change itself has the new mode already
+        return if (changed == alert) null else update(request.with(changed))
     }
 
     /** The case of [deviceId] closed. Drops a banner that waits, and returns true if the showing one is it. */

@@ -142,15 +142,9 @@ internal class LibrePodsAlerts(
             val value = packet.controlCommand.value.firstOrNull() ?: continue
             if (listeningModeOf(value) == null) continue
             if (pair.mode.reported(value, now, elsewhere = handedOver(pair.device.macAddress))) {
-                handler.postDelayed({ tellMode(pair, now) }, ListeningModeChangeRule.DELAY_MS)
+                modes(pair.device)?.let { show(LiveAlert.ModeChanged(alertDevice(pair.device), it)) }
             }
         }
-    }
-
-    private fun tellMode(pair: AlertedPair, reportedAt: Long) {
-        if (!pair.mode.stillStands(reportedAt)) return
-        val modes = modes(pair.device) ?: return
-        show(LiveAlert.ModeChanged(alertDevice(pair.device), modes))
     }
 
     /** Call when the audio of a pair connected or went, or a handover ended. */
