@@ -5,6 +5,8 @@ package me.kavishdevar.librepods.services
  * here, also while another device plays, and also if this phone plays nothing. So the phone takes them over, and again
  * if they're reported with the other device right after, twice at most: after that it yields as always, or both devices
  * would take them back and forth. Connecting by itself has no press. One per pair. Times are in milliseconds.
+ *
+ * The AirPods saying that the phone has them isn't the end of it: the other device can claim them back a moment later.
  */
 internal class ConnectPressRule {
     enum class Reply {
@@ -25,7 +27,10 @@ internal class ConnectPressRule {
     private var audioAt: Long? = null
     private var takenAt = NEVER
     private var takeovers = 0
-    private var confirmed = false
+    private var hereSince: Long? = null
+
+    /** A report against the takeover came too soon to say anything, see [lookAgain]. */
+    private var dropped = false
 
     /** [takingOver] with the press itself, as Undo does: that's the first takeover. */
     @Synchronized
@@ -34,7 +39,8 @@ internal class ConnectPressRule {
         audioAt = null
         takenAt = NEVER
         takeovers = 0
-        confirmed = false
+        hereSince = null
+        dropped = false
         if (takingOver) taken(now)
     }
 
@@ -69,36 +75,62 @@ internal class ConnectPressRule {
     private fun taken(now: Long) {
         takeovers++
         takenAt = now
+        hereSince = null
+        dropped = false
     }
 
     /** The AirPods say this phone has them. True the first time after a takeover. */
     @Synchronized
-    fun confirm(): Boolean {
-        if (pressedAt == null || takeovers == 0 || confirmed) return false
-        confirmed = true
+    fun phoneHasThem(now: Long): Boolean {
+        if (pressedAt == null || takeovers == 0 || hereSince != null) return false
+        hereSince = now
         return true
     }
+
+    /** When [isConfirmed] turns true if nothing is reported against the takeover. */
+    val confirmsAt: Long?
+        @Synchronized get() = hereSince?.takeIf { pressedAt != null }?.plus(HELD_MS)
+
+    /** The phone has had them long enough to count the takeover as done. */
+    @Synchronized
+    fun isConfirmed(now: Long) = confirmsAt?.let { now >= it } == true
 
     /** The AirPods name another device as their source, or say this phone doesn't own them. */
     @Synchronized
     fun otherDevice(now: Long): Reply = when {
         pressedAt == null -> Reply.YIELD
-        // Still the state from before the takeover, which the AirPods can report more than once
-        now - takenAt < ANSWER_MS -> Reply.WAIT
+        // Likely still the state from before the takeover, which the AirPods can report more than once
+        now - takenAt < ANSWER_MS -> Reply.WAIT.also { dropped = true }
         // A real takeover by that device from here on
-        confirmed || !isFresh(now) -> Reply.YIELD
+        isConfirmed(now) || !isFresh(now) -> Reply.YIELD
         // Named before they listed it: the takeover goes out with the list
         takeovers == 0 -> Reply.WAIT
         takeovers < MAX_TAKEOVERS -> Reply.TAKE_OVER.also { taken(now) }
         else -> Reply.GIVE_UP.also { pressedAt = null }
     }
 
+    /** When to [lookAgain], null while there's no report to come back to. */
+    val lookAgainAt: Long?
+        @Synchronized get() = if (pressedAt != null && dropped) takenAt + ANSWER_MS else null
+
+    /**
+     * The AirPods only report changes, so a report dropped by [otherDevice] wouldn't come again. [elsewhere]: they're
+     * still with the other device. WAIT for nothing to do.
+     */
+    @Synchronized
+    fun lookAgain(now: Long, elsewhere: Boolean): Reply {
+        if (lookAgainAt?.let { now >= it } != true) return Reply.WAIT
+        dropped = false
+        return if (elsewhere) otherDevice(now) else Reply.WAIT
+    }
+
     /** How many takeovers went out for a press that just ran out without a confirmation, and null otherwise. */
     @Synchronized
     fun ranOut(now: Long): Int? {
         if (pressedAt == null || isFresh(now)) return null
+        val unconfirmed = !isConfirmed(now)
         pressedAt = null
-        return takeovers.takeIf { !confirmed }
+        return takeovers.takeIf { unconfirmed }
     }
 
     private companion object {
@@ -110,6 +142,9 @@ internal class ConnectPressRule {
 
         /** The other device named 0.3 s after the list on 2026-12-31. */
         const val ANSWER_MS = 1_000L
+
+        /** The other device had them back 1.7 s after the AirPods said the phone has them (2026-12-31). */
+        const val HELD_MS = 3_000L
         const val MAX_TAKEOVERS = 2
         const val NEVER = Long.MIN_VALUE / 2
     }
