@@ -461,10 +461,6 @@ class BLEManager(
 
         val primaryLeft = ((status shr 5) and 0x01) == 1
         val thisInCase = ((status shr 6) and 0x01) == 1
-        val xorFactor = primaryLeft xor thisInCase
-
-        val isLeftInEar = if (xorFactor) (status and 0x08) != 0 else (status and 0x02) != 0
-        val isRightInEar = if (xorFactor) (status and 0x02) != 0 else (status and 0x08) != 0
 
         val isFlipped = !primaryLeft
 
@@ -481,6 +477,10 @@ class BLEManager(
                 advertBattery(component, raw, BatterySource.BUDS_ADVERT, heardAt)?.let(::add)
             }
         }
+
+        val leftCharging = batteries.any { it.component == BatteryComponent.LEFT && it.status == BatteryStatus.CHARGING }
+        val rightCharging = batteries.any { it.component == BatteryComponent.RIGHT && it.status == BatteryStatus.CHARGING }
+        val (isLeftInEar, isRightInEar) = wornBuds(status, leftCharging, rightCharging)
 
         val caseCanBeOpen = (!isLeftInEar || !isRightInEar) && batteries.any { it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING }
         val lidOpen = ((lid shr 3) and 0x01) == 0 && caseCanBeOpen
@@ -561,8 +561,6 @@ class BLEManager(
                 }
             }
 
-            val leftCharging = batteries.any { it.component == BatteryComponent.LEFT && it.status == BatteryStatus.CHARGING }
-            val rightCharging = batteries.any { it.component == BatteryComponent.RIGHT && it.status == BatteryStatus.CHARGING }
             val advertComponents = setOf(
                 DeviceComponentState(
                     component = DeviceComponent.LEFT,
@@ -575,6 +573,9 @@ class BLEManager(
             )
             val takesEars = device.connectionState.value != ConnectionState.CONNECTED ||
                 (device.advertReportsEars && (isLeftInEar || isRightInEar))
+            if (previousState.advertComponents != advertComponents) {
+                Log.d(TAG, "advert buds changed: status byte 0x${data[5].toHexString()}, ${advertComponents.joinToString { "${it.component}=${it.status}" }}")
+            }
 
             // Before AVAILABLE: the connection rules that react to it read where the buds are
             device.updateState {

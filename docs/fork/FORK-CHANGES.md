@@ -46,6 +46,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
   - Made `start()`/`stop()` idempotent and restarted `connectionTimeoutJob` cleanly.
   - Guarded `flushPendingScanResults` behind `reportDelay > 0L`.
   - Added a 128-entry LRU case-advert decryption cache, caps on `rejectedRandomMac` (512) and `rpasByPublicMac` (16/device), and a `data.size < 16` bounds check.
+- **Which AirPod is in an ear (from the advert) was swapped** (also in upstream's Android app): the ear bits of the status byte were read the wrong way round, so with one AirPod worn and one in the case the advert showed the one in the case as worn. It now follows LibrePods' Linux code (`wornBuds`), and an AirPod that charges is never taken as worn.
 - **The case lid is noticed at once (screen on):**
   - Each scan result comes on its own instead of in bundles, which Android handed over only about every 3 s. *Report Delay* starts at 0; a saved value up to 250 ms counts as 0.
   - The scan is passive (`SCAN_TYPE_PASSIVE`, Android 17 and later): with an active scan and no bundles, Android skips scannable adverts and hands over only their scan response, so no AirPod was heard. The case's adverts aren't scannable and got through.
