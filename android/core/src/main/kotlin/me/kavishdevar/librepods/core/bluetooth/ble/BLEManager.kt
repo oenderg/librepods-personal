@@ -535,16 +535,20 @@ class BLEManager(
                 Log.d(TAG, "state changed for ${device.macAddress.toRedactedString()}: $state (0x${data[10].toHexString()})")
             }
 
-            if (newLid != null && previousState.caseLidOpen != newLid) {
+            // Only an AirPod in the case knows: without one the advert just says closed
+            val seenLid = newLid?.takeIf { caseCanBeOpen }
+            val lidChanged = newLid != null && previousState.caseLidOpen != newLid
+            if (lidChanged || (seenLid != null && previousState.caseLidSeen != seenLid)) {
                 device.updateState {
                     it.copy(
-                        caseLidOpen = newLid
+                        caseLidOpen = newLid ?: it.caseLidOpen,
+                        caseLidSeen = seenLid ?: it.caseLidSeen
                     )
                 }
                 // Without an address. The AirPod that sends is the primary one.
                 Log.d(
                     TAG,
-                    "case lid open changed: $newLid (lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
+                    "case lid open changed: $newLid, seen by the case: $seenLid (lid byte 0x${data[8].toHexString()}, heardAt=$heardAt, " +
                         "from the ${if (primaryLeft) "left" else "right"} AirPod, inCase=$thisInCase, canBeOpen=$caseCanBeOpen)"
                 )
             }

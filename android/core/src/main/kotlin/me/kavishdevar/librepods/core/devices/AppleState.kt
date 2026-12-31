@@ -29,6 +29,11 @@ data class AppleState(
     /** The advert byte [state] came from, which tells the values Unknown covers apart in logs. */
     val advertByte: Int? = null,
     val caseLidOpen: Boolean = false,
+    /**
+     * The lid as an AirPod in the case last saw it. Unlike [caseLidOpen] it doesn't count as closed once no AirPod is in
+     * there to say, and it doesn't wait for another opening to be open again.
+     */
+    val caseLidSeen: Boolean = false,
     val lastDisconnected: Long = -1L,
 
     val componentState: Set<DeviceComponentState> = emptySet(),
