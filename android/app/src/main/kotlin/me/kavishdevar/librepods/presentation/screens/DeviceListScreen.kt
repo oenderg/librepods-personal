@@ -82,6 +82,7 @@ import me.kavishdevar.librepods.presentation.components.primitives.styledToggle
 import me.kavishdevar.librepods.presentation.design.LocalDesign
 import me.kavishdevar.librepods.presentation.icons.LocalIcons
 import me.kavishdevar.librepods.presentation.utils.createAirPodsBatteryRichText
+import me.kavishdevar.librepods.services.connectByUser
 import me.kavishdevar.librepods.services.disconnectByUser
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
@@ -376,7 +377,7 @@ fun DeviceListScreen(
                                                 CoroutineScope(Dispatchers.IO).launch {
                                                     when (connectionState) {
                                                         ConnectionState.CONNECTED -> (device as? AppleDevice)?.disconnectByUser()
-                                                        ConnectionState.AVAILABLE -> device.connect()
+                                                        ConnectionState.AVAILABLE -> (device as? AppleDevice)?.connectByUser() ?: device.connect()
                                                         else -> {}
                                                     }
                                                 }

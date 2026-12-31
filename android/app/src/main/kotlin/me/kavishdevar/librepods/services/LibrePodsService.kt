@@ -337,6 +337,9 @@ class LibrePodsService: Service() {
     @Volatile
     private var claimPendingSince = 0L
 
+    // What presses on Connect still ask for (see ConnectPressRule)
+    private val connectPresses = ConcurrentHashMap<MacAddress, ConnectPressRule>()
+
     // Devices disconnected on this phone outside LibrePods, e.g. from Android's
     // Bluetooth menu (A2DP goes through DISCONNECTING only when this phone asks
     // for the disconnect; a drop by the AirPods goes straight to DISCONNECTED).
@@ -802,33 +805,25 @@ class LibrePodsService: Service() {
         isHeld(device.macAddress) && bothInCase(device.state.value.componentState)
 
     /**
-     * A connect asked for by a shortcut or another app. While the audio is held back with both buds in the case it
-     * does nothing: it could only move the sound to buds nobody wears.
+     * Every Connect in LibrePods, and the one of a shortcut or another app: the user wants the AirPods and their sound
+     * here, also while another device plays (see [ConnectPressRule]). While the audio is held back with both buds in
+     * the case it does nothing: it could only move the sound to buds nobody wears.
      */
     fun userConnects(device: AppleDevice) {
+        val mac = device.macAddress
         if (staysInCase(device)) {
-            Log.i(TAG, "Not connecting the audio of ${device.macAddress.toRedactedString()}: both buds are in the case")
+            Log.i(TAG, "Not connecting the audio of ${mac.toRedactedString()}: both buds are in the case")
             return
         }
-        if (isHeld(device.macAddress)) {
-            endHold(device, "asked to connect")
-            // Connecting on purpose takes them back from a device that had them while they were held
-            if (device.macAddress in audioYieldedToOtherDevice) endHandover(device, "connected on this phone on purpose")
-            // The link is already there, and turning the profiles on connects them
-            if (device.connectionState.value == ConnectionState.CONNECTED) return
-        }
-        device.connect()
-    }
-
-    /**
-     * The Connect button of the case's banner: the user wants the AirPods here, as with Connect on their page, or as
-     * with Undo while LibrePods is linked to them and another device has them.
-     */
-    private fun connectFromBanner(device: AppleDevice) {
-        val mac = device.macAddress
         Log.i(TAG, "Connect pressed for ${mac.toRedactedString()}")
         serviceCoroutineScope.launch {
-            if (!isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice) {
+            // Linked while another device has them: as Undo does
+            val asUndo = !isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice
+            val press = connectPresses.getOrPut(mac) { ConnectPressRule() }
+            press.pressed(SystemClock.elapsedRealtime(), takingOver = asUndo)
+            if (isAudioConnected(device.bluetoothDevice) == true) press.audioHere(SystemClock.elapsedRealtime())
+            if (asUndo) {
+                Log.i(TAG, "Connect: taking over ${mac.toRedactedString()} as Undo does")
                 reverseHandoff(device)
                 if (isAudioConnected(device.bluetoothDevice) == false) {
                     noteAudioRequest(mac)
@@ -837,9 +832,79 @@ class LibrePodsService: Service() {
                 }
                 // Nothing else says that the handover ended
                 alerts?.checkConnected(device)
-            } else {
-                userConnects(device)
+                return@launch
             }
+            if (isHeld(mac)) {
+                endHold(device, "asked to connect")
+                // Connecting on purpose takes them back from a device that had them while they were held
+                if (mac in audioYieldedToOtherDevice) endHandover(device, "connected on this phone on purpose")
+                // The link is already there, and turning the profiles on connects them
+                if (device.connectionState.value == ConnectionState.CONNECTED) {
+                    takeOverForPress(device)
+                    return@launch
+                }
+            }
+            device.connect()
+            takeOverForPress(device)
+        }
+    }
+
+    /** The takeover a press on Connect asks for, once the link is up and the AirPods list another device. */
+    private fun takeOverForPress(device: AppleDevice) {
+        val mac = device.macAddress
+        val press = connectPresses[mac] ?: return
+        val now = SystemClock.elapsedRealtime()
+        press.ranOut(now)?.let {
+            Log.i(TAG, "Connect: ${if (it == 0) "nothing to take over" else "no confirmation of $it takeovers"}, done with ${mac.toRedactedString()}")
+        }
+        if (device.connectionState.value != ConnectionState.CONNECTED) return
+        val localMac = getLocalBluetoothMac() ?: return
+        val another = device.state.value.connectedDevices.any { !it.macAddress.value.equals(localMac, ignoreCase = true) }
+        if (press.takesOver(now, another)) sendPressTakeover(device, localMac)
+    }
+
+    /**
+     * Whether a press on Connect answers a report that another device has the AirPods, so that the phone doesn't yield
+     * to it.
+     */
+    private fun pressKeepsThem(device: AppleDevice): Boolean {
+        val press = connectPresses[device.macAddress] ?: return false
+        return when (press.otherDevice(SystemClock.elapsedRealtime())) {
+            ConnectPressRule.Reply.YIELD -> false
+            ConnectPressRule.Reply.GIVE_UP -> {
+                Log.i(TAG, "Connect: gave up on ${device.macAddress.toRedactedString()}, another device took it back twice")
+                false
+            }
+            ConnectPressRule.Reply.WAIT -> true
+            ConnectPressRule.Reply.TAKE_OVER -> {
+                getLocalBluetoothMac()?.let { sendPressTakeover(device, it) }
+                true
+            }
+        }
+    }
+
+    /** As the takeover held back for the list of other devices, and as Undo: the other device pauses. */
+    private fun sendPressTakeover(device: AppleDevice, localMac: String) {
+        val mac = device.macAddress
+        Log.i(TAG, "Connect: taking over ${mac.toRedactedString()}")
+        // This is that takeover
+        claimPendingSince = 0L
+        val wasYielded = audioYieldedToOtherDevice.remove(mac)
+        if (wasYielded) speakerVolumeJob?.cancel()
+        device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
+        reportAudioCategory(device, evenIfSame = true)
+        device.aacp.sendSmartRoutingShowUI(localMac)
+        device.aacp.sendHijackRequest(localMac)
+        // It can block while the sound moves
+        if (wasYielded) serviceCoroutineScope.launch { clearYieldedAudioStrategies() }
+        if (isAudioConnected(device.bluetoothDevice) == true && !hasActiveA2dpDevice()) setActiveAudioDevice(device.bluetoothDevice)
+        restoreSpeakerAfterTakeover(airPodsComing = true)
+        if (wasYielded) alerts?.checkConnected(device)
+    }
+
+    private fun confirmPress(device: AppleDevice) {
+        if (connectPresses[device.macAddress]?.confirm() == true) {
+            Log.i(TAG, "Connect: the takeover of ${device.macAddress.toRedactedString()} is confirmed")
         }
     }
 
@@ -872,6 +937,7 @@ class LibrePodsService: Service() {
 
     /** A disconnect the user asked for in LibrePods. */
     fun userDisconnects(device: AppleDevice) {
+        connectPresses[device.macAddress]?.cancel()
         if (isHeld(device.macAddress)) {
             // Their audio never connected, so nothing else marks this as the user's
             manuallyDisconnected.add(device.macAddress)
@@ -1067,7 +1133,7 @@ class LibrePodsService: Service() {
             audioHere = ::hasAudio,
             handedOver = { it in audioYieldedToOtherDevice },
             putInBringsAudio = ::putInBringsAudio,
-            connect = ::connectFromBanner,
+            connect = ::userConnects,
         )
         _running.value = this
 
@@ -1928,6 +1994,8 @@ class LibrePodsService: Service() {
             device.events.collect { event ->
                 when (event) {
                     is me.kavishdevar.librepods.core.bluetooth.aacp.types.AppleEvent.OwnershipToFalseRequest -> {
+                        // Asked for on that device, which a press on Connect here doesn't fight
+                        connectPresses[device.macAddress]?.cancel()
                         yieldOwnershipToOtherDevice(
                             device = device,
                             reason = "SetOwnershipToFalse from ${event.sender}, reverseTapped=${event.reverseTapped}",
@@ -2092,6 +2160,7 @@ class LibrePodsService: Service() {
                     BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
                         manuallyDisconnected.clear()
                         ownSpots.clear()
+                        connectPresses.clear()
                         bleManager.stop()
                         bleManager.onBluetoothOff()
                         // The disconnect broadcasts do this too; here for a link Android drops without one
@@ -2294,6 +2363,7 @@ class LibrePodsService: Service() {
                     MediaController.restoreStoredTalkingVolume(mac.value)
                 }
                 val firstAudioOnLink = audioConnectedAt.put(mac, SystemClock.elapsedRealtime()) == null
+                connectPresses[mac]?.audioHere(SystemClock.elapsedRealtime())
                 noteSpotAudio(bluetoothDevice)
                 (devices.value[mac] as? AppleDevice)?.let { apple ->
                     val profile = if (isA2dp) "A2DP" else "HFP"
@@ -2332,6 +2402,7 @@ class LibrePodsService: Service() {
                         Log.i(TAG, "A2DP for ${mac.toRedactedString()} is being disconnected on this phone outside LibrePods; pausing auto-connect")
                         // Given up on this phone, so not a place to take back
                         ownSpots.remove(mac)
+                        connectPresses[mac]?.cancel()
                     }
                 }
             }
@@ -2564,6 +2635,7 @@ class LibrePodsService: Service() {
                         if (state == ConnectionState.CONNECTED) {
                             broadcastColorOsBattery(device)
                             ensureAudioProfilesAllowed(device)
+                            takeOverForPress(device)
                         } else if (previousConnectionState == ConnectionState.CONNECTED) {
                             broadcastColorOsBattery(device, disconnected = true)
                             MediaController.endSpeaking(device.macAddress.value, "the link ended")
@@ -2607,6 +2679,8 @@ class LibrePodsService: Service() {
 
             device.state.collect { state ->
                 val deviceSettings = device.settings.value
+
+                takeOverForPress(device)
 
                 if (state.aacpPackets != previousState.aacpPackets) {
                     if (!appDataRepository.state.value.hasConnectedToAACP) {
@@ -2654,8 +2728,12 @@ class LibrePodsService: Service() {
                     }
                 }
 
+                if (state.reportedOwner == true && previousState.reportedOwner != true) confirmPress(device)
+
                 if (state.owns != previousState.owns && !state.owns) {
-                    if (shouldClaimInsteadOfYield()) {
+                    if (pressKeepsThem(device)) {
+                        Log.i(TAG, "Connect: not yielding ${device.macAddress.toRedactedString()} on OWNS_CONNECTION false")
+                    } else if (shouldClaimInsteadOfYield()) {
                         // Right after the phone starts playing, the AirPods can report "not yours" while they settle
                         // the takeover; yielding then paused both the phone and the Mac (2026-12-10 16:13:03).
                         Log.i(TAG, "Smart Routing: ${device.macAddress.toRedactedString()} reports OWNS_CONNECTION false, but this phone just started playing or connected; claiming instead of yielding")
@@ -2676,7 +2754,9 @@ class LibrePodsService: Service() {
                         !src.mac.value.equals(localMac, ignoreCase = true)
                     ) {
                         updateSpot(device.macAddress) { it.usedByAnother() }
-                        if (shouldClaimInsteadOfYield()) {
+                        if (pressKeepsThem(device)) {
+                            Log.i(TAG, "Connect: not yielding ${device.macAddress.toRedactedString()} to the audio source")
+                        } else if (shouldClaimInsteadOfYield()) {
                             Log.i(
                                 TAG,
                                 "Smart Routing: ${device.macAddress.toRedactedString()} lists another device (${src.mac.toRedactedString()}, ${src.type}) as its audio source, but this phone just started playing or connected; claiming instead of yielding"
@@ -2710,6 +2790,7 @@ class LibrePodsService: Service() {
                         localMac != null &&
                         src.mac.value.equals(localMac, ignoreCase = true)
                     ) {
+                        confirmPress(device)
                         // The AirPods made this phone their audio source on their own while LibrePods was
                         // yielded (e.g. the hi-res mic starting). Dropping only the flag left phone audio on the
                         // muted speaker, and the next play saw nothing to undo (2026-12-14 23:17): undo it all.
@@ -2761,7 +2842,7 @@ class LibrePodsService: Service() {
                             batteries = state.battery,
                             spec = AirPodsSpecs.getSpec(device.metadata.value.model),
                             onConnect = {
-                                device.connect()
+                                userConnects(device)
                             },
                             airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
                         )

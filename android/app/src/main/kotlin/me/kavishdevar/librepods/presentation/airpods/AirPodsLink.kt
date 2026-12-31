@@ -10,6 +10,7 @@ import me.kavishdevar.librepods.core.devices.AppleMetadata
 import me.kavishdevar.librepods.core.devices.AppleSettings
 import me.kavishdevar.librepods.core.devices.AppleState
 import me.kavishdevar.librepods.core.devices.ConnectionState
+import me.kavishdevar.librepods.services.connectByUser
 import me.kavishdevar.librepods.services.disconnectByUser
 
 /** One pair of AirPods, as far as the shared pages need it. The calls can block. */
@@ -42,9 +43,7 @@ internal data class AppleDeviceLink(private val device: AppleDevice) : AirPodsLi
     override val metadata get() = device.metadata
     override val connectionState get() = device.connectionState
 
-    override fun connect() {
-        device.connect()
-    }
+    override fun connect() = device.connectByUser()
 
     override fun disconnect() = device.disconnectByUser()
 

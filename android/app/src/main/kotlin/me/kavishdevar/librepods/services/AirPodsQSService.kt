@@ -321,9 +321,7 @@ class AirPodsQSService : TileService() {
         Log.d(TAG, "Tile clicked while disconnected; reconnecting to ${device.macAddress.toRedactedString()}.")
         reconnecting = true
         updateTile()
-        CoroutineScope(Dispatchers.IO).launch {
-            device.connect()
-        }
+        device.connectByUser()
         handler.removeCallbacks(clearReconnecting)
         handler.postDelayed(clearReconnecting, RECONNECT_TIMEOUT_MS)
     }
