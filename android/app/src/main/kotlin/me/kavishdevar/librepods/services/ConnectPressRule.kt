@@ -32,7 +32,7 @@ internal class ConnectPressRule {
     /** A report against the takeover came too soon to say anything, see [lookAgain]. */
     private var dropped = false
 
-    /** [takingOver] with the press itself, as Undo does: that's the first takeover. */
+    /** [takingOver]: a takeover goes out with the press itself, which is the first one. */
     @Synchronized
     fun pressed(now: Long, takingOver: Boolean = false) {
         pressedAt = now

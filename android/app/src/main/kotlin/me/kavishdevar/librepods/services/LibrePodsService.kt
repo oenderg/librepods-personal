@@ -823,16 +823,16 @@ class LibrePodsService: Service() {
         }
         Log.i(TAG, "Connect pressed for ${mac.toRedactedString()}")
         serviceCoroutineScope.launch {
-            // Linked while another device has them: as Undo does
-            val asUndo = !isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice
+            // Linked while another device has them: the takeover goes out with the press
+            val takingBack = !isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice
             val press = connectPresses.getOrPut(mac) { ConnectPressRule() }
-            press.pressed(SystemClock.elapsedRealtime(), takingOver = asUndo)
+            press.pressed(SystemClock.elapsedRealtime(), takingOver = takingBack)
             if (isAudioConnected(device.bluetoothDevice) == true) press.audioHere(SystemClock.elapsedRealtime())
             // Android making the AirPods active after this isn't the user picking them, which would end a later handover
             noteAudioRequest(mac)
-            if (asUndo) {
-                Log.i(TAG, "Connect: taking over ${mac.toRedactedString()} as Undo does")
-                reverseHandoff(device)
+            if (takingBack) {
+                Log.i(TAG, "Connect: taking over ${mac.toRedactedString()}, which is handed over")
+                reverseHandoff(device, tappedUndo = false)
                 if (isAudioConnected(device.bluetoothDevice) == false) {
                     allowAudio(device)
                     device.connectA2dp()
@@ -2075,12 +2075,16 @@ class LibrePodsService: Service() {
         return matched?.type?.takeIf { it.isNotBlank() } ?: "another device"
     }
 
-    private fun reverseHandoff(device: AppleDevice) {
+    /**
+     * Takes the AirPods back from the device they were handed to. [tappedUndo]: by Undo on the "Moved" alert, which that
+     * device is told, and it then doesn't take them again for 90 s. Otherwise it's asked the normal way.
+     */
+    private fun reverseHandoff(device: AppleDevice, tappedUndo: Boolean = true) {
         val localMac = getLocalBluetoothMac()
         audioYieldedToOtherDevice.remove(device.macAddress)
         speakerVolumeJob?.cancel()
         clearYieldedAudioStrategies()
-        Log.i(TAG, "Smart Routing: user tapped reverse banner; reclaiming ${device.macAddress.toRedactedString()}")
+        Log.i(TAG, "Smart Routing: ${if (tappedUndo) "user tapped reverse banner; " else ""}reclaiming ${device.macAddress.toRedactedString()}")
         if (!hasActiveA2dpDevice()) {
             setActiveAudioDevice(device.bluetoothDevice)
         }
@@ -2090,7 +2094,7 @@ class LibrePodsService: Service() {
                 device.aacp.sendControlCommand(ControlCommandIdentifier.OWNS_CONNECTION.value, 1)
                 reportAudioCategory(device, evenIfSame = true)
                 device.aacp.sendSmartRoutingShowUI(localMac)
-                device.aacp.sendHijackReversed(localMac)
+                if (tappedUndo) device.aacp.sendHijackReversed(localMac) else device.aacp.sendHijackRequest(localMac)
             }
         }
     }
