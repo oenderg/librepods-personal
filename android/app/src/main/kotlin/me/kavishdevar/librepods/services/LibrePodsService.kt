@@ -131,6 +131,8 @@ private const val COLOROS_BATTERY_RESEND_DELAY_MS = 1_000L
 private const val CHANNEL_LOW_BATTERY = "low_battery"
 private const val CHANNEL_FULLY_CHARGED = "fully_charged"
 private const val PREF_SAVED_SPEAKER_VOLUME = "yielded_saved_speaker_volume"
+private const val PREF_HANDOVER = "handed_over_airpods"
+private const val PREF_HANDOVER_BOOT = "handed_over_boot"
 // Longer than AIRPODS_ROUTE_TIMEOUT_MS in steps of 100 ms, so a restore waiting for the AirPods still happens
 private const val SPEAKER_RESTORE_TRIES = 60
 // Quiet this long ends a sound, so a short gap in spoken directions doesn't
@@ -309,8 +311,9 @@ class LibrePodsService: Service() {
     // Devices currently streaming to another host (e.g. Mac). We clear them as
     // Android's active A2DP device so phone notifications / app launches don't
     // steal audio, and restore them when the user starts media on this phone.
-    private val audioYieldedToOtherDevice: MutableSet<MacAddress> =
-        Collections.synchronizedSet(mutableSetOf())
+    private val audioYieldedToOtherDevice = HandoverMarks(::saveHandover)
+    // Taken up after a restart, before Android could say whether their audio is still connected
+    private val handoversAwaitingProxies: MutableSet<MacAddress> = Collections.synchronizedSet(mutableSetOf())
 
     // When this phone last started media, and when the AirPods' A2DP last connected to it. Right after either, the
     // AirPods can still list the device they were on before (e.g. an idle Mac) as their audio source; while the phone
@@ -1206,7 +1209,10 @@ class LibrePodsService: Service() {
 
         loadDevices()
 
-        clearYieldedAudioStrategies()
+        // The speaker routing and the mute outlive LibrePods' process. Undone while another device has the AirPods, a
+        // sound moved to them and they paused that device (2027-01-01), so a saved handover is taken up before that.
+        takeUpSavedHandover()
+        if (audioYieldedToOtherDevice.isEmpty()) clearYieldedAudioStrategies()
         restoreSpeakerVolume()
 
         observeDynamicShortcuts()
@@ -1575,6 +1581,85 @@ class LibrePodsService: Service() {
             }
         } catch (e: Exception) {
             Log.w(TAG, "removePreferredDeviceForStrategy failed", e)
+        }
+    }
+
+    private fun bootCount(): Int = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+
+    private fun saveHandover(pairs: Set<MacAddress>) {
+        getSharedPreferences("settings", MODE_PRIVATE).edit().apply {
+            if (pairs.isEmpty()) remove(PREF_HANDOVER) else putStringSet(PREF_HANDOVER, pairs.map { it.value }.toSet())
+            putInt(PREF_HANDOVER_BOOT, bootCount())
+            // Written at once: a killed process would lose a delayed write
+            commit()
+        }
+    }
+
+    private fun takeUpSavedHandover() {
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val saved = prefs.getStringSet(PREF_HANDOVER, null).orEmpty().map { MacAddress(it) }.toSet()
+        if (saved.isEmpty()) return
+        val sameBoot = prefs.getInt(PREF_HANDOVER_BOOT, -1) == bootCount()
+        val bluetoothOn = getSystemService(BluetoothManager::class.java).adapter?.isEnabled == true
+        val taken = handoversToTakeUp(saved, sameBoot, bluetoothOn, devices.value.keys)
+        audioYieldedToOtherDevice.takeUp(taken)
+        (saved - taken).forEach {
+            Log.i(TAG, "Smart Routing: not taking up the saved handover of ${it.toRedactedString()} (same boot: $sameBoot, Bluetooth on: $bluetoothOn, paired: ${it in devices.value})")
+        }
+        taken.forEach {
+            Log.i(TAG, "Smart Routing: taking up the handover of ${it.toRedactedString()} from before the restart")
+            handoversAwaitingProxies.add(it)
+            confirmRestoredHandover(it)
+        }
+    }
+
+    /** Lets the AirPods' reports decide whether a handover taken up after a restart still holds. */
+    private fun confirmRestoredHandover(mac: MacAddress) {
+        val startedAt = SystemClock.elapsedRealtime()
+        serviceCoroutineScope.launch {
+            val device = devices.value[mac] as? AppleDevice ?: return@launch
+            fun decide(state: AppleState, sinceStartMs: Long): RestoredHandover {
+                val localMac = getLocalBluetoothMac()
+                return restoredHandover(
+                    audioConnected = isAudioConnected(device.bluetoothDevice),
+                    reportedOwner = state.reportedOwner,
+                    sourceHere = state.audioSource.let {
+                        it.type != me.kavishdevar.librepods.core.bluetooth.aacp.types.AudioSourceType.NONE &&
+                            it.mac.value.equals(localMac, ignoreCase = true)
+                    },
+                    peers = state.connectedDevices.map { it.macAddress.value },
+                    localMac = localMac,
+                    sinceStartMs = sinceStartMs,
+                )
+            }
+            var listed = false
+            // Also after another device is listed: the AirPods can name this phone as their owner after the list
+            val ended = withTimeoutOrNull(HANDOVER_CONFIRM_MS) {
+                device.state.map { decide(it, SystemClock.elapsedRealtime() - startedAt) }.first {
+                    if (it == RestoredHandover.KEEP && !listed && mac in audioYieldedToOtherDevice) {
+                        listed = true
+                        Log.i(TAG, "Smart Routing: ${mac.toRedactedString()} lists another device; keeping the handover")
+                    }
+                    it.ends != null || mac !in audioYieldedToOtherDevice
+                }
+            }
+            // Ended some other way meanwhile, which logged it
+            if (mac !in audioYieldedToOtherDevice) return@launch
+            val why = (ended ?: decide(device.state.value, HANDOVER_CONFIRM_MS)).ends ?: return@launch
+            endHandover(device, why)
+        }
+    }
+
+    /** Ends the handovers taken up at the start whose AirPods turn out not to be connected to this phone. */
+    private fun endGoneHandovers() {
+        val waiting = synchronized(handoversAwaitingProxies) {
+            handoversAwaitingProxies.toList().also { handoversAwaitingProxies.clear() }
+        }
+        waiting.forEach { mac ->
+            val device = devices.value[mac] ?: return@forEach
+            if (mac in audioYieldedToOtherDevice && isAudioConnected(device.bluetoothDevice) == false) {
+                endHandover(device, RestoredHandover.GONE.ends!!)
+            }
         }
     }
 
@@ -2303,7 +2388,10 @@ class LibrePodsService: Service() {
                 else -> return
             }
             // Devices loaded before both proxies were ready weren't attached.
-            if (a2dpProxy != null && headsetProxy != null) attachToDevicesWithAudio()
+            if (a2dpProxy != null && headsetProxy != null) {
+                endGoneHandovers()
+                attachToDevicesWithAudio()
+            }
         }
 
         override fun onServiceDisconnected(profile: Int) {
