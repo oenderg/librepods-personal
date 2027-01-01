@@ -73,13 +73,13 @@ fun aboutLinks(open: (url: String) -> Unit): List<HostRowGroup> {
             rows = listOf(
                 link(R.string.lpui_github_repository, R.string.lpui_repository_name, "https://github.com/oenderg/librepods-personal"),
                 link(R.string.lpui_report_issue, R.string.lpui_github, "https://github.com/oenderg/librepods-personal/issues/new/choose"),
+                link(R.string.lpui_support_librepods, R.string.lpui_github_sponsors, "https://github.com/sponsors/oenderg"),
             ),
         ),
         HostRowGroup(
             title = R.string.lpui_original_librepods,
             rows = listOf(
                 link(R.string.lpui_original_project, R.string.lpui_original_repository_name, "https://github.com/librepods-org/librepods"),
-                link(R.string.lpui_support_librepods, R.string.lpui_github_sponsors, "https://github.com/sponsors/kavishdevar"),
             ),
         ),
     )

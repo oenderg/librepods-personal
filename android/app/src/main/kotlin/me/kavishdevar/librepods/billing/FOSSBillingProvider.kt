@@ -35,7 +35,7 @@ class FOSSBillingProvider(context: Context): BillingProvider {
 
     override fun purchase(activity: Activity) {
         activity.startActivity(
-            Intent(Intent.ACTION_VIEW, "https://github.com/sponsors/kavishdevar".toUri())
+            Intent(Intent.ACTION_VIEW, "https://github.com/sponsors/oenderg".toUri())
         )
     }
 
