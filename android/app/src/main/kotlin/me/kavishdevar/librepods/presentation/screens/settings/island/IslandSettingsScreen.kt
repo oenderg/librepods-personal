@@ -2,7 +2,6 @@ package me.kavishdevar.librepods.presentation.screens.settings.island
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -150,33 +149,6 @@ fun IslandSettingsScreen(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                StyledList(
-                    title = stringResource(R.string.default_style)
-                ) {
-                    styledListItem(
-                        contentText = stringResource(R.string.expanded),
-                        selected = islandSettings.enableExpanded,
-                        onClick = {
-                            updateIslandSettings(
-                                islandSettings.copy(
-                                    enableExpanded = true
-                                )
-                            )
-                        }
-                    )
-                    styledListItem(
-                        contentText = stringResource(R.string.compact),
-                        selected = !islandSettings.enableExpanded,
-                        onClick = {
-                            updateIslandSettings(
-                                islandSettings.copy(
-                                    enableExpanded = false
-                                )
-                            )
-                        }
-                    )
-                }
-
                 StyledList {
                     styledToggle(
                         label = stringResource(R.string.keep_compact_island_visible),
@@ -198,54 +170,41 @@ fun IslandSettingsScreen(
                     )
                 }
 
-                AnimatedVisibility(
-                    visible = islandSettings.enableExpanded
+                StyledList(
+                    title = stringResource(R.string.expanded)
                 ) {
-                    StyledList(
-                        title = stringResource(R.string.expanded)
-                    ) {
-                        styledToggle(
-                            label = stringResource(R.string.listening_mode_controls),
-                            checked = islandSettings.showListeningModeControl,
-                            onCheckedChange = {
-                                updateIslandSettings(
-                                    islandSettings.copy(
-                                        showListeningModeControl = it
-                                    )
+                    styledToggle(
+                        label = stringResource(R.string.listening_mode_controls),
+                        checked = islandSettings.showListeningModeControl,
+                        onCheckedChange = {
+                            updateIslandSettings(
+                                islandSettings.copy(
+                                    showListeningModeControl = it
                                 )
-                            }
-                        )
-                        styledListItem(
-                            contentText = stringResource(R.string.size_and_position),
-                            onClick = navigateToExpandedSizeAndPosition
-                        )
-                        styledListItem(
-                            contentText = stringResource(R.string.customize),
-                            onClick = navigateToExpandedCustomize
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = !islandSettings.enableExpanded || islandSettings.keepCompactVisible
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        StyledList(
-                            title = "Compact"
-                        ) {
-                            styledListItem(
-                                contentText = stringResource(R.string.size_and_position),
-                                onClick = navigateToCompactSizeAndPosition
-                            )
-                            styledListItem(
-                                contentText = stringResource(R.string.customize),
-                                onClick = navigateToCompactCustomize
                             )
                         }
-                    }
+                    )
+                    styledListItem(
+                        contentText = stringResource(R.string.size_and_position),
+                        onClick = navigateToExpandedSizeAndPosition
+                    )
+                    styledListItem(
+                        contentText = stringResource(R.string.customize),
+                        onClick = navigateToExpandedCustomize
+                    )
+                }
+
+                StyledList(
+                    title = stringResource(R.string.compact)
+                ) {
+                    styledListItem(
+                        contentText = stringResource(R.string.size_and_position),
+                        onClick = navigateToCompactSizeAndPosition
+                    )
+                    styledListItem(
+                        contentText = stringResource(R.string.customize),
+                        onClick = navigateToCompactCustomize
+                    )
                 }
 
                 StyledButton(

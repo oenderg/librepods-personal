@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.ui.LibrePodsSubPage
 import me.kavishdevar.librepods.ui.OpenPage
+import me.kavishdevar.librepods.ui.SubRoute
 import me.kavishdevar.librepods.ui.decodeSubRoute
 import me.kavishdevar.librepods.ui.encode
 
@@ -26,11 +27,12 @@ class SubPageActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
+        val fromOldDesign = intent.getBooleanExtra(EXTRA_FROM_OLD_DESIGN, false)
         val ui = (application as LibrePodsApplication).sharedUi
         setContent {
             // Switched off on this page: the previous design shows behind it
             val newDesign by rememberNewDesign()
-            LaunchedEffect(newDesign) { if (!newDesign) finish() }
+            LaunchedEffect(newDesign) { if (!newDesign && !fromOldDesign) finish() }
             val devices = ui.airPods.state.collectAsStateWithLifecycle()
             LibrePodsSubPage(
                 page = OpenPage(route, intent.getStringExtra(EXTRA_DEVICE)),
@@ -45,6 +47,14 @@ class SubPageActivity : ComponentActivity() {
         private const val EXTRA_ROUTE = "route"
         private const val EXTRA_FLAG = "flag"
         private const val EXTRA_DEVICE = "device"
+        private const val EXTRA_FROM_OLD_DESIGN = "from_old_design"
+
+        /**
+         * The new design's Overlays & Live Alerts for the old design, which has nothing of its own for who draws the
+         * alerts and how.
+         */
+        fun overlaysFromOldDesign(context: Context) =
+            intent(context, OpenPage(SubRoute.AppOverlays)).putExtra(EXTRA_FROM_OLD_DESIGN, true)
 
         fun intent(context: Context, page: OpenPage): Intent {
             val (key, flag) = page.route.encode()

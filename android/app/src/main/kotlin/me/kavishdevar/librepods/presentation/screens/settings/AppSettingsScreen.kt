@@ -66,6 +66,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.chrisbanes.haze.HazeInput
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.main.SubPageActivity
+import me.kavishdevar.librepods.ui.R as uiR
 import me.kavishdevar.librepods.presentation.main.rememberNewDesign
 import me.kavishdevar.librepods.presentation.components.common.AppInfoCard
 import me.kavishdevar.librepods.presentation.components.common.DeviceInfoCard
@@ -294,6 +296,14 @@ fun AppSettingsScreen(
             )
 
             if (state.state.hasConnectedToAACP) {
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Who draws the alerts, and in which form
+                StyledListItem(
+                    contentText = stringResource(uiR.string.lpui_overlays),
+                    onClick = { context.startActivity(SubPageActivity.overlaysFromOldDesign(context)) }
+                )
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 StyledListItem(
