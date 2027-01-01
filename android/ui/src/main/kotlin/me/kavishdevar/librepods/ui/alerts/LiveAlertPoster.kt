@@ -234,7 +234,13 @@ internal class LiveAlertPoster(private val context: Context, private val intents
         val plain = if (buttons.size > MaxPlainButtons) buttons - ListeningMode.Off else buttons
         plain.forEach { mode ->
             val icon = modeIcon(mode, mode == activeMode)
-            builder.addAction(Notification.Action.Builder(icon, context.getString(mode.label), intents.setMode(alert.device, mode)).build())
+            val action = Notification.Action.Builder(icon, context.getString(mode.label), intents.setMode(alert.device, mode))
+            // Android 17 can draw the symbols in a live update, the active one filled. Before, it only has the names.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                action.setStyleHint(Notification.Action.STYLE_ICON_ONLY)
+                action.setEmphasisHint(if (mode == activeMode) Notification.Action.EMPHASIS_PRIMARY else Notification.Action.EMPHASIS_SECONDARY)
+            }
+            builder.addAction(action.build())
         }
 
         return builder.addExtras(extras).build()
