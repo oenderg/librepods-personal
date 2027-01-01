@@ -274,8 +274,6 @@
     <string name="reconnecting">正在重新连接</string>
     <string name="tap_to_reconnect">点按以重新连接</string>
     <string name="permissions">权限</string>
-    <string name="privacy_policy">隐私政策</string>
-    <string name="i_agree">我同意</string>
     <string name="recorder">录音</string>
     <string name="recordings">录音文件</string>
     <string name="recorder_description">使用 AirPods 的高音质麦克风录制音频。</string>

@@ -165,6 +165,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 
 ## New Design (on by default)
 - The Settings tab only has rows that open a page: Appearance, Overlays & Live Alerts and Notification & Quick Settings, then Advanced (Act as an Apple Device, BLE Scanning Settings, New Design, Reset App Settings) and About LibrePods (with the licenses). Debug Mode only changes the previous design and isn't offered.
+- No privacy policy page, in either design. Android gives the heart rate permission only to an app that answers Health Connect's two intents, and takes it back on an update that doesn't, so `HealthPermissionsActivity` answers them and opens the heart rate settings (`HealthPermissionsManifestTest`).
 - *Settings → Advanced → New Design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
 - *Heart rate* has its page there, under *Privacy & Sensors*, and *Charging Notifications* a switch under *Battery*.
 - *Connect to This Phone* and *Hi-Res Microphone* have pages of their own there. They read and write the same values as the previous pages; how LibrePods connects and records didn't change.

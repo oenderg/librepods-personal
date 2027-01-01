@@ -42,7 +42,6 @@ import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
 import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.presentation.activities.MainActivity
-import me.kavishdevar.librepods.presentation.activities.PrivacyPolicyActivity
 import me.kavishdevar.librepods.presentation.airpods.AllAirPods
 import me.kavishdevar.librepods.presentation.airpods.AppleDeviceLink
 import me.kavishdevar.librepods.presentation.airpods.ConnectedPages
@@ -228,6 +227,20 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         }
     }
 
+    /** Privacy & Sensors of the shown pair, where the heart rate settings are, else the app's start. */
+    fun heartRateSettings(): Intent {
+        val pair = airPods.state.value.activeDevice?.id
+            ?: uiPrefs.getString(PREF_LAST_AIRPODS, null)?.takeIf(::isPaired)
+        return if (app.lpPreferences.newDesign && pair != null) {
+            SubPageActivity.intent(app, OpenPage(SubRoute.PrivacyAndSensors, pair))
+        } else {
+            Intent(app, MainActivity::class.java)
+        }
+    }
+
+    private fun isPaired(address: String) =
+        permissions.granted.bluetooth && bluetooth?.bondedDevices?.any { it.address == address } == true
+
     /** From the notification, the Island or a widget. */
     fun openAirPods(macAddress: MacAddress?) {
         state.start(MainTab.AirPods)
@@ -313,12 +326,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
     private fun row(@StringRes title: Int, screen: Screen) = HostRow(title) { open(screen) }
 
-    private val aboutPages = aboutLinks { url -> open(Intent(Intent.ACTION_VIEW, url.toUri())) } + HostRowGroup(
-        title = null,
-        rows = listOf(
-            HostRow(R.string.privacy_policy) { open(Intent(app, PrivacyPolicyActivity::class.java)) },
-        ),
-    )
+    private val aboutPages = aboutLinks { url -> open(Intent(Intent.ACTION_VIEW, url.toUri())) }
 
     private val licensePages = listOf(HostRowGroup(null, listOf(row(R.string.all_open_source_licenses, Screen.OpenSourceLicenses))))
 

@@ -274,8 +274,6 @@
     <string name="reconnecting">再接続中</string>
     <string name="tap_to_reconnect">タップして再接続</string>
     <string name="permissions">権限</string>
-    <string name="privacy_policy">プライバシーポリシー</string>
-    <string name="i_agree">同意する</string>
     <string name="compatibility_check_bypassed">互換性チェックがスキップされました。お使いのデバイスに互換性があることを確認しましたか？</string>
     <string name="not_compatible_update">お使いのデバイスは現在互換性がありません。続行するにはデバイスをアップデートしてください。</string>
     <string name="not_compatible_description">Androidの制限により、LibrePodsを使用するにはより新しいバージョンのAndroidが必要です。

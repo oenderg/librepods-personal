@@ -220,9 +220,12 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Android gives health permissions only to an app with this filter or the alias below, see the activity -->
         <activity
-            android:name=".presentation.activities.PrivacyPolicyActivity"
-            android:exported="true">
+            android:name=".presentation.activities.HealthPermissionsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
@@ -231,7 +234,7 @@
         <activity-alias
             android:name="ViewPermissionUsageActivity"
             android:exported="true"
-            android:targetActivity=".presentation.activities.PrivacyPolicyActivity"
+            android:targetActivity=".presentation.activities.HealthPermissionsActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
