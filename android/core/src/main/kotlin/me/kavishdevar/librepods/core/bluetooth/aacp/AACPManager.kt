@@ -183,7 +183,7 @@ class AACPManager(private val device: AppleDevice) {
 
     fun setHeartRateEnabled(enabled: Boolean): Boolean = heartRateSession?.setEnabled(enabled) ?: false
 
-    private suspend fun sendDelayedInitPackets(expected: BluetoothSocket) {
+    private suspend fun sendDelayedInitPackets(expected: BluetoothSocket, handshake: HandshakeAnswers) {
         while (socket === expected && !expected.isConnected) {
             Log.i(TAG, "waiting for connection...")
             delay(500.milliseconds)
@@ -192,9 +192,21 @@ class AACPManager(private val device: AppleDevice) {
 
         Log.i(TAG, "initializing connection")
 
-        connectService4()
-        delay(200.milliseconds)
+        // The AirPods ignore what reaches them before they answered the handshake
+        var sends = 0
+        val sentAt = SystemClock.elapsedRealtime()
+        val answered = handshake.sendAndAwait {
+            if (socket === expected && expected.isConnected) {
+                if (sends++ > 0) Log.w(TAG, "No answer to the handshake after $HANDSHAKE_ANSWER_TIMEOUT, sending it again")
+                connectService4()
+            }
+        }
         if (socket !== expected || !expected.isConnected) return
+        if (answered) {
+            Log.i(TAG, "Handshake answered in ${SystemClock.elapsedRealtime() - sentAt} ms")
+        } else {
+            Log.w(TAG, "No answer to the handshake; going on without one")
+        }
         sendSourceFeatureCapabilities()
         delay(200.milliseconds)
         if (socket !== expected || !expected.isConnected) return
@@ -256,10 +268,12 @@ class AACPManager(private val device: AppleDevice) {
             heartRateSession?.close()
             heartRateSession = createHeartRateSession(newSocket)
 
+            // This socket's own, so an older socket's answer releases nothing
+            val handshake = HandshakeAnswers()
             initJob = CoroutineScope(Dispatchers.IO).launch {
-                sendDelayedInitPackets(newSocket)
+                sendDelayedInitPackets(newSocket, handshake)
                 delay(3.seconds) // just android stuff ig
-                sendDelayedInitPackets(newSocket)
+                sendDelayedInitPackets(newSocket, handshake)
             }
 
             readerJob = CoroutineScope(Dispatchers.IO).launch {
@@ -293,6 +307,7 @@ class AACPManager(private val device: AppleDevice) {
                                 answeredSocket = newSocket
                                 silentReconnects = 0
                             }
+                            if (isHandshakeAnswer(buffer, bytesRead)) handshake.received()
                             val data = buffer.copyOfRange(0, bytesRead)
                             try {
                                 processPacket(data)
@@ -503,6 +518,10 @@ class AACPManager(private val device: AppleDevice) {
             return false
         }
     }
+
+    private fun isHandshakeAnswer(buffer: ByteArray, length: Int): Boolean =
+        length >= 4 && buffer[0] == 0x01.toByte() && buffer[1] == 0x00.toByte() &&
+            buffer[2] == 0x04.toByte() && buffer[3] == 0x00.toByte()
 
     /** A report from the AirPods starts with `04 00 04 00`; handshake replies start with `01 00 04 00`. */
     private fun isReport(buffer: ByteArray, length: Int): Boolean =
