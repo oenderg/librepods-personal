@@ -75,6 +75,7 @@ internal class DemoAlerts(
     var platform: AlertPlatform
         get() = pretended
         set(new) {
+            if (new == pretended) return
             made?.clear()
             made = null
             pretended = new
