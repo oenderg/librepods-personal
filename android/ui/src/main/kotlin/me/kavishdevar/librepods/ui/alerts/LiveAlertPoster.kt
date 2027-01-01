@@ -282,7 +282,7 @@ internal class LiveAlertPoster(
         val name = context.getString(mode.label)
         val joined = TextUtils.concat(text, " · ", name)
         return when {
-            fitsOneLine(joined) -> joined
+            fitsOneLine(joined, besideCasePicture = alert is LiveAlert.CaseOpen) -> joined
             platform.mustNameMode() -> TextUtils.concat(text, "\n", name)
             else -> text
         }
@@ -308,12 +308,13 @@ internal class LiveAlertPoster(
     }
 
     /** Roughly: the room beside the app's icon and the picture, at the text size of a notification. */
-    private fun fitsOneLine(text: CharSequence): Boolean {
+    private fun fitsOneLine(text: CharSequence, besideCasePicture: Boolean): Boolean {
         val metrics = context.resources.displayMetrics
         val paint = Paint().apply {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextSizeSp, metrics)
         }
-        return paint.measureText(text.toString()) <= metrics.widthPixels - BesideTextDp * metrics.density
+        val beside = if (besideCasePicture) BesideCaseTextDp else BesideTextDp
+        return paint.measureText(text.toString()) <= metrics.widthPixels - beside * metrics.density
     }
 
     /** For the status bar and its chip, which have no picture: the mode, or that the case is meant. */
@@ -483,6 +484,8 @@ internal class LiveAlertPoster(
         const val CircledR = "\u24C7"
         const val TextSizeSp = 14f
         const val BesideTextDp = 185
+        /** The open case's picture is wider than the others. */
+        const val BesideCaseTextDp = 210
         const val UndoColor = 0xFF0A84FF.toInt()
 
         const val ImageKey = "la_image"
