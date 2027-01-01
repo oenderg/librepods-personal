@@ -152,6 +152,9 @@ sealed interface Screen: NavKey {
     data object HazeSettings: Screen
 
     @Serializable
+    data object ProxCardSettings: Screen
+
+    @Serializable
     data object ProxCardSizeAndPosition: Screen
 
     @Serializable

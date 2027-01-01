@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
 import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import android.os.Build
@@ -78,8 +79,14 @@ internal fun SettingsTab(
             setting = SettingSpecs.Overlays,
             value = stringResource(
                 when {
-                    app.showsLiveAlerts && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
-                    app.caseAlert == CaseAlert.Banner && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
+                    app.overlayStyle == OverlayStyle.IslandAndCard ->
+                        if (app.showsIslandOrCard && host.isGranted(AppPermission.DisplayOverApps)) {
+                            R.string.lpui_style_island
+                        } else {
+                            R.string.lpui_off
+                        }
+                    (app.showsLiveAlerts(host.alertPlatform) || app.caseAlert == CaseAlert.Banner) &&
+                        host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
                     else -> R.string.lpui_off
                 },
             ),
@@ -688,71 +695,87 @@ private fun IconPackDropdownRow(
 @Composable
 internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
+    val platform = state.host.alertPlatform
     fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
-    // The choice isn't there outside the demo yet: LibrePods only has the live alerts
-    val choosing = isAvailable(SettingSpecs.Style)
-    val island = choosing && app.overlayStyle == OverlayStyle.IslandAndCard
+    val island = app.overlayStyle == OverlayStyle.IslandAndCard
     SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
         OverlayStyleGroup(
             selected = app.overlayStyle,
             // Asked for once, under the choice, and only while something would be shown
-            askToDisplayOverApps = (app.showsIslandOrCard && !state.host.isGranted(AppPermission.DisplayOverApps)),
+            askToDisplayOverApps = app.showsIslandOrCard && !state.host.isGranted(AppPermission.DisplayOverApps),
             dark = dark,
             ask = { state.host.request(AppPermission.DisplayOverApps) },
         ) { change { copy(overlayStyle = it) } }
 
-        if (island) {
-            Group(title = stringResource(R.string.lpui_airpods)) {
-                IslandRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
-                Divider()
-                IslandRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
-                Divider()
-                NavRow(setting = SettingSpecs.CustomizeIsland, dark = dark, onClick = {})
+        // Under the choice, "Live Alerts" or "Island" here would only repeat it
+        SettingGroup(title = stringResource(R.string.lpui_airpods)) {
+            row(SettingSpecs.ConnectedAlert) {
+                if (island) {
+                    IslandRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
+                } else {
+                    AlertStyleRow(SettingSpecs.ConnectedAlert, app.connectedAlert, platform, dark) {
+                        change { copy(connectedAlert = it) }
+                    }
+                }
             }
-        } else {
-            // Under the choice, "Live Alerts" here would only repeat it
-            Group(title = stringResource(if (choosing) R.string.lpui_airpods else R.string.lpui_live_alerts)) {
-                AlertStyleRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
-                Divider()
-                SwitchRow(
-                    setting = SettingSpecs.AlertModeButtons,
-                    checked = app.listeningModeButtons,
-                    onCheckedChange = { on -> change { copy(listeningModeButtons = on) } },
-                    dark = dark,
-                )
-                Divider()
-                AlertStyleRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
-                Divider()
-                SwitchRow(
-                    setting = SettingSpecs.ModeChangeAlerts,
-                    checked = app.modeChangeAlerts,
-                    onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
-                    dark = dark,
-                )
-                Divider()
-                SwitchRow(
-                    setting = SettingSpecs.PillSymbols,
-                    checked = app.pillSymbols,
-                    onCheckedChange = { on -> change { copy(pillSymbols = on) } },
-                    dark = dark,
-                )
+            if (!island) {
+                row(SettingSpecs.AlertModeButtons) {
+                    SwitchRow(
+                        setting = SettingSpecs.AlertModeButtons,
+                        checked = app.listeningModeButtons,
+                        onCheckedChange = { on -> change { copy(listeningModeButtons = on) } },
+                        dark = dark,
+                    )
+                }
+            }
+            row(SettingSpecs.MovedAlert) {
+                if (island) {
+                    IslandRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
+                } else {
+                    AlertStyleRow(SettingSpecs.MovedAlert, app.movedAlert, platform, dark) { change { copy(movedAlert = it) } }
+                }
+            }
+            if (island) {
+                row(SettingSpecs.CustomizeIsland) {
+                    NavRow(setting = SettingSpecs.CustomizeIsland, dark = dark, onClick = state.host::customizeIsland)
+                }
+            } else {
+                row(SettingSpecs.ModeChangeAlerts) {
+                    SwitchRow(
+                        setting = SettingSpecs.ModeChangeAlerts,
+                        checked = app.modeChangeAlerts,
+                        onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
+                        dark = dark,
+                    )
+                }
+                row(SettingSpecs.PillSymbols) {
+                    SwitchRow(
+                        setting = SettingSpecs.PillSymbols,
+                        checked = app.pillSymbols,
+                        onCheckedChange = { on -> change { copy(pillSymbols = on) } },
+                        dark = dark,
+                    )
+                }
             }
         }
 
-        Group(title = stringResource(R.string.lpui_pop_up_card)) {
-            DropdownRow(
-                setting = SettingSpecs.CaseAlert,
-                selected = app.caseAlert,
-                options = CaseAlert.entries,
-                labelFor = { stringResource(if (island && it == CaseAlert.Banner) R.string.lpui_case_card_option else it.label) },
-                dark = dark,
-                isOn = app.caseAlert != CaseAlert.Off,
-                permission = AppPermission.LiveAlerts.takeUnless { island },
-                onSelect = { alert -> change { copy(caseAlert = alert) } },
-            )
+        SettingGroup(title = stringResource(R.string.lpui_pop_up_card)) {
+            row(SettingSpecs.CaseAlert) {
+                DropdownRow(
+                    setting = SettingSpecs.CaseAlert,
+                    selected = app.caseAlert,
+                    options = CaseAlert.entries,
+                    labelFor = { stringResource(if (island && it == CaseAlert.Banner) R.string.lpui_case_card_option else it.label) },
+                    dark = dark,
+                    isOn = app.caseAlert != CaseAlert.Off,
+                    permission = AppPermission.LiveAlerts.takeUnless { island },
+                    onSelect = { alert -> change { copy(caseAlert = alert) } },
+                )
+            }
             if (island) {
-                Divider()
-                NavRow(setting = SettingSpecs.CustomizeCard, dark = dark, onClick = {})
+                row(SettingSpecs.CustomizeCard) {
+                    NavRow(setting = SettingSpecs.CustomizeCard, dark = dark, onClick = state.host::customizeCard)
+                }
             }
         }
     }
@@ -822,15 +845,23 @@ private fun IslandRow(setting: SettingSpec, selected: AlertStyle, dark: Boolean,
 private val AppSettings.showsIslandOrCard: Boolean
     get() = connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || caseAlert != CaseAlert.Off
 
-private val AppSettings.showsLiveAlerts: Boolean
-    get() = connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || modeChangeAlerts
+private fun AppSettings.showsLiveAlerts(platform: AlertPlatform): Boolean =
+    connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || (modeChangeAlerts && platform.hasPills)
 
 @Composable
-private fun AlertStyleRow(setting: SettingSpec, selected: AlertStyle, dark: Boolean, onSelect: (AlertStyle) -> Unit) {
+private fun AlertStyleRow(
+    setting: SettingSpec,
+    selected: AlertStyle,
+    platform: AlertPlatform,
+    dark: Boolean,
+    onSelect: (AlertStyle) -> Unit,
+) {
+    // Without pills a saved one acts as a banner, which is what shows
+    val shown = if (!platform.hasPills && selected == AlertStyle.Pill) AlertStyle.Banner else selected
     DropdownRow(
         setting = setting,
-        selected = selected,
-        options = AlertStyle.entries,
+        selected = shown,
+        options = if (platform.hasPills) AlertStyle.entries else AlertStyle.entries - AlertStyle.Pill,
         labelFor = { stringResource(it.label) },
         dark = dark,
         isOn = selected != AlertStyle.Off,

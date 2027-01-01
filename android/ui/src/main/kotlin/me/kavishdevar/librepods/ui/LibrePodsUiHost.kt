@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 
 /** What the app around the shared screens provides besides the devices. */
 interface LibrePodsUiHost {
@@ -30,6 +31,15 @@ interface LibrePodsUiHost {
 
     /** Asks for [permission], or opens Android's settings for it if Android doesn't ask anymore. */
     fun request(permission: AppPermission) = Unit
+
+    /** What the phone makes of a live update, which decides what the alerts offer. */
+    val alertPlatform: AlertPlatform get() = AlertPlatform.current
+
+    /** Opens the pages for the look, size and position of the Island. The demo has none. */
+    fun customizeIsland() = Unit
+
+    /** Opens the pages for the look, size and position of the card. */
+    fun customizeCard() = Unit
 
     /** For the About page. */
     val appVersion: String

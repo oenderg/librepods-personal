@@ -2,6 +2,7 @@ package me.kavishdevar.librepods.services
 
 import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.OverlayStyle
 import me.kavishdevar.librepods.ui.alerts.AlertPreferences
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
 import me.kavishdevar.librepods.ui.alerts.CaseAlert
@@ -45,6 +46,15 @@ class SavedAlertSettingsTest {
     fun aSavedOffStaysOff() {
         prefs.edit().putString("case_alert", "Off").apply()
         assertEquals(CaseAlert.Off, saved().caseAlert)
+    }
+
+    @Test
+    fun liveAlertsDrawTheAlertsUntilTheOtherStyleIsChosen() {
+        // Also for someone who had the Island before it was replaced
+        prefs.edit().putBoolean(LibrePodsService.PREF_ISLAND, true).apply()
+        assertEquals(OverlayStyle.LiveAlerts, saved().overlayStyle)
+        prefs.edit().putString(AlertPreferences.Style, "IslandAndCard").apply()
+        assertEquals(OverlayStyle.IslandAndCard, saved().overlayStyle)
     }
 
     @Test

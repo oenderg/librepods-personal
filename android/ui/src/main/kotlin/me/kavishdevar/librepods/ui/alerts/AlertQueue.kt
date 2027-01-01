@@ -159,6 +159,16 @@ class AlertQueue(private val canSee: () -> Boolean = { true }) {
         return null
     }
 
+    /**
+     * Drops everything but the low battery warnings, which are shown the same way whatever the settings say. True if the
+     * showing alert is one of the dropped.
+     */
+    fun dropAllButWarnings(): Boolean {
+        next = null
+        val shown = showing?.shaped?.alert
+        return shown != null && shown !is LiveAlert.LowBattery
+    }
+
     fun clear() {
         showing = null
         next = null

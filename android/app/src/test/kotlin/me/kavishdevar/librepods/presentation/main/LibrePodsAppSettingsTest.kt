@@ -10,12 +10,14 @@ import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.data.app.DesignSystem
 import me.kavishdevar.librepods.data.app.IslandSettings
 import me.kavishdevar.librepods.data.app.NightTheme
+import me.kavishdevar.librepods.data.app.ProximityCardSettings
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.FakeAppData
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BleScanMode
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.OverlayStyle
 import me.kavishdevar.librepods.ui.QsTileBehavior
 import me.kavishdevar.librepods.ui.ThemeColorMode
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
@@ -124,6 +126,7 @@ class LibrePodsAppSettingsTest {
             Triple({ it.copy(caseAlert = CaseAlert.Off) }, "case_alert", "Off"),
             Triple({ it.copy(connectedAlert = AlertStyle.Off) }, "connected_alert", "Off"),
             Triple({ it.copy(pillSymbols = true) }, "alert_pill_symbols", true),
+            Triple({ it.copy(overlayStyle = OverlayStyle.IslandAndCard) }, "overlay_style", "IslandAndCard"),
             Triple({ it.copy(newDesign = false) }, "new_design", false),
         )
         for ((change, key, value) in changes) {
@@ -218,6 +221,7 @@ class LibrePodsAppSettingsTest {
             "qs_tile_cycle_modes" to 0x03,
             "island_enabled" to false,
             "proximity_card_enabled" to false,
+            "overlay_style" to "IslandAndCard",
             // Not part of it
             "takeover_non_media_session_audio" to true,
             "new_design" to false,
@@ -240,6 +244,7 @@ class LibrePodsAppSettingsTest {
                 bleScanMode = 2,
                 bleReportDelay = 730,
                 islandSettings = IslandSettings(offsetY = 99f),
+                proximityCardSettings = ProximityCardSettings(offsetY = 99f),
             ),
         )
         val settings = settings(prefs, data)

@@ -12,7 +12,10 @@ object AlertPreferences {
     private const val PillSymbols = "alert_pill_symbols"
     private const val Case = "case_alert"
 
-    val keys = listOf(Connected, ModeButtons, Moved, ModeChanges, PillSymbols, Case)
+    /** Who draws the alerts. */
+    const val Style = "overlay_style"
+
+    val keys = listOf(Connected, ModeButtons, Moved, ModeChanges, PillSymbols, Case, Style)
 
     /** [defaults] with what was saved. */
     fun read(prefs: SharedPreferences, defaults: AppSettings) = defaults.copy(
@@ -23,6 +26,7 @@ object AlertPreferences {
         pillSymbols = prefs.getBoolean(PillSymbols, defaults.pillSymbols),
         // "Card" was the Proximity Card, which the banner replaced
         caseAlert = if (prefs.getString(Case, null) == "Card") CaseAlert.Banner else prefs.choice(Case, defaults.caseAlert),
+        overlayStyle = prefs.choice(Style, defaults.overlayStyle),
     )
 
     /** Saves what changed from [before] to [after], and only that. */
@@ -33,6 +37,7 @@ object AlertPreferences {
         if (after.modeChangeAlerts != before.modeChangeAlerts) edit.putBoolean(ModeChanges, after.modeChangeAlerts)
         if (after.pillSymbols != before.pillSymbols) edit.putBoolean(PillSymbols, after.pillSymbols)
         if (after.caseAlert != before.caseAlert) edit.putString(Case, after.caseAlert.name)
+        if (after.overlayStyle != before.overlayStyle) edit.putString(Style, after.overlayStyle.name)
     }
 
     private inline fun <reified T : Enum<T>> SharedPreferences.choice(key: String, default: T) =

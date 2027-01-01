@@ -21,6 +21,7 @@ import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.alerts.AlertDevice
 import me.kavishdevar.librepods.ui.alerts.AlertForm
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 import me.kavishdevar.librepods.ui.alerts.CaseConnect
 import me.kavishdevar.librepods.ui.alerts.LiveAlert
 import me.kavishdevar.librepods.ui.alerts.LiveAlertIntents
@@ -166,7 +167,8 @@ internal class DemoAlerts(
             LiveAlerts.Outcome.Shown -> Unit
             LiveAlerts.Outcome.Waiting -> note("Waits for the showing one, or until a pill can be seen")
             LiveAlerts.Outcome.Dropped -> note("Dropped: screen off or locked, or the open case says it already")
-            LiveAlerts.Outcome.NotAllowed -> note("Notifications or live updates aren't allowed")
+            LiveAlerts.Outcome.NotAllowed ->
+                note(if (shaped.window == null) "Notifications or live updates aren't allowed" else "The demo has no Island or card")
         }
     }
 
@@ -175,7 +177,7 @@ internal class DemoAlerts(
         val withoutButtons = if (alert is LiveAlert.Connected) alert.copy(modes = null) else alert
         val bySetting = if (alert is LiveAlert.Connected && !current.listeningModeButtons) withoutButtons else alert
         return when (form) {
-            DemoForm.Settings -> current.shapeOf(alert)
+            DemoForm.Settings -> current.shapeOf(alert, AlertPlatform.current)
             DemoForm.Pill -> ShapedAlert(bySetting, AlertForm.Pill, current.pillSymbols)
             DemoForm.Banner -> ShapedAlert(withoutButtons, AlertForm.Banner, current.pillSymbols)
             DemoForm.BannerButtons -> ShapedAlert(alert, AlertForm.Banner, current.pillSymbols)

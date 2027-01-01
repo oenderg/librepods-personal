@@ -61,20 +61,12 @@ interface AppSettingsStore {
     fun reset()
 }
 
-private const val StyleKey = "overlay_style"
-
-/** Settings that don't do anything. Only the theme, the style and the live alerts, for the demo's test alerts, are saved. */
+/** Settings that don't do anything. Only the theme and the live alerts, for the demo's test alerts, are saved. */
 class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsStore {
     override var values by mutableStateOf(saved())
         private set
 
-    private fun saved() = AlertPreferences.read(
-        prefs,
-        AppSettings(themeMode = savedTheme(), actAsAppleDevice = true, overlayStyle = savedStyle()),
-    )
-
-    private fun savedStyle() =
-        OverlayStyle.entries.firstOrNull { it.name == prefs.getString(StyleKey, null) } ?: OverlayStyle.LiveAlerts
+    private fun saved() = AlertPreferences.read(prefs, AppSettings(themeMode = savedTheme(), actAsAppleDevice = true))
 
     private fun savedTheme(): ThemeColorMode {
         val key = prefs.getString("theme_color_mode", null)
@@ -92,7 +84,6 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         val edit = prefs.edit()
         if (values.themeMode != before.themeMode) edit.putString("theme_color_mode", values.themeMode.key)
         AlertPreferences.write(edit, before, values)
-        if (values.overlayStyle != before.overlayStyle) edit.putString(StyleKey, values.overlayStyle.name)
         edit.apply()
     }
 

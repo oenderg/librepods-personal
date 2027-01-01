@@ -149,6 +149,24 @@ class AlertQueueTest {
         assertEquals(connected.copy(modes = modes(ListeningMode.NoiseCancellation)), shown)
     }
 
+    @Test
+    fun aChangeOfTheDrawerDropsAllButLowBatteryWarnings() {
+        queue.offer(request(connected))
+        assertTrue(queue.dropAllButWarnings())
+        queue.finished()
+
+        queue.offer(request(low(LowPart.Case, 20)))
+        // Waits behind the warning, and goes
+        queue.offer(request(moved))
+        queue.offer(request(low(LowPart.AirPods, 20)))
+        assertFalse(queue.dropAllButWarnings())
+        assertEquals(low(LowPart.Case, 20), shown)
+        queue.finished()
+        assertEquals(low(LowPart.AirPods, 20), shown)
+        queue.finished()
+        assertNull(shown)
+    }
+
     private fun open(left: Int) = LiveAlert.CaseOpen(device, BatteryReading(left), BatteryReading(90), BatteryReading(80))
 
     @Test

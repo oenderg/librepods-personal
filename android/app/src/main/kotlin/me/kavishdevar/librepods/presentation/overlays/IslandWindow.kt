@@ -267,8 +267,12 @@ class IslandWindow(
 
     private fun updateWindowParams(state: IslandState) {
         if (composeView?.parent != null) {
-            val params = createLayoutParams(state)
-            windowManager.updateViewLayout(composeView, params)
+            // Also while "display over other apps" is being taken away
+            try {
+                windowManager.updateViewLayout(composeView, createLayoutParams(state))
+            } catch (e: Exception) {
+                Log.e("IslandWindow", "Error updating overlay view: $e")
+            }
         }
     }
 

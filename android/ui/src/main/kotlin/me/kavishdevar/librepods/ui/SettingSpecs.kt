@@ -814,8 +814,13 @@ object SettingSpecs {
         title = R.string.lpui_overlay_style,
         page = SubRoute.AppOverlays,
         keywords = R.string.lpui_overlay_style_keywords,
-        demoOnly = true,
     )
+
+    // Which of the rows below are there goes by the style
+    private val withLiveAlerts =
+        Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.LiveAlerts })
+    private val withIsland =
+        Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.IslandAndCard })
 
     val ConnectedAlert = setting(
         key = "connected_alert",
@@ -830,6 +835,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_alert_mode_buttons_description,
         keywords = R.string.lpui_alert_mode_buttons_keywords,
+        reveal = withLiveAlerts,
     )
     val MovedAlert = setting(
         key = "moved_alert",
@@ -845,6 +851,9 @@ object SettingSpecs {
         description = R.string.lpui_mode_change_alerts_description,
         keywords = R.string.lpui_mode_change_alerts_keywords,
         permission = AppPermission.LiveAlerts,
+        // It's a pill, which can't be seen before Android 16
+        offeredBy = { it.alertPlatform.hasPills },
+        reveal = withLiveAlerts,
     )
     val PillSymbols = setting(
         key = "alert_pill_symbols",
@@ -852,6 +861,9 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_pill_symbols_description,
         keywords = R.string.lpui_pill_symbols_keywords,
+        // Only Fluid Cloud has pictures in its pills
+        offeredBy = { it.alertPlatform.fluidCloud },
+        reveal = withLiveAlerts,
     )
     val CaseAlert = setting(
         key = "case_alert",
@@ -868,8 +880,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_customize_overlay_description,
         keywords = R.string.lpui_overlay_style_keywords,
-        demoOnly = true,
-        reveal = Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.IslandAndCard }),
+        reveal = withIsland,
     )
     val CustomizeCard = setting(
         key = "customize_card",
@@ -877,8 +888,7 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_customize_overlay_description,
         keywords = R.string.lpui_overlay_style_keywords,
-        demoOnly = true,
-        reveal = Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.IslandAndCard }),
+        reveal = withIsland,
     )
 
     // Quick Settings Tile

@@ -27,12 +27,16 @@ import me.kavishdevar.librepods.presentation.airpods.listeningModeOf
 import me.kavishdevar.librepods.presentation.airpods.listeningModeState
 import me.kavishdevar.librepods.presentation.airpods.toDeviceBattery
 import me.kavishdevar.librepods.presentation.airpods.toDeviceInfo
+import me.kavishdevar.librepods.presentation.overlays.AlertWindowActions
 import me.kavishdevar.librepods.receivers.LiveAlertReceiver
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.alerts.AlertDevice
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
+import me.kavishdevar.librepods.ui.alerts.AlertWindow
+import me.kavishdevar.librepods.ui.alerts.AlertWindows
 import me.kavishdevar.librepods.ui.alerts.LiveAlert
 import me.kavishdevar.librepods.ui.alerts.LiveAlertIntents
 import me.kavishdevar.librepods.ui.alerts.LiveAlerts
@@ -40,8 +44,9 @@ import me.kavishdevar.librepods.ui.alerts.LowPart
 import me.kavishdevar.librepods.ui.alerts.shapeOf
 
 /**
- * Turns what happens to the AirPods into the alerts around the camera. Can be called from any thread: everything runs
- * on the main one. Only decides what is said, never what happens with the AirPods.
+ * Turns what happens to the AirPods into the alerts around the camera, drawn as live updates or by the app's [windows].
+ * Can be called from any thread: everything runs on the main one. Only decides what is said, never what happens with the
+ * AirPods.
  */
 internal class LibrePodsAlerts(
     private val context: Context,
@@ -56,9 +61,10 @@ internal class LibrePodsAlerts(
     private val putInBringsAudio: (AppleDevice) -> Boolean,
     /** The Connect button of the case's banner. */
     private val connect: (AppleDevice) -> Unit,
-) : LiveAlertIntents {
+    windows: (AlertWindowActions) -> AlertWindows,
+) : LiveAlertIntents, AlertWindowActions {
     private val handler = Handler(Looper.getMainLooper())
-    private val alerts by lazy { LiveAlerts(context, this) }
+    private val alerts by lazy { LiveAlerts(context, this, AlertPlatform.current, windows(this)) }
 
     private val startedAt = SystemClock.elapsedRealtime()
 
@@ -91,7 +97,7 @@ internal class LibrePodsAlerts(
     private fun pair(device: AppleDevice) = pairs.getOrPut(device.macAddress) { AlertedPair(device, startedAt) }
 
     private fun show(alert: LiveAlert, stillTrue: () -> Boolean = { true }, onShown: () -> Unit = {}) {
-        val shaped = settings().shapeOf(alert) ?: return
+        val shaped = settings().shapeOf(alert, AlertPlatform.current) ?: return
         val outcome = alerts.show(shaped, stillTrue, onShown)
         Log.i(TAG, "${alert.javaClass.simpleName} alert: $outcome")
     }
@@ -136,7 +142,7 @@ internal class LibrePodsAlerts(
 
     private fun redrawCase(pair: AlertedPair) {
         val banner = pair.banner ?: return
-        settings().shapeOf(caseOpen(pair.device, pair.device.state.value, banner))?.let(alerts::updateCase)
+        settings().shapeOf(caseOpen(pair.device, pair.device.state.value, banner), AlertPlatform.current)?.let(alerts::updateCase)
     }
 
     /** Asks the rule about the case's banner again and does what changed: shows, redraws or closes it. */
@@ -277,23 +283,61 @@ internal class LibrePodsAlerts(
         show(LiveAlert.LowBattery(alertDevice(device), part, BatteryReading(level)), stillTrue, said)
     }
 
+    /** After a change of who draws the alerts, see [LiveAlerts.takeDown]. */
+    fun styleChanged() = onMain { alerts.takeDown() }
+
+    override fun device(id: String) = pairs[MacAddress(id)]?.device
+
+    override fun open(id: String) =
+        context.startActivity(MainActivity.airPodsIntent(context, MacAddress(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    override fun undoFromIsland(id: String) = onMain {
+        // An Island that stayed after its time isn't the showing alert
+        alerts.windowClosed(AlertWindow.Island)
+        takeBack(MacAddress(id))
+    }
+
+    override fun connectFromCard(id: String) = onMain {
+        pairs[MacAddress(id)]?.let(::pressedConnect)
+    }
+
+    override fun cardClosed(id: String) = onMain {
+        alerts.windowClosed(AlertWindow.Card)
+        pairs[MacAddress(id)]?.let(::swipedCase)
+    }
+
+    private fun pressedConnect(pair: AlertedPair) {
+        connect(pair.device)
+        pair.case.connect(SystemClock.elapsedRealtime())
+        updateCaseBanner(pair)
+        // The press shows at once
+        redrawCase(pair)
+    }
+
+    private fun swipedCase(pair: AlertedPair) {
+        pair.case.swiped()
+        updateCaseBanner(pair)
+    }
+
+    /** Undo. Taken back some other way in the meantime, there's nothing to do. */
+    private fun takeBack(mac: MacAddress) {
+        val pair = pairs[mac] ?: return
+        val undo = pair.undo ?: return
+        pair.undo = null
+        if (!handedOver(mac)) return
+        undo()
+        pair.connected.takenOver()
+        connected(pair.device, takenOver = true)
+    }
+
     /** A button of an alert. */
     fun onAction(intent: Intent) = onMain {
         val mac = MacAddress(intent.getStringExtra(EXTRA_DEVICE) ?: return@onMain)
         val pair = pairs[mac] ?: return@onMain
         when (intent.action) {
-            ACTION_CONNECT -> {
-                connect(pair.device)
-                pair.case.connect(SystemClock.elapsedRealtime())
-                updateCaseBanner(pair)
-                // The press shows at once
-                redrawCase(pair)
-            }
+            ACTION_CONNECT -> pressedConnect(pair)
 
-            ACTION_DISMISSED -> if (alerts.dismissed(intent.getIntExtra(EXTRA_NOTIFICATION, -1))) {
-                pair.case.swiped()
-                updateCaseBanner(pair)
-            }
+            ACTION_DISMISSED -> if (alerts.dismissed(intent.getIntExtra(EXTRA_NOTIFICATION, -1))) swipedCase(pair)
 
             ACTION_SET_MODE -> {
                 val mode = ListeningMode.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_MODE) } ?: return@onMain
@@ -301,15 +345,8 @@ internal class LibrePodsAlerts(
             }
 
             ACTION_UNDO -> {
-                val undo = pair.undo
-                pair.undo = null
                 alerts.dismiss()
-                // Taken back some other way in the meantime, there's nothing to do
-                if (undo != null && handedOver(mac)) {
-                    undo()
-                    pair.connected.takenOver()
-                    connected(pair.device, takenOver = true)
-                }
+                takeBack(mac)
             }
         }
     }

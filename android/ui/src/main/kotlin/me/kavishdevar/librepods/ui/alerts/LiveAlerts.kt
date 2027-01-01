@@ -17,14 +17,32 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import me.kavishdevar.librepods.ui.ListeningModeState
 
+/** The app's own windows, which draw the alerts that have an [AlertWindow]. */
+interface AlertWindows {
+    /** Whether they may be drawn over other apps. */
+    val allowed: Boolean
+
+    /** Opens the window of [shaped], or with [inPlace] changes the one that is showing. */
+    fun show(shaped: ShapedAlert, inPlace: Boolean)
+
+    /** Takes [window] down, if it's there. */
+    fun close(window: AlertWindow)
+}
+
 /**
- * Shows the alerts, one at a time. Use one instance, from the main thread only.
+ * Shows the alerts, one at a time, as live updates or in the app's [windows]. Use one instance, from the main thread
+ * only.
  *
  * A pill shows only with the screen on and unlocked, upright and with the status bar visible. A low battery warning
  * that comes at another time is kept and checked again, so that none is lost. The other alerts are dropped with the
  * screen off.
  */
-class LiveAlerts(context: Context, intents: LiveAlertIntents) {
+class LiveAlerts(
+    context: Context,
+    intents: LiveAlertIntents,
+    platform: AlertPlatform = AlertPlatform.current,
+    private val windows: AlertWindows? = null,
+) {
     enum class Outcome {
         Shown,
 
@@ -34,19 +52,18 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         /** The screen is off, for the open case locked, or the open case's banner says it already. */
         Dropped,
 
-        /** Notifications or live updates aren't allowed. */
+        /** Notifications or live updates aren't allowed, or for a window, drawing over other apps. */
         NotAllowed,
     }
 
     private val context = context.applicationContext
-    private val poster = LiveAlertPoster(this.context, intents)
+    private val poster = LiveAlertPoster(this.context, intents, platform)
+
+    /** The window that draws the showing alert, null while it's a live update. */
+    private var window: AlertWindow? = null
     private val queue = AlertQueue(canSee = { isSeen })
     private val handler = Handler(Looper.getMainLooper())
-    private val end = Runnable {
-        poster.cancel()
-        queue.finished()?.let(::post)
-        checkHeld()
-    }
+    private val end = Runnable { finish(timedOut = true) }
 
     // Knows the status bar's place without a window of its own
     private val windowContext by lazy {
@@ -77,9 +94,11 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || notifications.canPostPromotedNotifications()
     }
 
+    private fun canShow(shaped: ShapedAlert) = if (shaped.window == null) canShow() else windows?.allowed == true
+
     /** [onShown] is called once it's actually shown, which for a warning that waits can be much later. */
     fun show(shaped: ShapedAlert, stillTrue: () -> Boolean = { true }, onShown: () -> Unit = {}): Outcome {
-        if (!canShow()) return Outcome.NotAllowed
+        if (!canShow(shaped)) return Outcome.NotAllowed
         val isLow = shaped.alert is LiveAlert.LowBattery
         // The open case says it already
         if ((shaped.alert is LiveAlert.Connected || shaped.alert is LiveAlert.ModeChanged) && queue.hasCase(shaped.alert.device.id)) {
@@ -116,9 +135,26 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
      * showing anymore.
      */
     fun dismissed(notification: Int): Boolean {
-        if (notification != poster.showingId || queue.showing == null) return false
+        if (window != null || notification != poster.showingId || queue.showing == null) return false
         dismiss()
         return true
+    }
+
+    /** The user closed [closed]. False if it isn't showing an alert anymore, such as an Island that stayed. */
+    fun windowClosed(closed: AlertWindow): Boolean {
+        if (window != closed) return false
+        dismiss()
+        return true
+    }
+
+    /**
+     * After a change of who draws the alerts: what is there is taken down. Low battery warnings stay, which are the
+     * same either way.
+     */
+    fun takeDown() {
+        if (queue.dropAllButWarnings()) dismiss()
+        // An Island can stay after its alert is over
+        AlertWindow.entries.forEach { windows?.close(it) }
     }
 
     /** Takes back a listening mode change that turned out to come from an AirPod going in or out. */
@@ -129,7 +165,19 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
     /** Ends the showing alert, such as after its Undo button. Waiting ones follow. */
     fun dismiss() {
         handler.removeCallbacks(end)
-        end.run()
+        finish(timedOut = false)
+    }
+
+    private fun finish(timedOut: Boolean) {
+        when (window) {
+            null -> poster.cancel()
+            // It closes by its own timer, or stays as the compact one
+            AlertWindow.Island -> if (!timedOut) windows?.close(AlertWindow.Island)
+            AlertWindow.Card -> windows?.close(AlertWindow.Card)
+        }
+        window = null
+        queue.finished()?.let(::post)
+        checkHeld()
     }
 
     /** Takes everything down, for when the app stops. */
@@ -137,6 +185,8 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
         handler.removeCallbacks(end)
         queue.clear()
         poster.cancel()
+        AlertWindow.entries.forEach { windows?.close(it) }
+        window = null
         checkHeld()
     }
 
@@ -168,7 +218,15 @@ class LiveAlerts(context: Context, intents: LiveAlertIntents) {
 
     private fun post(post: AlertPost) {
         val shaped = post.request.shaped
-        poster.post(shaped, post.inPlace)
+        val before = window
+        window = shaped.window
+        if (before != null && before != shaped.window) windows?.close(before)
+        if (shaped.window == null) {
+            poster.post(shaped, post.inPlace)
+        } else {
+            poster.cancel()
+            windows?.show(shaped, post.inPlace)
+        }
         // A redraw of the open case doesn't give it more time
         if (!(post.inPlace && shaped.alert is LiveAlert.CaseOpen)) {
             handler.removeCallbacks(end)

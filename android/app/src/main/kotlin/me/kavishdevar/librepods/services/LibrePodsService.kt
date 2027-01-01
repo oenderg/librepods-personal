@@ -97,9 +97,12 @@ import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.presentation.overlays.IslandType
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
+import me.kavishdevar.librepods.presentation.overlays.LibrePodsAlertWindows
+import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.presentation.widgets.BatteryWidget
 import me.kavishdevar.librepods.presentation.widgets.NoiseControlWidget
 import me.kavishdevar.librepods.ui.AppSettings
+import me.kavishdevar.librepods.ui.alerts.AlertPreferences
 import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import me.kavishdevar.librepods.ui.alerts.LowPart
 import me.kavishdevar.librepods.utils.ACTION_INJECT_COLOROS_BATTERY
@@ -244,6 +247,11 @@ class LibrePodsService: Service() {
 
     private val alertPrefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
+    // Kept here: the preferences hold their listeners weakly
+    private val alertPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == AlertPreferences.Style) alerts?.styleChanged()
+    }
+
     /** Null while the service is off. */
     internal var alerts: LibrePodsAlerts? = null
         private set
@@ -284,6 +292,10 @@ class LibrePodsService: Service() {
 
     private val islandWindow: IslandWindow by lazy {
         (application as LibrePodsApplication).islandWindow
+    }
+
+    private val proximityCardWindow: ProximityCardWindow by lazy {
+        (application as LibrePodsApplication).proximityCardWindow
     }
 
 
@@ -1184,7 +1196,11 @@ class LibrePodsService: Service() {
             shared = { sharesThem(it.state.value.connectedDevices.map { peer -> peer.macAddress.value }, getLocalBluetoothMac()) },
             putInBringsAudio = ::putInBringsAudio,
             connect = ::userConnects,
+            windows = { actions ->
+                LibrePodsAlertWindows(this, islandWindow, proximityCardWindow, actions)
+            },
         )
+        alertPrefs.registerOnSharedPreferenceChangeListener(alertPrefsListener)
         _running.value = this
 
         ExternalHrm.attach(::getLocalBluetoothMac) { devices.value.values }
@@ -1360,6 +1376,7 @@ class LibrePodsService: Service() {
         closeAudioProfileProxies()
         bleManager.stop()
         devices.value.values.filterIsInstance<AppleDevice>().forEach { it.closeAacp() }
+        alertPrefs.unregisterOnSharedPreferenceChangeListener(alertPrefsListener)
         alerts?.clear()
         alerts = null
         serviceCoroutineScope.cancel("Service stopped")
@@ -3055,6 +3072,8 @@ class LibrePodsService: Service() {
                             Log.d(TAG, "updating island window")
                             islandWindow.updateBattery(state.battery.lowestAirPod() ?: 0)
                         }
+
+                        if (proximityCardWindow.isVisible) proximityCardWindow.updateBatteries(state.battery)
 
                         updateDeviceNotification(device = device)
 

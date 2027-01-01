@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.ui.alerts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import me.kavishdevar.librepods.ui.DeviceBattery
+import me.kavishdevar.librepods.ui.OverlayStyle
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.isUnknown
@@ -10,6 +11,7 @@ import me.kavishdevar.librepods.ui.podsCombined
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.R
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -95,14 +97,28 @@ enum class CaseAlert(@param:StringRes val label: Int) {
 
 enum class AlertForm { Pill, Banner }
 
-/** An [alert] in the form it appears in. With [symbols], its pill has symbols instead of pictures. */
-data class ShapedAlert(val alert: LiveAlert, val form: AlertForm, val symbols: Boolean = false) {
+/**
+ * The app's own windows over other apps, which draw some alerts in place of a live update. A pill is the compact
+ * Island, a banner the expanded one.
+ */
+enum class AlertWindow { Island, Card }
+
+/**
+ * An [alert] in the form it appears in. With [symbols], its pill has symbols instead of pictures. With a [window], that
+ * draws it instead of a live update.
+ */
+data class ShapedAlert(
+    val alert: LiveAlert,
+    val form: AlertForm,
+    val symbols: Boolean = false,
+    val window: AlertWindow? = null,
+) {
     /** The listening modes offered as buttons, empty for none. */
     val buttons get() = alert.modeState?.modes.orEmpty()
 
     /** How long it stays, unless something replaces it. A pill opened by a tap goes with it. */
     val duration: Duration
-        get() = when (form) {
+        get() = if (window == AlertWindow.Island) IslandTime else when (form) {
             AlertForm.Pill -> when (alert) {
                 is LiveAlert.Connected -> 4.seconds
                 is LiveAlert.ModeChanged -> 3.seconds
@@ -113,12 +129,16 @@ data class ShapedAlert(val alert: LiveAlert, val form: AlertForm, val symbols: B
                 is LiveAlert.Connected -> if (alert.modes == null) 4.seconds else 6.seconds
                 is LiveAlert.ModeChanged -> 6.seconds
                 is LiveAlert.Moved -> 8.seconds
-                is LiveAlert.LowBattery -> 4.seconds
+                // As long as its pill, whose chip it leaves behind
+                is LiveAlert.LowBattery -> 8.seconds
                 is LiveAlert.CaseOpen -> CaseTimeout
             }
         }
 
     private companion object {
+        /** The Island closes by its own timer, this long after it opens or was last touched. */
+        val IslandTime = 4500.milliseconds
+
         /** In case the lid closing is never seen. */
         val CaseTimeout = 2.minutes
     }
@@ -140,24 +160,45 @@ internal fun LiveAlert.withModes(modes: ListeningModeState): LiveAlert = when (t
 }
 
 /**
- * How these settings show [alert], null if they don't. Low battery is always a pill: whether it's shown at all is the
- * charging notifications' setting.
+ * How these settings show [alert] on [platform], null if they don't. Whether a low battery warning is shown at all is
+ * the charging notifications' setting. It's a live alert in both styles.
  */
-fun AppSettings.shapeOf(alert: LiveAlert): ShapedAlert? {
+fun AppSettings.shapeOf(alert: LiveAlert, platform: AlertPlatform): ShapedAlert? {
+    if (overlayStyle == OverlayStyle.IslandAndCard && alert !is LiveAlert.LowBattery) return windowShapeOf(alert)
     fun shaped(form: AlertForm, shown: LiveAlert = alert) = ShapedAlert(shown, form, symbols = pillSymbols)
     fun shaped(style: AlertStyle, shown: LiveAlert) = when (style) {
         AlertStyle.Off -> null
-        AlertStyle.Pill -> shaped(AlertForm.Pill, shown)
+        // A saved pill acts as a banner where nobody would see it
+        AlertStyle.Pill -> shaped(if (platform.hasPills) AlertForm.Pill else AlertForm.Banner, shown)
         AlertStyle.Banner -> shaped(AlertForm.Banner, shown)
     }
     return when (alert) {
         is LiveAlert.Connected ->
             shaped(connectedAlert, if (listeningModeButtons) alert else alert.copy(modes = null))
         is LiveAlert.Moved -> shaped(movedAlert, alert)
-        is LiveAlert.ModeChanged -> shaped(AlertForm.Pill).takeIf { modeChangeAlerts }
-        is LiveAlert.LowBattery -> shaped(AlertForm.Pill)
+        is LiveAlert.ModeChanged -> shaped(AlertForm.Pill).takeIf { modeChangeAlerts && platform.hasPills }
+        // Without Fluid Cloud a pill is a small chip, too little for a warning
+        is LiveAlert.LowBattery -> shaped(if (platform.fluidCloud) AlertForm.Pill else AlertForm.Banner)
         is LiveAlert.CaseOpen ->
             shaped(AlertForm.Banner, if (listeningModeButtons) alert else alert.copy(modes = null))
                 .takeIf { caseAlert == CaseAlert.Banner }
+    }
+}
+
+/** With the Island and the card. They have no alert of their own for a mode changed on the AirPods. */
+private fun AppSettings.windowShapeOf(alert: LiveAlert): ShapedAlert? {
+    fun island(style: AlertStyle) = when (style) {
+        AlertStyle.Off -> null
+        AlertStyle.Pill -> ShapedAlert(alert, AlertForm.Pill, window = AlertWindow.Island)
+        AlertStyle.Banner -> ShapedAlert(alert, AlertForm.Banner, window = AlertWindow.Island)
+    }
+    return when (alert) {
+        is LiveAlert.Connected -> island(connectedAlert)
+        is LiveAlert.Moved -> island(movedAlert)
+        // The card has no listening mode buttons
+        is LiveAlert.CaseOpen ->
+            ShapedAlert(alert.copy(modes = null), AlertForm.Banner, window = AlertWindow.Card)
+                .takeIf { caseAlert == CaseAlert.Banner }
+        is LiveAlert.ModeChanged, is LiveAlert.LowBattery -> null
     }
 }

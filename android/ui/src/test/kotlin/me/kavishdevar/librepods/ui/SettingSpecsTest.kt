@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -144,6 +145,31 @@ class SettingSpecsTest {
         assertTrue(SettingSpecs.FollowMaterialColors.isShown(state, null))
     }
 
+    @Test
+    fun aRowOfTheOtherStyleLeadsToTheStyle() {
+        val state = LibrePodsUiState(fakePreferences(), FakeHost(), app = SimulatedAppSettings(fakePreferences()))
+        val liveOnly = listOf(SettingSpecs.AlertModeButtons, SettingSpecs.ModeChangeAlerts, SettingSpecs.PillSymbols)
+        val islandOnly = listOf(SettingSpecs.CustomizeIsland, SettingSpecs.CustomizeCard)
+        fun shown(settings: List<SettingSpec>) = settings.map { it.isShown(state, null) }
+
+        assertEquals(listOf(true, true, true), shown(liveOnly))
+        assertEquals(listOf(false, false), shown(islandOnly))
+        state.app.update { it.copy(overlayStyle = OverlayStyle.IslandAndCard) }
+        assertEquals(listOf(false, false, false), shown(liveOnly))
+        assertEquals(listOf(true, true), shown(islandOnly))
+        (liveOnly + islandOnly).forEach { assertEquals(SettingSpecs.Style, it.reveal?.by?.invoke()) }
+    }
+
+    @Test
+    fun whatNeedsFluidCloudOrPillsIsLeftOutWithout() {
+        fun missingOn(platform: AlertPlatform) =
+            keys(offered(FakeHost(), fullDevice) - offered(FakeHost(alertPlatform = platform), fullDevice))
+
+        assertEquals(setOf("alert_pill_symbols"), missingOn(AlertPlatform(fluidCloud = false, sdk = 36)))
+        assertEquals(setOf("alert_pill_symbols", "mode_change_alerts"), missingOn(AlertPlatform(fluidCloud = false, sdk = 35)))
+        assertEquals(emptySet<String>(), missingOn(AlertPlatform(fluidCloud = true, sdk = 35)))
+    }
+
     // Availability
 
     @Test
@@ -159,8 +185,6 @@ class SettingSpecsTest {
                 "hearing_assistance",
                 "ui_experiments", "show_hero_switcher", "tabler_airpods_solid_tips",
                 "show_volume_slider",
-                // The Island and the card aren't back in LibrePods yet
-                "overlay_style", "customize_island", "customize_card",
             ),
             keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)),
         )

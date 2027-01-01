@@ -27,7 +27,11 @@ import org.json.JSONObject
  *
  * Every new alert gets a new notification ID: ColorOS keeps the old layout's size for a reused one.
  */
-internal class LiveAlertPoster(private val context: Context, private val intents: LiveAlertIntents) {
+internal class LiveAlertPoster(
+    private val context: Context,
+    private val intents: LiveAlertIntents,
+    private val platform: AlertPlatform,
+) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private var id = 0
 

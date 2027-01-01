@@ -314,6 +314,9 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = PredictiveBack.change(app, enabled, activity)
 
+        override fun customizeIsland() = open(Screen.IslandSettings)
+        override fun customizeCard() = open(Screen.ProxCardSettings)
+
         override fun isGranted(permission: AppPermission) = permissions.granted.has(permission)
         override fun request(permission: AppPermission) = permissions.request(permission)
 

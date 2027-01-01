@@ -3,6 +3,7 @@ package me.kavishdevar.librepods.ui
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 import java.io.File
 import java.lang.reflect.Proxy
 import javax.xml.parsers.DocumentBuilderFactory
@@ -19,11 +20,15 @@ internal val englishStrings: Map<Int, String> by lazy {
     }
 }
 
+/** The owner's phone, where the alerts are drawn as the Fluid Cloud. */
+internal val colorOs = AlertPlatform(fluidCloud = true, sdk = 37)
+
 internal val demoTools = DemoTools(onBatteryTap = { _, _ -> }, experiments = { _, _ -> }, settings = emptyList())
 
 internal class FakeHost(
     override val demoTools: DemoTools? = null,
     private val rows: (Page) -> List<HostRowGroup>? = { null },
+    override val alertPlatform: AlertPlatform = colorOs,
 ) : LibrePodsUiHost {
     override val appVersion = "1.0"
     override val hasOldDesign get() = demoTools == null

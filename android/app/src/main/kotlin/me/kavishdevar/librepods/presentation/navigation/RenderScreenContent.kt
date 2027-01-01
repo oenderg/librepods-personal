@@ -52,6 +52,7 @@ import me.kavishdevar.librepods.presentation.screens.settings.island.IslandExpan
 import me.kavishdevar.librepods.presentation.screens.settings.island.IslandExpandedSizeAndPositionRoute
 import me.kavishdevar.librepods.presentation.screens.settings.island.IslandSettingsRoute
 import me.kavishdevar.librepods.presentation.screens.settings.proxcard.ProximityCardCustomizeRoute
+import me.kavishdevar.librepods.presentation.screens.settings.proxcard.ProximityCardSettingsScreen
 import me.kavishdevar.librepods.presentation.screens.settings.proxcard.ProximityCardSizeAndPositionRoute
 import me.kavishdevar.librepods.presentation.viewmodel.AppSettingsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
@@ -553,6 +554,12 @@ fun RenderScreenContent(
                 navigateBack = navigateBack
             )
         }
+
+        Screen.ProxCardSettings -> ProximityCardSettingsScreen(
+            navigateBack = navigateBack,
+            navigateToSizeAndPosition = { navigate(Screen.ProxCardSizeAndPosition) },
+            navigateToCustomize = { navigate(Screen.ProxCardCustomize) }
+        )
 
         Screen.ProxCardSizeAndPosition -> {
             val factory = viewModelFactory {
