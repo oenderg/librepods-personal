@@ -38,6 +38,13 @@ class SettingSpecsTest {
     // Definitions
 
     @Test
+    fun searchFindsIconPackOnAppearance() {
+        val found = entries().find("icon pack").first()
+        assertEquals(SettingSpecs.IconPack, found)
+        assertEquals(SubRoute.AppAppearance, found.page)
+    }
+
+    @Test
     fun keysAreUnique() {
         val twice = SettingSpecs.all.groupBy { it.key }.filterValues { it.size > 1 }.keys
         assertEquals(emptySet<String>(), twice)

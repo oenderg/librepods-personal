@@ -601,7 +601,7 @@ object SettingSpecs {
     val IconPack = setting(
         key = "icon_pack",
         title = R.string.lpui_icon_pack,
-        page = MainTab.Settings,
+        page = SubRoute.AppAppearance,
         keywords = R.string.lpui_icon_pack_keywords,
     )
     val Overlays = link(

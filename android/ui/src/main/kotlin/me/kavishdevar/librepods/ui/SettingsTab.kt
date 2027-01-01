@@ -79,14 +79,6 @@ internal fun SettingsTab(
     Group {
         NavRow(SettingSpecs.Appearance, dark)
         Divider()
-        SettingSlot(SettingSpecs.IconPack, dark) {
-            IconPackDropdownRow(
-                selected = state.iconPack,
-                dark = dark,
-                onSelect = { state.selectIconPack(it) },
-            )
-        }
-        Divider()
         NavRow(
             setting = SettingSpecs.Overlays,
             value = stringResource(
@@ -99,8 +91,6 @@ internal fun SettingsTab(
             dark = dark,
         )
     }
-
-    IconPackStyleGroup(state = state, dark = dark)
 
     // Interaction
     Group(title = stringResource(R.string.lpui_interaction)) {
@@ -425,11 +415,13 @@ internal fun AppAppearanceSubPage(state: LibrePodsUiState, dark: Boolean) {
                 dark = dark,
             )
             Divider()
-            IconPackDropdownRow(
-                selected = state.iconPack,
-                dark = dark,
-                onSelect = { state.selectIconPack(it) },
-            )
+            SettingSlot(SettingSpecs.IconPack, dark) {
+                IconPackDropdownRow(
+                    selected = state.iconPack,
+                    dark = dark,
+                    onSelect = { state.selectIconPack(it) },
+                )
+            }
         }
 
         IconPackStyleGroup(state = state, dark = dark)
