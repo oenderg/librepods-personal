@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.ui.LibrePodsSubPage
@@ -26,6 +28,9 @@ class SubPageActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         val ui = (application as LibrePodsApplication).sharedUi
         setContent {
+            // Switched off on this page: the previous design shows behind it
+            val newDesign by rememberNewDesign()
+            LaunchedEffect(newDesign) { if (!newDesign) finish() }
             val devices = ui.airPods.state.collectAsStateWithLifecycle()
             LibrePodsSubPage(
                 page = OpenPage(route, intent.getStringExtra(EXTRA_DEVICE)),
