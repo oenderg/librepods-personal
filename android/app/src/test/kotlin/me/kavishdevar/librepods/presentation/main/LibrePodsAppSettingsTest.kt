@@ -214,12 +214,12 @@ class LibrePodsAppSettingsTest {
         hook.isOn = true
         val prefs = FakePreferences(
             "notification_mode_buttons" to false,
-            "takeover_non_media_session_audio" to true,
             "qs_tile_behavior" to "cycle_all",
             "qs_tile_cycle_modes" to 0x03,
             "island_enabled" to false,
             "proximity_card_enabled" to false,
             // Not part of it
+            "takeover_non_media_session_audio" to true,
             "new_design" to false,
             "new_airpods_page" to true,
             "bypass_device_check.v2" to true,
@@ -247,6 +247,7 @@ class LibrePodsAppSettingsTest {
         runCurrent()
         assertEquals(
             mapOf<String, Any>(
+                "takeover_non_media_session_audio" to true,
                 "new_design" to false,
                 "new_airpods_page" to true,
                 "bypass_device_check.v2" to true,
@@ -257,7 +258,7 @@ class LibrePodsAppSettingsTest {
         assertEquals(oldLook, data.settings)
         assertTrue(hook.isOn)
         assertEquals(
-            AppSettings(actAsAppleDevice = true, newDesign = false),
+            AppSettings(actAsAppleDevice = true, newDesign = false, takeoverNonMediaSession = true),
             settings.values,
         )
     }

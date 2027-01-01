@@ -129,13 +129,13 @@ internal class LibrePodsAppSettings(
     }
 
     /**
-     * Also resets how the Island looks, and the old design's Debug Mode. The colors and fonts of the old design stay: they still
-     * use them, and the new design has nothing to set them again.
+     * Also resets how the Island looks, and the old design's Debug Mode. The colors and fonts of the old design stay:
+     * they still use them, and the new design has nothing to set them again. So does the switch for games and social
+     * apps, which is on a page of the AirPods.
      */
     override fun reset() {
         prefs.edit {
             remove(LibrePodsService.PREF_NOTIFICATION_MODE_BUTTONS)
-            remove(MediaController.PREF_TAKEOVER_NON_MEDIA_SESSION_AUDIO)
             remove(AirPodsQSService.PREF_QS_TILE_BEHAVIOR)
             remove(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES)
             remove(LibrePodsService.PREF_ISLAND)

@@ -42,7 +42,10 @@ interface AppSettingsStore {
 
     fun update(change: (AppSettings) -> AppSettings)
 
-    /** Back to the defaults, except for [AppSettings.actAsAppleDevice] and [AppSettings.newDesign]. */
+    /**
+     * Back to the defaults, except for [AppSettings.actAsAppleDevice], [AppSettings.newDesign] and
+     * [AppSettings.takeoverNonMediaSession], which is among the settings of the AirPods.
+     */
     fun reset()
 }
 
@@ -72,5 +75,11 @@ class SimulatedAppSettings(private val prefs: SharedPreferences) : AppSettingsSt
         edit.apply()
     }
 
-    override fun reset() = update { AppSettings(actAsAppleDevice = it.actAsAppleDevice, newDesign = it.newDesign) }
+    override fun reset() = update {
+        AppSettings(
+            actAsAppleDevice = it.actAsAppleDevice,
+            newDesign = it.newDesign,
+            takeoverNonMediaSession = it.takeoverNonMediaSession,
+        )
+    }
 }
