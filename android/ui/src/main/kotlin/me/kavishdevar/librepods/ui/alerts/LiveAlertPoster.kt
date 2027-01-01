@@ -7,21 +7,30 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Paint
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.text.style.TtsSpan
 import android.util.TypedValue
+import android.view.accessibility.AccessibilityManager
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.toArgb
 import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.IosRed
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.LpDeviceIcons
 import me.kavishdevar.librepods.ui.R
+import me.kavishdevar.librepods.ui.isLow
 import me.kavishdevar.librepods.ui.isUnknown
 import org.json.JSONArray
 import org.json.JSONObject
@@ -196,7 +205,7 @@ internal class LiveAlertPoster(
         }
 
         val line = listOfNotNull(content.caption, content.percent).joinToString(" · ")
-        val words: CharSequence = if (platform.fluidCloud) line else plainText(shaped, line)
+        val words: CharSequence = if (platform.fluidCloud) line else plainText(shaped, content.caption, content.percent)
         val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
             .setSmallIcon(intents.smallIcon)
             .setContentTitle(content.title)
@@ -269,12 +278,21 @@ internal class LiveAlertPoster(
     }
 
     /**
-     * The text without Fluid Cloud, starting from [line]: the levels of the open case, which its card shows on ColorOS,
-     * and the active listening mode, which the buttons there show.
+     * The text without Fluid Cloud: [caption] and [percent] as on ColorOS, but with the levels of the open case, which
+     * its card shows there, and the active listening mode, which the buttons there show. Levels stand out.
      */
-    private fun plainText(shaped: ShapedAlert, line: String): CharSequence {
+    private fun plainText(shaped: ShapedAlert, caption: String, percent: String?): CharSequence {
         val alert = shaped.alert
-        var text: CharSequence = line
+        val reading = when (alert) {
+            is LiveAlert.Connected -> alert.battery
+            is LiveAlert.LowBattery -> alert.battery
+            else -> null
+        }
+        var text: CharSequence = if (percent != null && reading != null) {
+            TextUtils.concat(caption, " · ", level(reading))
+        } else {
+            listOfNotNull(caption, percent).joinToString(" · ")
+        }
         if (alert is LiveAlert.CaseOpen) {
             text = if (alert.connect == CaseConnect.Connecting) context.getString(CaseConnect.Connecting.label) else caseText(alert)
         }
@@ -292,29 +310,57 @@ internal class LiveAlertPoster(
         val parts = alert.levels().mapNotNull { (part, reading) ->
             if (reading == null) return@mapNotNull null
             val label: CharSequence = when (part) {
-                // A circled letter, which screen readers hear as the word
-                CasePart.Left -> spoken(CircledL, context.getString(R.string.lpui_left))
-                CasePart.Right -> spoken(CircledR, context.getString(R.string.lpui_right))
+                CasePart.Left -> side(CircledL, R.string.lpui_left)
+                CasePart.Right -> side(CircledR, R.string.lpui_right)
                 CasePart.AirPods -> context.getString(R.string.lpui_airpods)
                 CasePart.Case -> context.getString(R.string.lpui_case)
             }
-            TextUtils.concat(label, " ", context.getString(R.string.lpui_alert_percent, reading.percent))
+            TextUtils.concat(label, " ", level(reading))
         }
         return parts.reduceOrNull { all, part -> TextUtils.concat(all, "  ", part) } ?: ""
     }
 
-    private fun spoken(symbol: String, word: String) = SpannableString(symbol).apply {
-        setSpan(TtsSpan.TextBuilder(word).build(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    /** A level in a text: bold, and red when it's low, where Android keeps that. */
+    private fun level(reading: BatteryReading): CharSequence {
+        val percent = context.getString(R.string.lpui_alert_percent, reading.percent)
+        if (!platform.stylesText) return percent
+        val text = SpannableString(percent)
+        fun style(span: Any) = text.setSpan(span, 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        style(StyleSpan(Typeface.BOLD))
+        if (!reading.isLow) return text
+        // Android 17 drops own colors, and picks the shade of its red for a light or dark card
+        val semantic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            platform.sdk >= Build.VERSION_CODES.CINNAMON_BUN
+        style(
+            if (semantic) {
+                Notification.createSemanticStyleAnnotation(Notification.SEMANTIC_STYLE_DANGER)
+            } else {
+                // Android 16 adjusts its contrast
+                ForegroundColorSpan(IosRed.toArgb())
+            },
+        )
+        return text
+    }
+
+    /** A circled letter, which screen readers hear as the [word]. */
+    private fun side(symbol: String, @StringRes word: Int): CharSequence {
+        val spoken = context.getString(word)
+        // Android 17 drops the span that says so, which leaves a screen reader the word itself
+        val reader = context.getSystemService(AccessibilityManager::class.java)
+        if (platform.sdk >= Build.VERSION_CODES.CINNAMON_BUN && reader.isTouchExplorationEnabled) return spoken
+        return SpannableString(symbol).apply {
+            setSpan(TtsSpan.TextBuilder(spoken).build(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     /** Roughly: the room beside the app's icon and the picture, at the text size of a notification. */
     private fun fitsOneLine(text: CharSequence, besideCasePicture: Boolean): Boolean {
         val metrics = context.resources.displayMetrics
-        val paint = Paint().apply {
+        val paint = TextPaint().apply {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextSizeSp, metrics)
         }
         val beside = if (besideCasePicture) BesideCaseTextDp else BesideTextDp
-        return paint.measureText(text.toString()) <= metrics.widthPixels - beside * metrics.density
+        return Layout.getDesiredWidth(text, paint) <= metrics.widthPixels - beside * metrics.density
     }
 
     /** For the status bar and its chip, which have no picture: the mode, or that the case is meant. */

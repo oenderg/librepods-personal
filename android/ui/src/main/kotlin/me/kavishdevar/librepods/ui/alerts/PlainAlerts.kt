@@ -27,6 +27,12 @@ internal fun ShapedAlert.actionModes(platform: AlertPlatform): List<ListeningMod
 internal fun ShapedAlert.modeForText(platform: AlertPlatform): ListeningMode? =
     alert.modeState?.mode?.takeIf { !platform.fluidCloud && buttons.isNotEmpty() && alert !is LiveAlert.ModeChanged }
 
+/**
+ * Android 16 keeps a live update's own text styling, 17 some of it. Before, there are no live updates, and the text
+ * stays plain.
+ */
+internal val AlertPlatform.stylesText get() = !fluidCloud && sdk >= Build.VERSION_CODES.BAKLAVA
+
 /** Whether the text has to name the mode, as the buttons don't show it. */
 internal fun AlertPlatform.mustNameMode() = !fluidCloud && !hasSymbolButtons
 

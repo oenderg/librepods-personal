@@ -57,10 +57,13 @@ internal fun BatteryReading.ringFraction(): Float {
 internal val BatteryReading.showsLimit: Boolean
     get() = charge == BatteryCharge.Optimized && !stale
 
+/** Shown in red: a level that is current and at 20% or less. */
+internal val BatteryReading.isLow: Boolean get() = !stale && percent <= 20
+
 /** Gray while the level isn't current, red from 20%. */
 internal fun batteryRingColor(reading: BatteryReading, dark: Boolean): Color = when {
     reading.stale -> if (dark) Color(0xFF636366) else Color(0xFFB5B5BC)
-    reading.percent <= 20 -> IosRed
+    reading.isLow -> IosRed
     else -> if (dark) Color(0xFF30D158) else IosGreen
 }
 

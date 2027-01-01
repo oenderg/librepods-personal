@@ -5,6 +5,7 @@ import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.ListeningModeState
 import me.kavishdevar.librepods.ui.colorOs
+import me.kavishdevar.librepods.ui.isLow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -54,6 +55,21 @@ class PlainAlertsTest {
         assertNull(changed.modeForText(android16))
         assertEquals(true, android16.mustNameMode())
         assertEquals(false, android17.mustNameMode())
+    }
+
+    @Test
+    fun aLevelIsLowFrom20PercentWhileItIsCurrent() {
+        assertEquals(true, BatteryReading(20).isLow)
+        assertEquals(false, BatteryReading(21).isLow)
+        assertEquals(false, BatteryReading(5, stale = true).isLow)
+    }
+
+    @Test
+    fun textIsStyledOnlyWithoutFluidCloudAndInALiveUpdate() {
+        assertEquals(false, colorOs.stylesText)
+        assertEquals(true, android17.stylesText)
+        assertEquals(true, android16.stylesText)
+        assertEquals(false, AlertPlatform(fluidCloud = false, sdk = 35).stylesText)
     }
 
     private fun case(left: Int?, right: Int?, case: Int?, on: AlertDevice = device) = LiveAlert.CaseOpen(
