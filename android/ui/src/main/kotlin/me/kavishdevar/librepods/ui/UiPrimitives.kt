@@ -204,6 +204,8 @@ fun NavRow(
     showChevron: Boolean = true,
     /** The arrows of a menu instead of the chevron, for a row that opens a list of choices and not a page. */
     opensChoices: Boolean = false,
+    /** A box with an arrow out of it instead of the chevron, for a row that leaves for the browser. */
+    opensWeb: Boolean = false,
     copyValue: String? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -257,8 +259,12 @@ fun NavRow(
             if (showChevron && onClick != null) {
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    imageVector = if (opensChoices) AppIcons.dropdownIndicator() else AppIcons.chevronRight(),
-                    contentDescription = null,
+                    imageVector = when {
+                        opensChoices -> AppIcons.dropdownIndicator()
+                        opensWeb -> AppIcons.openInBrowser()
+                        else -> AppIcons.chevronRight()
+                    },
+                    contentDescription = if (opensWeb) stringResource(R.string.lpui_opens_in_browser) else null,
                     tint = pageColors.summary.copy(alpha = 0.7f * contentAlpha),
                     modifier = Modifier.size(if (opensChoices) 18.dp else 20.dp),
                 )

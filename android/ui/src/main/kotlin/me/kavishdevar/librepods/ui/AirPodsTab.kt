@@ -700,6 +700,7 @@ internal fun HostRows(groups: List<HostRowGroup>?, dark: Boolean) {
                     subtitle = row.subtitle?.let { stringResource(it) },
                     value = row.value?.let { stringResource(it) },
                     dark = dark,
+                    opensWeb = row.opensWeb,
                     onClick = row.onClick,
                 )
             }

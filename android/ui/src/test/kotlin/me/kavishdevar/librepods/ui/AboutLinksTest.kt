@@ -1,6 +1,8 @@
 package me.kavishdevar.librepods.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AboutLinksTest {
@@ -13,6 +15,12 @@ class AboutLinksTest {
     fun supportIsInTheFirstGroupAndGoesToTheForksSponsorsPage() {
         val support = groups.first().rows.single { it.title == R.string.lpui_support_librepods }
         assertEquals("https://github.com/sponsors/oenderg", urlOf(support))
+    }
+
+    @Test
+    fun everyLinkIsMarkedAsLeavingForTheBrowser() {
+        assertTrue(groups.flatMap { it.rows }.all { it.opensWeb })
+        assertFalse(HostRow(R.string.lpui_support_librepods) {}.opensWeb)
     }
 
     @Test

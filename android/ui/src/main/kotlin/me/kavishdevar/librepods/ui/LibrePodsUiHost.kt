@@ -61,12 +61,15 @@ data class HostRow(
     @param:StringRes val title: Int,
     @param:StringRes val subtitle: Int? = null,
     @param:StringRes val value: Int? = null,
+    /** It opens a web page in the browser, not a page in the app. */
+    val opensWeb: Boolean = false,
     val onClick: () -> Unit,
 )
 
 /** Links about the app itself, for [LibrePodsUiHost.hostRows] on the About page. */
 fun aboutLinks(open: (url: String) -> Unit): List<HostRowGroup> {
-    fun link(@StringRes title: Int, @StringRes value: Int, url: String) = HostRow(title, value = value) { open(url) }
+    fun link(@StringRes title: Int, @StringRes value: Int, url: String) =
+        HostRow(title, value = value, opensWeb = true) { open(url) }
     return listOf(
         HostRowGroup(
             title = R.string.lpui_community,

@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.ui
 
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
@@ -108,6 +109,23 @@ internal object AppIcons {
         slot = "chevronRight",
         msCodepoint = MaterialSymbols.ChevronRight,
     )
+
+    /** Material's "open in new" for every icon pack: none has its own here, and the bundled font lacks the glyph. */
+    fun openInBrowser(): ImageVector = openInNew
+
+    private val openInNew: ImageVector by lazy {
+        // Material Symbols Rounded, weight 400, whose grid is 960 wide with y from -960 to 0
+        val path = "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h240q17 0 28.5 11.5T480-800q0 17-11.5 " +
+            "28.5T440-760H200v560h560v-240q0-17 11.5-28.5T800-480q17 0 28.5 11.5T840-440v240q0 33-23.5 " +
+            "56.5T760-120H200Zm560-584L416-360q-11 11-28 11t-28-11q-11-11-11-28t11-28l344-344H600q-17 " +
+            "0-28.5-11.5T560-800q0-17 11.5-28.5T600-840h200q17 0 28.5 11.5T840-800v200q0 17-11.5 " +
+            "28.5T800-560q-17 0-28.5-11.5T760-600v-104Z"
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addGroup(translationY = 960f)
+            .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black))
+            .clearGroup()
+            .build()
+    }
 
     @Composable
     fun dropdownIndicator(): ImageVector = when (val pack = LocalIconPack.current) {

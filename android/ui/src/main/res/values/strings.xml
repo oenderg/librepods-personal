@@ -618,5 +618,6 @@
     <string name="lpui_original_librepods">Original LibrePods</string>
     <string name="lpui_original_project">Project This App Is Based On</string>
     <string name="lpui_support_librepods">Support LibrePods</string>
+    <string name="lpui_opens_in_browser">Opens in browser</string>
     <string name="lpui_licenses">Open Source Licenses</string>
 </resources>
