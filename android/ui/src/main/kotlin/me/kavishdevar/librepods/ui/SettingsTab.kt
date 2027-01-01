@@ -66,16 +66,11 @@ import kotlin.math.roundToInt
 internal fun SettingsTab(
     state: LibrePodsUiState,
     dark: Boolean,
-    windowBackdrop: CouiBackdrop?,
 ) {
-    val view = LocalView.current
-    val context = LocalContext.current
     val host = state.host
     val app = state.app.values
-    fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
-    var showResetDialog by remember { mutableStateOf(false) }
 
-    // Core App Preferences
+    // Only rows that open a page, each with a badge, like the AirPods page
     Group {
         NavRow(SettingSpecs.Appearance, dark)
         Divider()
@@ -90,93 +85,14 @@ internal fun SettingsTab(
             ),
             dark = dark,
         )
-    }
-
-    // Interaction
-    Group(title = stringResource(R.string.lpui_interaction)) {
-        SwitchRow(
-            setting = SettingSpecs.NotificationModeButtons,
-            checked = app.notificationModeButtons,
-            onCheckedChange = { on -> change { copy(notificationModeButtons = on) } },
-            dark = dark,
-        )
         Divider()
-        NavRow(
-            setting = SettingSpecs.QuickSettingsTile,
-            value = stringResource(app.tileBehavior.shortLabel),
-            dark = dark,
-        )
+        NavRow(SettingSpecs.NotificationsAndQuickSettings, dark)
     }
 
-    // Advanced
-    Group(title = stringResource(R.string.lpui_advanced)) {
-        SwitchRow(
-            setting = SettingSpecs.ActAsAppleDevice,
-            checked = app.actAsAppleDevice && app.canActAsAppleDevice,
-            onCheckedChange = { on -> change { copy(actAsAppleDevice = on) } },
-            dark = dark,
-            subtitle = if (app.canActAsAppleDevice) SettingSpecs.ActAsAppleDevice.subtitle() else stringResource(R.string.lpui_needs_bluetooth_hook),
-            enabled = app.canActAsAppleDevice,
-        )
+    Group {
+        NavRow(SettingSpecs.Advanced, dark)
         Divider()
-        NavRow(SettingSpecs.BleScanning, dark)
-        if (isAvailable(SettingSpecs.UiExperiments)) {
-            Divider()
-            NavRow(SettingSpecs.UiExperiments, dark)
-        }
-        if (isAvailable(SettingSpecs.NewDesign)) {
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.NewDesign,
-                checked = app.newDesign,
-                onCheckedChange = { on -> change { copy(newDesign = on) } },
-                dark = dark,
-            )
-        }
-    }
-
-    // About section at the bottom of Settings
-    Group(title = stringResource(R.string.lpui_about)) {
         NavRow(SettingSpecs.About, dark, value = host.appVersion)
-        Divider()
-        NavRow(SettingSpecs.Licenses, dark)
-        Divider()
-        ActionRow(
-            title = stringResource(R.string.lpui_reset_app_settings),
-            dark = dark,
-            color = IosRed,
-            onClick = { showResetDialog = true },
-        )
-    }
-
-    if (showResetDialog) {
-        Dialog(
-            onDismissRequest = { showResetDialog = false },
-            title = stringResource(R.string.lpui_reset_app_settings_title),
-            message = stringResource(R.string.lpui_reset_app_settings_message),
-            actionRows = listOf(
-                listOf(
-                    CouiDialogAction(
-                        text = stringResource(R.string.lpui_cancel),
-                        onClick = {
-                            view.couiTick()
-                            showResetDialog = false
-                        },
-                    ),
-                    CouiDialogAction(
-                        text = stringResource(R.string.lpui_reset),
-                        style = CouiDialogActionStyle.Primary,
-                        onClick = {
-                            view.couiTick()
-                            state.reset(context)
-                            showResetDialog = false
-                        },
-                    ),
-                ),
-            ),
-            dark = dark,
-            backdrop = windowBackdrop,
-        )
     }
 }
 
@@ -833,9 +749,18 @@ private fun AlertStyleRow(setting: SettingSpec, selected: AlertStyle, dark: Bool
 }
 
 @Composable
-internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean) {
+internal fun AppNotificationsSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
-    SubPageScaffold(SubRoute.AppQuickSettingsTile, dark, onBack = { state.pop() }) {
+    SubPageScaffold(SubRoute.AppNotifications, dark, onBack = { state.pop() }) {
+        Group {
+            SwitchRow(
+                setting = SettingSpecs.NotificationModeButtons,
+                checked = app.notificationModeButtons,
+                onCheckedChange = { on -> state.app.update { it.copy(notificationModeButtons = on) } },
+                dark = dark,
+            )
+        }
+
         SettingSlot(SettingSpecs.TapBehavior, dark) {
             Group(title = stringResource(SettingSpecs.TapBehavior.title)) {
                 QsTileBehavior.entries.forEachIndexed { idx, opt ->
@@ -871,6 +796,81 @@ internal fun AppQuickSettingsTileSubPage(state: LibrePodsUiState, dark: Boolean)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun AppAdvancedSubPage(state: LibrePodsUiState, dark: Boolean) {
+    val view = LocalView.current
+    val context = LocalContext.current
+    val app = state.app.values
+    fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    SubPageScaffold(SubRoute.AppAdvanced, dark, onBack = { state.pop() }) {
+        Group {
+            SwitchRow(
+                setting = SettingSpecs.ActAsAppleDevice,
+                checked = app.actAsAppleDevice && app.canActAsAppleDevice,
+                onCheckedChange = { on -> change { copy(actAsAppleDevice = on) } },
+                dark = dark,
+                subtitle = if (app.canActAsAppleDevice) SettingSpecs.ActAsAppleDevice.subtitle() else stringResource(R.string.lpui_needs_bluetooth_hook),
+                enabled = app.canActAsAppleDevice,
+            )
+            Divider()
+            NavRow(SettingSpecs.BleScanning, dark)
+            if (isAvailable(SettingSpecs.UiExperiments)) {
+                Divider()
+                NavRow(SettingSpecs.UiExperiments, dark)
+            }
+            if (isAvailable(SettingSpecs.NewDesign)) {
+                Divider()
+                SwitchRow(
+                    setting = SettingSpecs.NewDesign,
+                    checked = app.newDesign,
+                    onCheckedChange = { on -> change { copy(newDesign = on) } },
+                    dark = dark,
+                )
+            }
+        }
+
+        Group {
+            ActionRow(
+                title = stringResource(R.string.lpui_reset_app_settings),
+                dark = dark,
+                color = IosRed,
+                onClick = { showResetDialog = true },
+            )
+        }
+    }
+
+    if (showResetDialog) {
+        Dialog(
+            onDismissRequest = { showResetDialog = false },
+            title = stringResource(R.string.lpui_reset_app_settings_title),
+            message = stringResource(R.string.lpui_reset_app_settings_message),
+            actionRows = listOf(
+                listOf(
+                    CouiDialogAction(
+                        text = stringResource(R.string.lpui_cancel),
+                        onClick = {
+                            view.couiTick()
+                            showResetDialog = false
+                        },
+                    ),
+                    CouiDialogAction(
+                        text = stringResource(R.string.lpui_reset),
+                        style = CouiDialogActionStyle.Primary,
+                        onClick = {
+                            view.couiTick()
+                            state.reset(context)
+                            showResetDialog = false
+                        },
+                    ),
+                ),
+            ),
+            dark = dark,
+        )
     }
 }
 
@@ -919,7 +919,9 @@ internal fun AppBleSettingsSubPage(state: LibrePodsUiState, dark: Boolean) {
 
 @Composable
 internal fun AppAboutSubPage(state: LibrePodsUiState, dark: Boolean) {
-    SubPageScaffold(SubRoute.AppAbout, dark, onBack = { state.pop() }) {
+    // After the host's rows, which are links
+    val licenses: @Composable () -> Unit = { Group { NavRow(SettingSpecs.Licenses, dark) } }
+    SubPageScaffold(SubRoute.AppAbout, dark, onBack = { state.pop() }, footer = licenses) {
         Group(title = stringResource(R.string.lpui_app)) {
             val deviceLabel = "${Build.MANUFACTURER} ${Build.MODEL}"
             val androidLabel =

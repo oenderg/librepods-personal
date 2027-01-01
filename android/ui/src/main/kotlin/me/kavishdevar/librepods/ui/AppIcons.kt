@@ -110,6 +110,34 @@ internal object AppIcons {
         msCodepoint = MaterialSymbols.ChevronRight,
     )
 
+    @Composable
+    fun advanced(): ImageVector = content(
+        slot = "navSettings",
+        msCodepoint = MaterialSymbols.Settings,
+        badge = true,
+    )
+
+    /**
+     * Material's bell, as in the previous design's icons, for every icon pack: none has one here, and the bundled font
+     * lacks the glyph. Filled like the other badges.
+     */
+    @Composable
+    fun notifications(): ImageVector = if (LocalIconPackFilled.current) bellFilled else bellOutline
+
+    private const val BELL = "M4 19V17H6V10Q6 7.93 7.25 6.31T10.5 4.2V3.5q0-.63.44-1.06T12 2t1.06.44T13.5 3.5V4.2" +
+        "q2 .5 3.25 2.11T18 10v7h2v2H4zM12 22q-.82 0-1.41-.59T10 20h4q0 .82-.59 1.41T12 22z"
+
+    /** Cut out of [BELL], which runs the other way round. */
+    private const val BELL_INSIDE = "M8 17h8V10Q16 8.35 14.83 7.18T12 6T9.18 7.18T8 10v7z"
+
+    private val bellFilled: ImageVector by lazy { materialPath(BELL) }
+    private val bellOutline: ImageVector by lazy { materialPath(BELL + BELL_INSIDE) }
+
+    private fun materialPath(path: String): ImageVector =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .addPath(pathData = addPathNodes(path), fill = SolidColor(Color.Black))
+            .build()
+
     /** Material's "open in new" for every icon pack: none has its own here, and the bundled font lacks the glyph. */
     fun openInBrowser(): ImageVector = openInNew
 

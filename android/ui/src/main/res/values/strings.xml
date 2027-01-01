@@ -420,7 +420,6 @@
     <string name="lpui_allow_apps_to_measure_keywords">heart rate, other apps, external, workout</string>
 
     <!-- App settings -->
-    <string name="lpui_interaction">Interaction</string>
     <string name="lpui_notification_mode_buttons">Notification Mode Buttons</string>
     <string name="lpui_notification_mode_buttons_description">Show listening mode toggles in the persistent notification</string>
     <string name="lpui_notification_mode_buttons_keywords">persistent notification, shade, quick toggles</string>
@@ -560,15 +559,12 @@
     <string name="lpui_case_alert_keywords">case popup, connect, fluid cloud, live alerts</string>
 
     <!-- Quick Settings Tile -->
-    <string name="lpui_quick_settings_tile">Quick Settings Tile</string>
-    <string name="lpui_quick_settings_tile_keywords">qs tile, cycle modes, tile behavior</string>
+    <string name="lpui_notification_and_quick_settings">Notification &amp; Quick Settings</string>
+    <string name="lpui_quick_settings_tile_keywords">quick settings tile, qs tile, cycle modes, tile behavior</string>
     <string name="lpui_tap_behavior">Tap Behavior</string>
     <string name="lpui_tap_dialog">Show listening mode dialog</string>
-    <string name="lpui_tap_dialog_short">Mode dialog</string>
     <string name="lpui_tap_cycle_all">Cycle all modes</string>
-    <string name="lpui_tap_cycle_all_short">Cycle all</string>
     <string name="lpui_tap_cycle_selected">Cycle selected modes</string>
-    <string name="lpui_tap_cycle_selected_short">Cycle selected</string>
     <string name="lpui_modes_to_cycle">Modes to Cycle</string>
     <string name="lpui_modes_to_cycle_footer">Select at least two listening modes to cycle through when tapping the Quick Settings tile.</string>
 

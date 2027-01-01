@@ -150,7 +150,8 @@ internal fun SubRouteHost(
         // App Settings subpages
         SubRoute.AppAppearance -> AppAppearanceSubPage(state, dark)
         SubRoute.AppOverlays -> AppOverlaysSubPage(state, dark)
-        SubRoute.AppQuickSettingsTile -> AppQuickSettingsTileSubPage(state, dark)
+        SubRoute.AppNotifications -> AppNotificationsSubPage(state, dark)
+        SubRoute.AppAdvanced -> AppAdvancedSubPage(state, dark)
         SubRoute.AppBleSettings -> AppBleSettingsSubPage(state, dark)
         SubRoute.AppUiExperiments -> AppUiExperimentsSubPage(state, dark)
         SubRoute.AppAbout -> AppAboutSubPage(state, dark)

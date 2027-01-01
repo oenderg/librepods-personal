@@ -617,23 +617,29 @@ object SettingSpecs {
         route = SubRoute.AppOverlays,
         badge = SettingBadge(IosTeal) { AppIcons.overlays() },
     )
+    val NotificationsAndQuickSettings = link(
+        key = "notification_and_quick_settings",
+        route = SubRoute.AppNotifications,
+        keywords = R.string.lpui_quick_settings_tile_keywords,
+        badge = SettingBadge(IosRed) { AppIcons.notifications() },
+    )
+    val Advanced = link(
+        key = "advanced",
+        route = SubRoute.AppAdvanced,
+        badge = SettingBadge(IosGrayBadge) { AppIcons.advanced() },
+    )
     val NotificationModeButtons = setting(
         key = "notification_mode_buttons",
         title = R.string.lpui_notification_mode_buttons,
-        page = MainTab.Settings,
+        page = SubRoute.AppNotifications,
         description = R.string.lpui_notification_mode_buttons_description,
         keywords = R.string.lpui_notification_mode_buttons_keywords,
         permission = AppPermission.Notifications,
     )
-    val QuickSettingsTile = link(
-        key = "quick_settings_tile",
-        route = SubRoute.AppQuickSettingsTile,
-        keywords = R.string.lpui_quick_settings_tile_keywords,
-    )
     val ActAsAppleDevice = setting(
         key = "act_as_apple_device",
         title = R.string.lpui_act_as_apple_device,
-        page = MainTab.Settings,
+        page = SubRoute.AppAdvanced,
         description = R.string.lpui_act_as_apple_device_description,
         keywords = R.string.lpui_act_as_apple_device_keywords,
     )
@@ -641,12 +647,11 @@ object SettingSpecs {
         key = "ble_scanning",
         route = SubRoute.AppBleSettings,
         keywords = R.string.lpui_ble_scanning_keywords,
-        badge = SettingBadge(IosOrange) { AppIcons.bluetoothSearch() },
     )
     val NewDesign = setting(
         key = "new_design",
         title = R.string.lpui_new_design,
-        page = MainTab.Settings,
+        page = SubRoute.AppAdvanced,
         description = R.string.lpui_new_design_description,
         keywords = R.string.lpui_new_design_keywords,
         offeredBy = { it.hasOldDesign },
@@ -660,7 +665,7 @@ object SettingSpecs {
     val About = link(
         key = "about_librepods",
         route = SubRoute.AppAbout,
-        badge = SettingBadge(IosGrayBadge) { AppIcons.info() },
+        badge = SettingBadge(IosBlue) { AppIcons.info() },
     )
     val Licenses = link(
         key = "licenses",
@@ -854,12 +859,14 @@ object SettingSpecs {
     val TapBehavior = setting(
         key = "tile_tap_behavior",
         title = R.string.lpui_tap_behavior,
-        page = SubRoute.AppQuickSettingsTile,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_quick_settings_tile_keywords,
     )
     val ModesToCycle = setting(
         key = "tile_modes_to_cycle",
         title = R.string.lpui_modes_to_cycle,
-        page = SubRoute.AppQuickSettingsTile,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_quick_settings_tile_keywords,
         reveal = Reveal(by = { TapBehavior }, shown = { state, _ -> state.app.values.tileBehavior == QsTileBehavior.CycleSelected }),
     )
 
@@ -898,7 +905,7 @@ object SettingSpecs {
         HiResMicrophone,
         En352Protection,
         VolumeSwipe,
-        QuickSettingsTile,
+        NotificationsAndQuickSettings,
     )
 
     private val links: Map<SubRoute, SettingSpec> = buildMap { all.forEach { spec -> spec.opens?.let { put(it, spec) } } }

@@ -118,7 +118,7 @@ class DeviceUiStateTest {
             SubRoute.HearingHealth, SubRoute.HearingProtection, SubRoute.HearingAssistance,
             SubRoute.TransparencyCustomization, SubRoute.ControlsAndGestures, SubRoute.PressAndHold(true),
             SubRoute.PressAndHold(false), SubRoute.Accessibility, SubRoute.Battery, SubRoute.PrivacyAndSensors,
-            SubRoute.AppAppearance, SubRoute.AppOverlays, SubRoute.AppQuickSettingsTile, SubRoute.AppBleSettings,
+            SubRoute.AppAppearance, SubRoute.AppOverlays, SubRoute.AppNotifications, SubRoute.AppBleSettings,
             SubRoute.AppUiExperiments, SubRoute.AppAbout, SubRoute.AppLicenses, SubRoute.Search,
         )
         routes.forEach { route ->

@@ -42,11 +42,12 @@ sealed class SubRoute(@param:StringRes override val title: Int, override val par
     // App Settings subpages
     data object AppAppearance : SubRoute(R.string.lpui_appearance, MainTab.Settings)
     data object AppOverlays : SubRoute(R.string.lpui_overlays, MainTab.Settings)
-    data object AppQuickSettingsTile : SubRoute(R.string.lpui_quick_settings_tile, MainTab.Settings)
-    data object AppBleSettings : SubRoute(R.string.lpui_ble_scanning, MainTab.Settings)
-    data object AppUiExperiments : SubRoute(R.string.lpui_ui_experiments, MainTab.Settings)
+    data object AppNotifications : SubRoute(R.string.lpui_notification_and_quick_settings, MainTab.Settings)
+    data object AppAdvanced : SubRoute(R.string.lpui_advanced, MainTab.Settings)
+    data object AppBleSettings : SubRoute(R.string.lpui_ble_scanning, AppAdvanced)
+    data object AppUiExperiments : SubRoute(R.string.lpui_ui_experiments, AppAdvanced)
     data object AppAbout : SubRoute(R.string.lpui_about_librepods, MainTab.Settings)
-    data object AppLicenses : SubRoute(R.string.lpui_licenses, MainTab.Settings)
+    data object AppLicenses : SubRoute(R.string.lpui_licenses, AppAbout)
     data object Search : SubRoute(R.string.lpui_search_settings, MainTab.Settings)
 }
 
@@ -77,7 +78,9 @@ fun SubRoute.encode(): Pair<String, Boolean> = when (this) {
     SubRoute.PrivacyAndSensors -> "PrivacyAndSensors" to false
     SubRoute.AppAppearance -> "AppAppearance" to false
     SubRoute.AppOverlays -> "AppOverlays" to false
-    SubRoute.AppQuickSettingsTile -> "AppQuickSettingsTile" to false
+    // The page had only the tile's settings when its key was first saved
+    SubRoute.AppNotifications -> "AppQuickSettingsTile" to false
+    SubRoute.AppAdvanced -> "AppAdvanced" to false
     SubRoute.AppBleSettings -> "AppBleSettings" to false
     SubRoute.AppUiExperiments -> "AppUiExperiments" to false
     SubRoute.AppAbout -> "AppAbout" to false
@@ -102,7 +105,8 @@ fun decodeSubRoute(key: String?, flag: Boolean): SubRoute? = when (key) {
     "PrivacyAndSensors" -> SubRoute.PrivacyAndSensors
     "AppAppearance" -> SubRoute.AppAppearance
     "AppOverlays" -> SubRoute.AppOverlays
-    "AppQuickSettingsTile" -> SubRoute.AppQuickSettingsTile
+    "AppQuickSettingsTile" -> SubRoute.AppNotifications
+    "AppAdvanced" -> SubRoute.AppAdvanced
     "AppBleSettings" -> SubRoute.AppBleSettings
     "AppUiExperiments" -> SubRoute.AppUiExperiments
     "AppAbout" -> SubRoute.AppAbout

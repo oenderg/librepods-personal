@@ -734,6 +734,8 @@ internal fun SubPageScaffold(
     page: SubRoute,
     dark: Boolean,
     onBack: () -> Unit,
+    /** Below the host's rows. */
+    footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -773,6 +775,7 @@ internal fun SubPageScaffold(
             CompositionLocalProvider(LocalPageEnabled provides enabled) {
                 content()
                 HostRows(scope.state.host.hostRows(page, scope.device.takeIf { page.tab == MainTab.AirPods }), dark)
+                footer()
             }
         }
     }

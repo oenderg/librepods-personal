@@ -53,6 +53,43 @@ class SettingSpecsTest {
     }
 
     @Test
+    fun theSettingsPageOnlyHasRowsThatOpenAPage() {
+        val rows = SettingSpecs.all.filter { it.page == MainTab.Settings }
+        assertEquals(
+            listOf(
+                SettingSpecs.Appearance,
+                SettingSpecs.Overlays,
+                SettingSpecs.NotificationsAndQuickSettings,
+                SettingSpecs.Advanced,
+                SettingSpecs.About,
+            ).toSet(),
+            rows.toSet(),
+        )
+        assertTrue(rows.all { it.opens != null && it.badge != null })
+    }
+
+    @Test
+    fun searchShowsThePathsOfTheMovedSettings() {
+        val paths = entries().associate { it.setting to it.breadcrumb }
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.NotificationModeButtons])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TapBehavior])
+        assertEquals("Settings › Advanced", paths[SettingSpecs.ActAsAppleDevice])
+        assertEquals("Settings › Advanced", paths[SettingSpecs.BleScanning])
+        assertEquals("Settings › Advanced › BLE Scanning Settings", paths[SettingSpecs.ScanMode])
+        assertEquals("Settings › About LibrePods", paths[SettingSpecs.Licenses])
+        assertTrue(SettingSpecs.TapBehavior in entries().find("quick settings tile"))
+    }
+
+    @Test
+    fun pagesSitUnderTheRowsThatOpenThem() {
+        assertEquals(SubRoute.AppAdvanced, SubRoute.AppBleSettings.parent)
+        assertEquals(SubRoute.AppAdvanced, SubRoute.AppUiExperiments.parent)
+        assertEquals(SubRoute.AppAbout, SubRoute.AppLicenses.parent)
+        // Saved while the page had only the tile's settings
+        assertEquals(SubRoute.AppNotifications, decodeSubRoute("AppQuickSettingsTile", false))
+    }
+
+    @Test
     fun keysAreUnique() {
         val twice = SettingSpecs.all.groupBy { it.key }.filterValues { it.size > 1 }.keys
         assertEquals(emptySet<String>(), twice)

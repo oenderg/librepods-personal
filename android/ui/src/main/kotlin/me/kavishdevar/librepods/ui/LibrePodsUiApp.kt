@@ -506,7 +506,7 @@ internal fun LibrePodsUiApp(
                     imeBottom = imeBottomDp,
                     modifier = pageFocusModifier,
                 ) {
-                    SettingsTab(state = state, dark = dark, windowBackdrop = windowBackdrop)
+                    SettingsTab(state = state, dark = dark)
                 }
             }
         }

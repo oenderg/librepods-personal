@@ -64,10 +64,10 @@ enum class BleScanMode(@param:StringRes val label: Int, @param:StringRes val des
     LowLatency(R.string.lpui_scan_low_latency, R.string.lpui_scan_low_latency_description),
 }
 
-enum class QsTileBehavior(@param:StringRes val label: Int, @param:StringRes val shortLabel: Int) {
-    Dialog(R.string.lpui_tap_dialog, R.string.lpui_tap_dialog_short),
-    CycleAll(R.string.lpui_tap_cycle_all, R.string.lpui_tap_cycle_all_short),
-    CycleSelected(R.string.lpui_tap_cycle_selected, R.string.lpui_tap_cycle_selected_short),
+enum class QsTileBehavior(@param:StringRes val label: Int) {
+    Dialog(R.string.lpui_tap_dialog),
+    CycleAll(R.string.lpui_tap_cycle_all),
+    CycleSelected(R.string.lpui_tap_cycle_selected),
 }
 
 enum class DarkPillStyle(val key: String) {
