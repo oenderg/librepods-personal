@@ -71,7 +71,6 @@ internal class LibrePodsAppSettings(
             tileModes = tileMask().let { mask -> ListeningMode.entries.filter { mask and it.tileBit != 0 }.toSet() },
             actAsAppleDevice = hook.isOn,
             canActAsAppleDevice = hook.isAvailable,
-            debugMode = saved.debugMode,
             // The same numbers as Android's
             bleScanMode = BleScanMode.entries.getOrElse(saved.bleScanMode) { BleScanMode.Balanced },
             bleReportDelayMs = chosenReportDelay(saved.bleReportDelay).toInt(),
@@ -110,13 +109,12 @@ internal class LibrePodsAppSettings(
         if (new.newDesign != old.newDesign) prefs.newDesign = new.newDesign
         if (new.notificationModeButtons != old.notificationModeButtons) onNotificationButtonsChanged()
 
-        if (new.themeMode != old.themeMode || new.debugMode != old.debugMode ||
+        if (new.themeMode != old.themeMode ||
             new.bleScanMode != old.bleScanMode || new.bleReportDelayMs != old.bleReportDelayMs
         ) {
             appData.updateSettings {
                 it.copy(
                     nightMode = if (new.themeMode != old.themeMode) new.themeMode.nightMode else it.nightMode,
-                    debugMode = if (new.debugMode != old.debugMode) new.debugMode else it.debugMode,
                     bleScanMode = if (new.bleScanMode != old.bleScanMode) new.bleScanMode.ordinal else it.bleScanMode,
                     bleReportDelay = if (new.bleReportDelayMs != old.bleReportDelayMs) new.bleReportDelayMs.toLong() else it.bleReportDelay,
                 )
@@ -131,7 +129,7 @@ internal class LibrePodsAppSettings(
     }
 
     /**
-     * Also resets how the Island looks. The colors and fonts of the old design stay: they still
+     * Also resets how the Island looks, and the old design's Debug Mode. The colors and fonts of the old design stay: they still
      * use them, and the new design has nothing to set them again.
      */
     override fun reset() {

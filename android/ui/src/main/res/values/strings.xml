@@ -431,9 +431,6 @@
     <string name="lpui_act_as_apple_device">Act as an Apple Device</string>
     <string name="lpui_act_as_apple_device_description">For Hearing Aid and other features that check for one. Restart Bluetooth after a change.</string>
     <string name="lpui_act_as_apple_device_keywords">xposed, lsposed, vendor id, bluetooth scope</string>
-    <string name="lpui_debug_mode">Debug Mode</string>
-    <string name="lpui_debug_mode_description">Expose protocol diagnostics and experimental controls</string>
-    <string name="lpui_debug_mode_keywords">diagnostics, aacp, logs, experimental</string>
     <string name="lpui_reset_app_settings">Reset App Settings</string>
     <string name="lpui_reset_app_settings_title">Reset App Settings?</string>
     <string name="lpui_reset_app_settings_message">Resets appearance, light and dark, notification and takeover options, the Quick Settings tile, the Island with its customization, debug mode and Bluetooth scanning. AirPods settings and permissions stay.</string>

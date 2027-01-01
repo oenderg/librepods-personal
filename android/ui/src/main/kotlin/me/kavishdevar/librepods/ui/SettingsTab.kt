@@ -126,13 +126,6 @@ internal fun SettingsTab(
             enabled = app.canActAsAppleDevice,
         )
         Divider()
-        SwitchRow(
-            setting = SettingSpecs.DebugMode,
-            checked = app.debugMode,
-            onCheckedChange = { on -> change { copy(debugMode = on) } },
-            dark = dark,
-        )
-        Divider()
         NavRow(SettingSpecs.BleScanning, dark)
         if (isAvailable(SettingSpecs.UiExperiments)) {
             Divider()

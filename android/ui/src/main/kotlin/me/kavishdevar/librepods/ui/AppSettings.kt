@@ -29,7 +29,6 @@ data class AppSettings(
     val actAsAppleDevice: Boolean = false,
     /** False if what it needs isn't there. */
     val canActAsAppleDevice: Boolean = true,
-    val debugMode: Boolean = false,
     val bleScanMode: BleScanMode = BleScanMode.Balanced,
     val bleReportDelayMs: Int = 0,
     /** Off leaves this design. Only for a host that still has its old one. */

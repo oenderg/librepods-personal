@@ -636,13 +636,6 @@ object SettingSpecs {
         description = R.string.lpui_act_as_apple_device_description,
         keywords = R.string.lpui_act_as_apple_device_keywords,
     )
-    val DebugMode = setting(
-        key = "debug_mode",
-        title = R.string.lpui_debug_mode,
-        page = MainTab.Settings,
-        description = R.string.lpui_debug_mode_description,
-        keywords = R.string.lpui_debug_mode_keywords,
-    )
     val BleScanning = link(
         key = "ble_scanning",
         route = SubRoute.AppBleSettings,

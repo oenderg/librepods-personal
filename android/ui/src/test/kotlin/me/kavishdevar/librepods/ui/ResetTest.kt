@@ -67,7 +67,7 @@ class ResetTest {
 
     @Test
     fun resetKeepsTheDesignAndActAsAppleDevice() {
-        state.app.update { it.copy(actAsAppleDevice = true, newDesign = false, debugMode = true, connectedAlert = AlertStyle.Off, modeChangeAlerts = false) }
+        state.app.update { it.copy(actAsAppleDevice = true, newDesign = false, connectedAlert = AlertStyle.Off, modeChangeAlerts = false) }
         assertNotEquals(AppSettings(), state.app.values)
         state.reset(context)
         assertEquals(AppSettings(actAsAppleDevice = true, newDesign = false), state.app.values)

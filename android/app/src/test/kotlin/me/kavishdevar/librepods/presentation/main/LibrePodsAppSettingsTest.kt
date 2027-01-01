@@ -105,7 +105,6 @@ class LibrePodsAppSettingsTest {
                 movedAlert = AlertStyle.Off,
                 caseAlert = CaseAlert.Off,
                 actAsAppleDevice = true,
-                debugMode = true,
                 bleScanMode = BleScanMode.LowLatency,
                 bleReportDelayMs = 730,
                 newDesign = false,
@@ -146,7 +145,6 @@ class LibrePodsAppSettingsTest {
         val before = AppSettingsEntity(designSystem = DesignSystem.Apple, amoledMode = true, bleReportDelay = 730)
         val changes: List<Pair<(AppSettings) -> AppSettings, AppSettingsEntity>> = listOf(
             Pair({ it.copy(themeMode = ThemeColorMode.Light) }, before.copy(nightMode = NightTheme.Light)),
-            Pair({ it.copy(debugMode = true) }, before.copy(debugMode = true)),
             Pair({ it.copy(bleScanMode = BleScanMode.LowPower) }, before.copy(bleScanMode = 0)),
             Pair({ it.copy(bleReportDelayMs = 2_000) }, before.copy(bleReportDelay = 2_000)),
         )
