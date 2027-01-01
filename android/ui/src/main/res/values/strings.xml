@@ -560,6 +560,7 @@
     <string name="lpui_alert_taken_over">Moved to This Phone</string>
     <string name="lpui_alert_moved">Moved to %1$s</string>
     <string name="lpui_alert_low_battery">Low Battery</string>
+    <string name="lpui_alert_airpods_low_battery">AirPods Low Battery</string>
     <string name="lpui_alert_case_low_battery">Case Low Battery</string>
     <string name="lpui_alert_percent">%1$d%%</string>
     <string name="lpui_alert_undo">Undo</string>

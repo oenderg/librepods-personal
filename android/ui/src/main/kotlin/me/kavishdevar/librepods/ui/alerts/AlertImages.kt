@@ -78,6 +78,9 @@ internal enum class AlertRing(
 
     /** The open case, as on Apple's own card: the bolt says where each AirPod is, and the level is below. */
     Case(thickness = 0.088f, inset = 0f, number = null, sizePx = 144, track = Color.White.copy(alpha = 0.18f)),
+
+    /** The open case in a notification's picture, on a card that can be light or dark. */
+    PlainCase(thickness = 0.1f, inset = 0f, number = null, sizePx = 184, track = Color.Gray.copy(alpha = 0.4f)),
 }
 
 /** The battery ring for the dark capsule and card. A number takes the place of the bolt. */

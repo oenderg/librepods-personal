@@ -7,9 +7,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Paint
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextUtils
+import android.text.style.TtsSpan
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import me.kavishdevar.librepods.ui.BatteryReading
@@ -121,7 +127,12 @@ internal class LiveAlertPoster(
                 val percent = text(R.string.lpui_alert_percent, alert.battery.percent)
                 Content(
                     caption = text(
-                        if (alert.part == LowPart.Case) R.string.lpui_alert_case_low_battery else R.string.lpui_alert_low_battery,
+                        when {
+                            alert.part == LowPart.Case -> R.string.lpui_alert_case_low_battery
+                            // Nothing else says which it is where there is no card of ours
+                            !platform.fluidCloud -> R.string.lpui_alert_airpods_low_battery
+                            else -> R.string.lpui_alert_low_battery
+                        },
                     ),
                     title = alert.device.name,
                     image = alert.device.case.takeIf { alert.part == LowPart.Case } ?: alert.device.pods,
@@ -184,10 +195,12 @@ internal class LiveAlertPoster(
             kept("pill/${content.image}/$pillPadding") { trimmedBitmap(context, content.image, padding = pillPadding) }
         }
 
+        val line = listOfNotNull(content.caption, content.percent).joinToString(" · ")
+        val words: CharSequence = if (platform.fluidCloud) line else plainText(shaped, line)
         val builder = Notification.Builder(context, if (isPill) PillChannel else BannerChannel)
             .setSmallIcon(intents.smallIcon)
             .setContentTitle(content.title)
-            .setContentText(listOfNotNull(content.caption, content.percent).joinToString(" · "))
+            .setContentText(words)
             .setLargeIcon(image)
             .setContentIntent(intents.open(alert.device))
             .setDeleteIntent(if (alert is LiveAlert.CaseOpen) intents.dismissed(alert.device, id) else null)
@@ -199,6 +212,12 @@ internal class LiveAlertPoster(
             // In case the app is stopped before it takes the alert down
             .setTimeoutAfter(shaped.duration.inWholeMilliseconds + TimeoutSlackMillis)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) builder.setShortCriticalText(content.chip)
+        if (!platform.fluidCloud) {
+            plainSmallIcon(alert)?.let(builder::setSmallIcon)
+            if (alert is LiveAlert.CaseOpen) builder.setLargeIcon(casePictureBitmap(context, alert))
+            // A second line needs the style that has room for it
+            if ('\n' in words) builder.setStyle(Notification.BigTextStyle().bigText(words))
+        }
 
         val extras = Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
@@ -234,13 +253,12 @@ internal class LiveAlertPoster(
             extras.putParcelable(modeIconKey(mode), modeIcon(mode, mode == activeMode))
             extras.putParcelable(modeIntentKey(mode), intents.setMode(alert.device, mode))
         }
-        // The plain live update takes three buttons: Off is the one left out
-        val plain = if (buttons.size > MaxPlainButtons) buttons - ListeningMode.Off else buttons
-        plain.forEach { mode ->
+        shaped.actionModes(platform).forEach { mode ->
             val icon = modeIcon(mode, mode == activeMode)
             val action = Notification.Action.Builder(icon, context.getString(mode.label), intents.setMode(alert.device, mode))
             // Android 17 can draw the symbols in a live update, the active one filled. Before, it only has the names.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            // Left out for Fluid Cloud, which draws its own buttons.
+            if (!platform.fluidCloud && platform.hasSymbolButtons && Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
                 action.setStyleHint(Notification.Action.STYLE_ICON_ONLY)
                 action.setEmphasisHint(if (mode == activeMode) Notification.Action.EMPHASIS_PRIMARY else Notification.Action.EMPHASIS_SECONDARY)
             }
@@ -248,6 +266,64 @@ internal class LiveAlertPoster(
         }
 
         return builder.addExtras(extras).build()
+    }
+
+    /**
+     * The text without Fluid Cloud, starting from [line]: the levels of the open case, which its card shows on ColorOS,
+     * and the active listening mode, which the buttons there show.
+     */
+    private fun plainText(shaped: ShapedAlert, line: String): CharSequence {
+        val alert = shaped.alert
+        var text: CharSequence = line
+        if (alert is LiveAlert.CaseOpen) {
+            text = if (alert.connect == CaseConnect.Connecting) context.getString(CaseConnect.Connecting.label) else caseText(alert)
+        }
+        val mode = shaped.modeForText(platform) ?: return text
+        val name = context.getString(mode.label)
+        val joined = TextUtils.concat(text, " · ", name)
+        return when {
+            fitsOneLine(joined) -> joined
+            platform.mustNameMode() -> TextUtils.concat(text, "\n", name)
+            else -> text
+        }
+    }
+
+    private fun caseText(alert: LiveAlert.CaseOpen): CharSequence {
+        val parts = alert.levels().mapNotNull { (part, reading) ->
+            if (reading == null) return@mapNotNull null
+            val label: CharSequence = when (part) {
+                // A circled letter, which screen readers hear as the word
+                CasePart.Left -> spoken(CircledL, context.getString(R.string.lpui_left))
+                CasePart.Right -> spoken(CircledR, context.getString(R.string.lpui_right))
+                CasePart.AirPods -> context.getString(R.string.lpui_airpods)
+                CasePart.Case -> context.getString(R.string.lpui_case)
+            }
+            TextUtils.concat(label, " ", context.getString(R.string.lpui_alert_percent, reading.percent))
+        }
+        return parts.reduceOrNull { all, part -> TextUtils.concat(all, "  ", part) } ?: ""
+    }
+
+    private fun spoken(symbol: String, word: String) = SpannableString(symbol).apply {
+        setSpan(TtsSpan.TextBuilder(word).build(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** Roughly: the room beside the app's icon and the picture, at the text size of a notification. */
+    private fun fitsOneLine(text: CharSequence): Boolean {
+        val metrics = context.resources.displayMetrics
+        val paint = Paint().apply {
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TextSizeSp, metrics)
+        }
+        return paint.measureText(text.toString()) <= metrics.widthPixels - BesideTextDp * metrics.density
+    }
+
+    /** For the status bar and its chip, which have no picture: the mode, or that the case is meant. */
+    private fun plainSmallIcon(alert: LiveAlert): Icon? = when {
+        alert is LiveAlert.ModeChanged -> kept("small/${alert.modes.mode}") {
+            modeBitmap(context, alert.modes.mode, active = false, white = true)
+        }
+        alert is LiveAlert.LowBattery && alert.part == LowPart.Case ->
+            kept("small/case") { symbolBitmap(LpDeviceIcons.AirPodsPro3CaseFill, padding = 0.07f) }
+        else -> null
     }
 
     private fun symbolFor(alert: LiveAlert) = when {
@@ -403,7 +479,10 @@ internal class LiveAlertPoster(
         const val BannerChannel = "live_alert_banner"
         const val PillChannel = "live_alert_pill"
         const val TimeoutSlackMillis = 1_000L
-        const val MaxPlainButtons = 3
+        const val CircledL = "\u24C1"
+        const val CircledR = "\u24C7"
+        const val TextSizeSp = 14f
+        const val BesideTextDp = 185
         const val UndoColor = 0xFF0A84FF.toInt()
 
         const val ImageKey = "la_image"
