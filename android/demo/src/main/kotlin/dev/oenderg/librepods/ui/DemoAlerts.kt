@@ -41,6 +41,7 @@ internal enum class DemoEvent(val label: String) {
     InARow("Several in a Row"),
     OpenCase("Case: Open"),
     OpenLowCase("Case: Open, Battery Low"),
+    OpenConnectCase("Case: Open, Connect Button"),
     TakeOneOut("Case: Take One Out"),
     TakeBothOut("Case: Take Both Out"),
     CaseConnect("Case: Connect Button"),
@@ -119,6 +120,8 @@ internal class DemoAlerts(
             DemoEvent.OpenCase -> showCase(alert, battery, leftIn = true, rightIn = true)
             DemoEvent.OpenLowCase ->
                 showCase(alert, battery.copy(case = BatteryReading(LowLevel)), leftIn = true, rightIn = true)
+            DemoEvent.OpenConnectCase ->
+                showCase(alert, battery, leftIn = true, rightIn = true, connect = CaseConnect.Offer)
             DemoEvent.TakeOneOut -> showCase(alert, battery, leftIn = false, rightIn = true, update = true)
             DemoEvent.TakeBothOut -> showCase(alert, battery, leftIn = false, rightIn = false, update = true)
             DemoEvent.CaseConnect ->
