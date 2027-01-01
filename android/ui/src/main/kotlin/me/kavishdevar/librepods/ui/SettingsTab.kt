@@ -693,7 +693,13 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
     val choosing = isAvailable(SettingSpecs.Style)
     val island = choosing && app.overlayStyle == OverlayStyle.IslandAndCard
     SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
-        OverlayStyleGroup(app.overlayStyle, dark) { change { copy(overlayStyle = it) } }
+        OverlayStyleGroup(
+            selected = app.overlayStyle,
+            // Asked for once, under the choice, and only while something would be shown
+            askToDisplayOverApps = (app.showsIslandOrCard && !state.host.isGranted(AppPermission.DisplayOverApps)),
+            dark = dark,
+            ask = { state.host.request(AppPermission.DisplayOverApps) },
+        ) { change { copy(overlayStyle = it) } }
 
         if (island) {
             Group(title = stringResource(R.string.lpui_airpods)) {
@@ -741,7 +747,7 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
                 labelFor = { stringResource(if (island && it == CaseAlert.Banner) R.string.lpui_case_card_option else it.label) },
                 dark = dark,
                 isOn = app.caseAlert != CaseAlert.Off,
-                permission = if (island) AppPermission.DisplayOverApps else AppPermission.LiveAlerts,
+                permission = AppPermission.LiveAlerts.takeUnless { island },
                 onSelect = { alert -> change { copy(caseAlert = alert) } },
             )
             if (island) {
@@ -753,7 +759,13 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
 }
 
 @Composable
-private fun OverlayStyleGroup(selected: OverlayStyle, dark: Boolean, onSelect: (OverlayStyle) -> Unit) {
+private fun OverlayStyleGroup(
+    selected: OverlayStyle,
+    askToDisplayOverApps: Boolean,
+    dark: Boolean,
+    ask: () -> Unit,
+    onSelect: (OverlayStyle) -> Unit,
+) {
     SettingSlot(SettingSpecs.Style, dark) {
         Group(
             title = stringResource(SettingSpecs.Style.title),
@@ -768,6 +780,16 @@ private fun OverlayStyleGroup(selected: OverlayStyle, dark: Boolean, onSelect: (
                     selected = selected == style,
                     dark = dark,
                     onClick = { onSelect(style) },
+                )
+            }
+            if (askToDisplayOverApps && selected == OverlayStyle.IslandAndCard) {
+                Divider()
+                NavRow(
+                    title = stringResource(R.string.lpui_style_island_permission),
+                    subtitle = stringResource(R.string.lpui_style_island_permission_note),
+                    isWarning = true,
+                    dark = dark,
+                    onClick = ask,
                 )
             }
         }
@@ -792,10 +814,13 @@ private fun IslandRow(setting: SettingSpec, selected: AlertStyle, dark: Boolean,
         },
         dark = dark,
         isOn = selected != AlertStyle.Off,
-        permission = AppPermission.DisplayOverApps,
+        permission = null,
         onSelect = onSelect,
     )
 }
+
+private val AppSettings.showsIslandOrCard: Boolean
+    get() = connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || caseAlert != CaseAlert.Off
 
 private val AppSettings.showsLiveAlerts: Boolean
     get() = connectedAlert != AlertStyle.Off || movedAlert != AlertStyle.Off || modeChangeAlerts
