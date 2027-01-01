@@ -23,6 +23,7 @@ data class ProximityCardSettings(
 
     val useVideo: Boolean = false,
 
+    // Nothing reads it: the card opens by the same rule as the banner. Saved settings still have it.
     val requireBothBudsInCase: Boolean = true,
 
     val showCloseButton: Boolean = true

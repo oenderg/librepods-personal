@@ -129,9 +129,9 @@ internal class LibrePodsAppSettings(
     }
 
     /**
-     * Also resets how the Island looks, and the old design's Debug Mode. The colors and fonts of the old design stay:
-     * they still use them, and the new design has nothing to set them again. So does the switch for games and social
-     * apps, which is on a page of the AirPods.
+     * Also resets how the Island and the card look, and the old design's Debug Mode. The colors and fonts of the old
+     * design stay: they still use them, and the new design has nothing to set them again. So does the switch for games
+     * and social apps, which is on a page of the AirPods.
      */
     override fun reset() {
         prefs.edit {
@@ -151,6 +151,7 @@ internal class LibrePodsAppSettings(
                 bleScanMode = default.bleScanMode,
                 bleReportDelay = default.bleReportDelay,
                 islandSettings = default.islandSettings,
+                proximityCardSettings = default.proximityCardSettings,
             )
         }
         refresh()

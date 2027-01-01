@@ -51,6 +51,8 @@ import me.kavishdevar.librepods.presentation.screens.settings.island.IslandCompa
 import me.kavishdevar.librepods.presentation.screens.settings.island.IslandExpandedCustomizeRoute
 import me.kavishdevar.librepods.presentation.screens.settings.island.IslandExpandedSizeAndPositionRoute
 import me.kavishdevar.librepods.presentation.screens.settings.island.IslandSettingsRoute
+import me.kavishdevar.librepods.presentation.screens.settings.proxcard.ProximityCardCustomizeRoute
+import me.kavishdevar.librepods.presentation.screens.settings.proxcard.ProximityCardSizeAndPositionRoute
 import me.kavishdevar.librepods.presentation.viewmodel.AppSettingsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.AppleViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.PurchaseViewModel
@@ -190,7 +192,9 @@ fun RenderScreenContent(
                 navigateToBleSettingsScreen = { navigate(Screen.BLESettings) },
                 navigateToAppAppearanceScreen = { navigate(Screen.AppAppearance) },
                 navigateToAppAccessibilityScreen = { navigate(Screen.AppAccessibilitySettings) },
-                navigateToIslandSettingsScreen = { navigate(Screen.IslandSettings) }
+                navigateToIslandSettingsScreen = { navigate(Screen.IslandSettings) },
+                navigateToProxCardSizeAndPosition = { navigate(Screen.ProxCardSizeAndPosition) },
+                navigateToProxCardCustomize = { navigate(Screen.ProxCardCustomize) }
             )
         }
 
@@ -545,6 +549,28 @@ fun RenderScreenContent(
             }
             val appSettingsViewModel: AppSettingsViewModel = viewModel(factory = factory)
             HazeSettingsRoute(
+                viewModel = appSettingsViewModel,
+                navigateBack = navigateBack
+            )
+        }
+
+        Screen.ProxCardSizeAndPosition -> {
+            val factory = viewModelFactory {
+                initializer { AppSettingsViewModel(appDataRepository = appDataRepository) }
+            }
+            val appSettingsViewModel: AppSettingsViewModel = viewModel(factory = factory)
+            ProximityCardSizeAndPositionRoute(
+                viewModel = appSettingsViewModel,
+                navigateBack = navigateBack
+            )
+        }
+
+        Screen.ProxCardCustomize -> {
+            val factory = viewModelFactory {
+                initializer { AppSettingsViewModel(appDataRepository = appDataRepository) }
+            }
+            val appSettingsViewModel: AppSettingsViewModel = viewModel(factory = factory)
+            ProximityCardCustomizeRoute(
                 viewModel = appSettingsViewModel,
                 navigateBack = navigateBack
             )

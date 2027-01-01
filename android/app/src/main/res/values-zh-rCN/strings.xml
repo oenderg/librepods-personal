@@ -141,6 +141,8 @@
     <string name="show_phone_battery_in_widget">在小组件中显示手机电量</string>
     <string name="show_phone_battery_in_widget_description">在小组件中与 AirPods 电量一同显示手机电量。</string>
     <string name="popup_animations">弹窗动画</string>
+    <string name="show_bottom_sheet_popup">底部弹窗</string>
+    <string name="show_bottom_sheet_popup_description">连接 AirPods 时在底部显示 iOS 风格的弹窗。</string>
     <string name="show_island_popup">灵动岛弹窗</string>
     <string name="show_island_popup_description">在顶部以灵动岛样式显示连接和接管事件的弹窗。</string>
     <string name="conversation_awareness_volume">对话感知音量</string>

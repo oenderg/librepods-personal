@@ -139,6 +139,8 @@
     <string name="show_phone_battery_in_widget">위젯에 휴대전화 배터리 표시</string>
     <string name="show_phone_battery_in_widget_description">위젯에 AirPods 배터리와 함께 휴대전화 배터리 잔량을 표시합니다</string>
     <string name="popup_animations">팝업 애니메이션</string>
+    <string name="show_bottom_sheet_popup">하단 팝업</string>
+    <string name="show_bottom_sheet_popup_description">AirPods가 연결되면 화면 하단에 iOS 스타일의 팝업을 표시합니다.</string>
     <string name="show_island_popup">다이내믹 아일랜드 팝업</string>
     <string name="show_island_popup_description">연결 또는 기기 간 연결 전환 시 화면 상단에 다이내믹 아일랜드 스타일의 팝업을 표시합니다.</string>
     <string name="conversation_awareness_volume">대화 중 미디어 음량</string>

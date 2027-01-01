@@ -100,7 +100,9 @@ fun AppSettingsScreen(
     navigateToBleSettingsScreen: () -> Unit,
     navigateToAppAppearanceScreen: () -> Unit,
     navigateToAppAccessibilityScreen: () -> Unit,
-    navigateToIslandSettingsScreen: () -> Unit
+    navigateToIslandSettingsScreen: () -> Unit,
+    navigateToProxCardSizeAndPosition: () -> Unit,
+    navigateToProxCardCustomize: () -> Unit
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -298,6 +300,22 @@ fun AppSettingsScreen(
                     contentText = stringResource(R.string.island_settings),
                     onClick = navigateToIslandSettingsScreen
                 )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                StyledList(
+                    title = stringResource(R.string.proximity_card),
+                    description = stringResource(R.string.proximity_card_description)
+                ) {
+                    styledListItem(
+                        contentText = stringResource(R.string.size_and_position),
+                        onClick = navigateToProxCardSizeAndPosition
+                    )
+                    styledListItem(
+                        contentText = stringResource(R.string.customize),
+                        onClick = navigateToProxCardCustomize
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

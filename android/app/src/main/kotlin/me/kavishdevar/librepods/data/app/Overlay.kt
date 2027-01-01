@@ -23,7 +23,7 @@ fun OverlayBackgroundColor.resolve(): Color {
         is OverlayBackgroundColor.Default -> {
             when (this.overlayType) {
                 OverlayType.Island -> Color.Black
-                OverlayType.ProximityCard -> if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.White else Color(0xFF1C1B1E)
+                OverlayType.ProximityCard -> if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.White else Color(0xFF1C1B1E) // apple's transparency channel in prox loop...
             }
         }
     }

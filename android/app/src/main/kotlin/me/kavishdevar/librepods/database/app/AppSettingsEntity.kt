@@ -80,8 +80,6 @@ data class AppSettingsEntity(
     @ColumnInfo(defaultValue = "X'BFFF'")
     val islandSettings: IslandSettings = IslandSettings(),
 
-    // Nothing reads it since the Proximity Card was removed. The column, its type and its converter stay, so that the
-    // database keeps its schema without a migration.
     @ColumnInfo(defaultValue = "X'BFFF'")
     val proximityCardSettings: ProximityCardSettings = ProximityCardSettings()
 )
