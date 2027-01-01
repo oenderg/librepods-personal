@@ -125,6 +125,8 @@ class ProximityCardWindow(
     /** The Connect button: offered, waiting, or not there. */
     fun updateConnect(connect: CaseConnect?) {
         this.connect = connect
+        // The card is higher with the button
+        updateWindowParams()
     }
 
     fun show(
@@ -219,9 +221,11 @@ class ProximityCardWindow(
 
         val isTabletDevice = isTablet() && cardSettings.centerOnTablet
 
+        val buttonRoom = cardSettings.connectButtonRoom(connect).value * context.resources.displayMetrics.density
+
         return WindowManager.LayoutParams(
             cardSettings.width.toInt(),
-            cardSettings.height.toInt(),
+            (cardSettings.height + buttonRoom).toInt(),
             windowType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or

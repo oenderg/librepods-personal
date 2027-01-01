@@ -181,7 +181,7 @@ fun ProximityCardContent(
             Surface(
                 modifier = Modifier
                     .width(widthDp)
-                    .height(heightDp)
+                    .height(heightDp + settings.connectButtonRoom(connect))
                     .offset { IntOffset(0, offsetY.value.roundToInt()) }
                     .draggable(
                         orientation = Orientation.Vertical,
@@ -254,7 +254,7 @@ fun ProximityCardContent(
                         }
                     }
 
-                    AnimatedVisibility(settings.showConnectButton && connect != null) {
+                    AnimatedVisibility(settings.showsConnect(connect)) {
                         StyledButton(
                             onClick = onConnect,
                             enabled = connect == CaseConnect.Offer,
@@ -489,3 +489,11 @@ fun LoopingVideoView(
         }
     )
 }
+
+private fun ProximityCardSettings.showsConnect(connect: CaseConnect?) = showConnectButton && connect != null
+
+/**
+ * What the card grows by while it has a Connect button, which would otherwise take its room from the picture: the
+ * button's height and the gap above it.
+ */
+internal fun ProximityCardSettings.connectButtonRoom(connect: CaseConnect?) = if (showsConnect(connect)) 72.dp else 0.dp
