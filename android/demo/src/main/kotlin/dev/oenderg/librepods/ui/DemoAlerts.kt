@@ -99,6 +99,9 @@ internal class DemoAlerts(
     /** Over adb only, to try a long name. */
     var testName: String? = null
 
+    /** Over adb only, to try the open case with another level of the case, such as a low one. */
+    var testCaseLevel: Int? = null
+
     fun fire(event: DemoEvent) {
         val device = device ?: return note("No simulated AirPods")
         val alert = AlertDevice(
@@ -165,7 +168,8 @@ internal class DemoAlerts(
         fun BatteryReading?.placed(inCase: Boolean) =
             this?.copy(charge = if (inCase) BatteryCharge.Charging else BatteryCharge.None)
         if (battery.case == null) return note("These AirPods have no case")
-        val case = LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), battery.case, modes, connect)
+        val own = battery.case.let { level -> testCaseLevel?.let { level?.copy(percent = it) } ?: level }
+        val case = LiveAlert.CaseOpen(alert, battery.left.placed(leftIn), battery.right.placed(rightIn), own, modes, connect)
         if (update) shapeOf(case)?.let(alerts::updateCase) else show(case)
     }
 
@@ -272,7 +276,7 @@ internal class DemoAlerts(
 /**
  * The buttons of the alerts. Test alerts can also be sent over adb:
  * `adb shell am broadcast -n dev.oenderg.librepods.ui/.DemoAlertReceiver -a dev.oenderg.librepods.ui.TEST_ALERT
- * --es event Connected --es form BannerButtons`. With `--ez fluid true` or `--ei sdk 35` the alerts and their settings
+ * --es event Connected --es form BannerButtons`. `--ei case 15` sets the case's level in the open case. With `--ez fluid true` or `--ei sdk 35` the alerts and their settings
  * are those of such a phone, until the app is stopped.
  */
 class DemoAlertReceiver : BroadcastReceiver() {
@@ -298,6 +302,7 @@ class DemoAlertReceiver : BroadcastReceiver() {
                     )
                 }
                 if (intent.hasExtra("name")) alerts.testName = intent.getStringExtra("name")?.ifEmpty { null }
+                if (intent.hasExtra("case")) alerts.testCaseLevel = intent.getIntExtra("case", -1).takeIf { it >= 0 }
                 if (intent.hasExtra("symbols")) {
                     app.uiState.app.update { it.copy(pillSymbols = intent.getBooleanExtra("symbols", false)) }
                 }
