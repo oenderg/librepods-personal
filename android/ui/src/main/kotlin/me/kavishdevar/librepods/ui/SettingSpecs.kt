@@ -809,6 +809,14 @@ object SettingSpecs {
 
     // Overlays & Live Alerts
 
+    val Style = setting(
+        key = "overlay_style",
+        title = R.string.lpui_overlay_style,
+        page = SubRoute.AppOverlays,
+        keywords = R.string.lpui_overlay_style_keywords,
+        demoOnly = true,
+    )
+
     val ConnectedAlert = setting(
         key = "connected_alert",
         title = R.string.lpui_connected_alert,
@@ -852,6 +860,25 @@ object SettingSpecs {
         description = R.string.lpui_case_alert_description,
         keywords = R.string.lpui_case_alert_keywords,
         permission = AppPermission.LiveAlerts,
+    )
+
+    val CustomizeIsland = setting(
+        key = "customize_island",
+        title = R.string.lpui_customize_island,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_customize_overlay_description,
+        keywords = R.string.lpui_overlay_style_keywords,
+        demoOnly = true,
+        reveal = Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.IslandAndCard }),
+    )
+    val CustomizeCard = setting(
+        key = "customize_card",
+        title = R.string.lpui_customize_card,
+        page = SubRoute.AppOverlays,
+        description = R.string.lpui_customize_overlay_description,
+        keywords = R.string.lpui_overlay_style_keywords,
+        demoOnly = true,
+        reveal = Reveal(by = { Style }, shown = { state, _ -> state.app.values.overlayStyle == OverlayStyle.IslandAndCard }),
     )
 
     // Quick Settings Tile

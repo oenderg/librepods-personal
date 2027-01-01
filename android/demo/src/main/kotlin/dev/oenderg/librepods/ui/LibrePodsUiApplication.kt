@@ -59,6 +59,9 @@ class LibrePodsUiApplication : Application() {
 
         private var liveAlertsAllowed by mutableStateOf(readLiveAlerts())
 
+        // Simulated: the demo draws nothing over other apps, so it doesn't ask Android for it
+        private var displayOverAppsAllowed by mutableStateOf(false)
+
         fun refresh() {
             liveAlertsAllowed = readLiveAlerts()
         }
@@ -69,9 +72,14 @@ class LibrePodsUiApplication : Application() {
                 (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || notifications.canPostPromotedNotifications())
         }
 
-        override fun isGranted(permission: AppPermission) = permission != AppPermission.LiveAlerts || liveAlertsAllowed
+        override fun isGranted(permission: AppPermission) = when (permission) {
+            AppPermission.LiveAlerts -> liveAlertsAllowed
+            AppPermission.DisplayOverApps -> displayOverAppsAllowed
+            else -> true
+        }
 
         override fun request(permission: AppPermission) {
+            if (permission == AppPermission.DisplayOverApps) displayOverAppsAllowed = true
             if (permission != AppPermission.LiveAlerts) return
             val activity = ActiveActivityTracker.get() ?: return
             val notifications = getSystemService(NotificationManager::class.java)

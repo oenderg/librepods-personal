@@ -526,6 +526,18 @@
     <!-- Short names of the overlay in use -->
     <string name="lpui_overlays_live_alerts">Live Alerts</string>
     <string name="lpui_live_alerts">Live Alerts</string>
+    <string name="lpui_overlay_style">Style</string>
+    <string name="lpui_overlay_style_keywords">island, card, live alerts, fluid cloud, popup, overlay</string>
+    <string name="lpui_style_live_alerts_description">Android\'s live notifications, Fluid Cloud on ColorOS</string>
+    <string name="lpui_style_island">Island &amp; Card</string>
+    <string name="lpui_style_island_description">LibrePods\' own windows over other apps</string>
+    <string name="lpui_style_island_footer">Low battery warnings are still live alerts.</string>
+    <string name="lpui_island_expanded">Expanded</string>
+    <string name="lpui_island_compact">Compact</string>
+    <string name="lpui_case_card_option">Card</string>
+    <string name="lpui_customize_island">Customize Island</string>
+    <string name="lpui_customize_card">Customize Card</string>
+    <string name="lpui_customize_overlay_description">Look, size and position</string>
     <string name="lpui_connected_alert">Connected</string>
     <string name="lpui_connected_alert_keywords">fluid cloud, live alerts, banner, pill, island, popup</string>
     <string name="lpui_alert_mode_buttons">Listening Mode Buttons</string>

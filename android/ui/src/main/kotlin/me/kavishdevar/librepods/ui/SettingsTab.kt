@@ -689,32 +689,48 @@ private fun IconPackDropdownRow(
 internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
     fun change(change: AppSettings.() -> AppSettings) = state.app.update { it.change() }
+    // The choice isn't there outside the demo yet: LibrePods only has the live alerts
+    val choosing = isAvailable(SettingSpecs.Style)
+    val island = choosing && app.overlayStyle == OverlayStyle.IslandAndCard
     SubPageScaffold(SubRoute.AppOverlays, dark, onBack = { state.pop() }) {
-        Group(title = stringResource(R.string.lpui_live_alerts)) {
-            AlertStyleRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.AlertModeButtons,
-                checked = app.listeningModeButtons,
-                onCheckedChange = { on -> change { copy(listeningModeButtons = on) } },
-                dark = dark,
-            )
-            Divider()
-            AlertStyleRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.ModeChangeAlerts,
-                checked = app.modeChangeAlerts,
-                onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
-                dark = dark,
-            )
-            Divider()
-            SwitchRow(
-                setting = SettingSpecs.PillSymbols,
-                checked = app.pillSymbols,
-                onCheckedChange = { on -> change { copy(pillSymbols = on) } },
-                dark = dark,
-            )
+        OverlayStyleGroup(app.overlayStyle, dark) { change { copy(overlayStyle = it) } }
+
+        if (island) {
+            Group(title = stringResource(R.string.lpui_airpods)) {
+                IslandRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
+                Divider()
+                IslandRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
+                Divider()
+                NavRow(setting = SettingSpecs.CustomizeIsland, dark = dark, onClick = {})
+            }
+        } else {
+            // Under the choice, "Live Alerts" here would only repeat it
+            Group(title = stringResource(if (choosing) R.string.lpui_airpods else R.string.lpui_live_alerts)) {
+                AlertStyleRow(SettingSpecs.ConnectedAlert, app.connectedAlert, dark) { change { copy(connectedAlert = it) } }
+                Divider()
+                SwitchRow(
+                    setting = SettingSpecs.AlertModeButtons,
+                    checked = app.listeningModeButtons,
+                    onCheckedChange = { on -> change { copy(listeningModeButtons = on) } },
+                    dark = dark,
+                )
+                Divider()
+                AlertStyleRow(SettingSpecs.MovedAlert, app.movedAlert, dark) { change { copy(movedAlert = it) } }
+                Divider()
+                SwitchRow(
+                    setting = SettingSpecs.ModeChangeAlerts,
+                    checked = app.modeChangeAlerts,
+                    onCheckedChange = { on -> change { copy(modeChangeAlerts = on) } },
+                    dark = dark,
+                )
+                Divider()
+                SwitchRow(
+                    setting = SettingSpecs.PillSymbols,
+                    checked = app.pillSymbols,
+                    onCheckedChange = { on -> change { copy(pillSymbols = on) } },
+                    dark = dark,
+                )
+            }
         }
 
         Group(title = stringResource(R.string.lpui_pop_up_card)) {
@@ -722,14 +738,63 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
                 setting = SettingSpecs.CaseAlert,
                 selected = app.caseAlert,
                 options = CaseAlert.entries,
-                labelFor = { stringResource(it.label) },
+                labelFor = { stringResource(if (island && it == CaseAlert.Banner) R.string.lpui_case_card_option else it.label) },
                 dark = dark,
                 isOn = app.caseAlert != CaseAlert.Off,
-                permission = AppPermission.LiveAlerts,
+                permission = if (island) AppPermission.DisplayOverApps else AppPermission.LiveAlerts,
                 onSelect = { alert -> change { copy(caseAlert = alert) } },
             )
+            if (island) {
+                Divider()
+                NavRow(setting = SettingSpecs.CustomizeCard, dark = dark, onClick = {})
+            }
         }
     }
+}
+
+@Composable
+private fun OverlayStyleGroup(selected: OverlayStyle, dark: Boolean, onSelect: (OverlayStyle) -> Unit) {
+    SettingSlot(SettingSpecs.Style, dark) {
+        Group(
+            title = stringResource(SettingSpecs.Style.title),
+            // Low battery has no window of its own
+            footer = stringResource(R.string.lpui_style_island_footer).takeIf { selected == OverlayStyle.IslandAndCard },
+        ) {
+            OverlayStyle.entries.forEachIndexed { index, style ->
+                if (index > 0) Divider()
+                CheckRow(
+                    title = stringResource(style.label),
+                    subtitle = stringResource(style.description),
+                    selected = selected == style,
+                    dark = dark,
+                    onClick = { onSelect(style) },
+                )
+            }
+        }
+    }
+}
+
+/** The choices of [AlertStyleRow] by the Island's names: its expanded and its compact form. */
+@Composable
+private fun IslandRow(setting: SettingSpec, selected: AlertStyle, dark: Boolean, onSelect: (AlertStyle) -> Unit) {
+    DropdownRow(
+        setting = setting,
+        selected = selected,
+        options = AlertStyle.entries,
+        labelFor = {
+            stringResource(
+                when (it) {
+                    AlertStyle.Banner -> R.string.lpui_island_expanded
+                    AlertStyle.Pill -> R.string.lpui_island_compact
+                    AlertStyle.Off -> it.label
+                },
+            )
+        },
+        dark = dark,
+        isOn = selected != AlertStyle.Off,
+        permission = AppPermission.DisplayOverApps,
+        onSelect = onSelect,
+    )
 }
 
 private val AppSettings.showsLiveAlerts: Boolean

@@ -159,6 +159,8 @@ class SettingSpecsTest {
                 "hearing_assistance",
                 "ui_experiments", "show_hero_switcher", "tabler_airpods_solid_tips",
                 "show_volume_slider",
+                // The Island and the card aren't back in LibrePods yet
+                "overlay_style", "customize_island", "customize_card",
             ),
             keys(offered(demo, fullDevice) - offered(libRePods, fullDevice)),
         )
