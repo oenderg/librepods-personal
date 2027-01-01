@@ -126,6 +126,15 @@ internal fun AutomaticConnectionsSubPage(state: LibrePodsUiState, device: Device
                     onClick = { showMedia.value = true },
                 )
             }
+            // For every pair: the app keeps it, not the AirPods
+            row(SettingSpecs.TakeoverNonMediaSession) {
+                SwitchRow(
+                    setting = SettingSpecs.TakeoverNonMediaSession,
+                    checked = state.app.values.takeoverNonMediaSession,
+                    onCheckedChange = { on -> state.app.update { it.copy(takeoverNonMediaSession = on) } },
+                    dark = dark,
+                )
+            }
         }
         SettingGroup {
             row(SettingSpecs.ConnectWhenFree) {

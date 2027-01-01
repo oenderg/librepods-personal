@@ -45,6 +45,14 @@ class SettingSpecsTest {
     }
 
     @Test
+    fun searchFindsTheGamesSwitchOnConnectToThisPhone() {
+        val found = entries().matching("games").single()
+        assertEquals(SettingSpecs.TakeoverNonMediaSession, found.setting)
+        assertEquals("AirPods › Audio & Routing › Connect to This Phone", found.breadcrumb)
+        assertFalse(found.setting.needsConnection)
+    }
+
+    @Test
     fun keysAreUnique() {
         val twice = SettingSpecs.all.groupBy { it.key }.filterValues { it.size > 1 }.keys
         assertEquals(emptySet<String>(), twice)
@@ -206,6 +214,7 @@ class SettingSpecsTest {
                 SettingSpecs.DeviceName,
                 SettingSpecs.ConnectToThisPhone,
                 SettingSpecs.RulesWhenBluetoothTurnsOn,
+                SettingSpecs.TakeoverNonMediaSession,
                 SettingSpecs.HearingAssistance,
                 SettingSpecs.ChargingNotifications,
             ),
@@ -229,7 +238,7 @@ class SettingSpecsTest {
         assertEquals(
             setOf(
                 "serial_number", "firmware_version", "audio_and_routing",
-                "connect_to_this_phone", "incoming_calls", "media_playback", "connect_when_free", "rules_when_bluetooth_turns_on",
+                "connect_to_this_phone", "incoming_calls", "media_playback", "takeover_non_mediasession", "connect_when_free", "rules_when_bluetooth_turns_on",
                 "microphone", "hi_res_microphone", "hi_res_mic", "hi_res_mic_bluetooth_apps", "hi_res_mic_app_calls",
                 "hi_res_mic_noise_reduction", "hi_res_mic_silent_start", "hi_res_mic_wait_for_quiet", "hi_res_mic_max_wait",
                 "hi_res_mic_keep_on",

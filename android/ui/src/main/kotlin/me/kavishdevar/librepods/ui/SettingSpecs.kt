@@ -237,6 +237,14 @@ object SettingSpecs {
         needsConnection = false,
         supportedBy = { it.settings.media != null },
     )
+    val TakeoverNonMediaSession = setting(
+        key = "takeover_non_mediasession",
+        title = R.string.lpui_takeover_non_mediasession,
+        page = SubRoute.AutomaticConnections,
+        description = R.string.lpui_takeover_non_mediasession_description,
+        keywords = R.string.lpui_takeover_non_mediasession_keywords,
+        needsConnection = false,
+    )
     val ConnectWhenFree = setting(
         key = "connect_when_free",
         title = R.string.lpui_connect_when_free,
@@ -616,13 +624,6 @@ object SettingSpecs {
         description = R.string.lpui_notification_mode_buttons_description,
         keywords = R.string.lpui_notification_mode_buttons_keywords,
         permission = AppPermission.Notifications,
-    )
-    val TakeoverNonMediaSession = setting(
-        key = "takeover_non_mediasession",
-        title = R.string.lpui_takeover_non_mediasession,
-        page = MainTab.Settings,
-        description = R.string.lpui_takeover_non_mediasession_description,
-        keywords = R.string.lpui_takeover_non_mediasession_keywords,
     )
     val QuickSettingsTile = link(
         key = "quick_settings_tile",

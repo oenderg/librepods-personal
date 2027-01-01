@@ -101,13 +101,6 @@ internal fun SettingsTab(
             dark = dark,
         )
         Divider()
-        SwitchRow(
-            setting = SettingSpecs.TakeoverNonMediaSession,
-            checked = app.takeoverNonMediaSession,
-            onCheckedChange = { on -> change { copy(takeoverNonMediaSession = on) } },
-            dark = dark,
-        )
-        Divider()
         NavRow(
             setting = SettingSpecs.QuickSettingsTile,
             value = stringResource(app.tileBehavior.shortLabel),
