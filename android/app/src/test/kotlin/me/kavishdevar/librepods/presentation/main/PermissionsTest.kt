@@ -23,14 +23,6 @@ class PermissionsTest {
     }
 
     @Test
-    fun theCardAlsoWorksWithTheAccessibilityService() {
-        assertTrue(Granted(displayOverApps = true).has(AppPermission.DisplayCard))
-        assertTrue(Granted(accessibilityService = true).has(AppPermission.DisplayCard))
-        // The Island doesn't
-        assertFalse(Granted(accessibilityService = true).has(AppPermission.DisplayOverApps))
-    }
-
-    @Test
     fun theFirstMissingThingIsShown() {
         fun notice(isSupported: Boolean = true, hasPermission: Boolean = true, isBluetoothOn: Boolean = true) =
             deviceNotice(isSupported, hasPermission, isBluetoothOn)

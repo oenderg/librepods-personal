@@ -852,7 +852,6 @@ object SettingSpecs {
         page = SubRoute.AppOverlays,
         description = R.string.lpui_case_alert_description,
         keywords = R.string.lpui_case_alert_keywords,
-        // The card needs another one, see its row
         permission = AppPermission.LiveAlerts,
     )
 

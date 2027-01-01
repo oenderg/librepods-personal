@@ -97,7 +97,6 @@ import me.kavishdevar.librepods.external.ExternalHrm
 import me.kavishdevar.librepods.presentation.activities.MainActivity
 import me.kavishdevar.librepods.presentation.overlays.IslandType
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
-import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.presentation.widgets.BatteryWidget
 import me.kavishdevar.librepods.presentation.widgets.NoiseControlWidget
 import me.kavishdevar.librepods.ui.AppSettings
@@ -287,9 +286,7 @@ class LibrePodsService: Service() {
         (application as LibrePodsApplication).islandWindow
     }
 
-    private val proximityCardWindow: ProximityCardWindow by lazy {
-        (application as LibrePodsApplication).proximityCardWindow
-    }
+
 
     // Used to check whether this phone actually has a device's audio before
     // LibrePods attaches to it in the background. While the AACP socket is open
@@ -2746,8 +2743,6 @@ class LibrePodsService: Service() {
         serviceCoroutineScope.launch {
             var previousConnectionState = ConnectionState.DISCONNECTED
             device.connectionState.collect { state ->
-                if (proximityCardWindow.isVisible) proximityCardWindow.updateConnectionState(state == ConnectionState.CONNECTED)
-
                 if (previousConnectionState == ConnectionState.DISCONNECTED && state == ConnectionState.AVAILABLE) {
                     when (device) {
                         is AppleDevice -> {
@@ -2976,35 +2971,9 @@ class LibrePodsService: Service() {
 
                 if (state.state != previousState.state) noteAdvertForSpot(device, previousState.state, state.state)
 
-                // On its own, since the lid often opens together with a new connection state.
-                val caseAlert = alerts?.caseAlert ?: CaseAlert.Off
-                when (
-                    proximityCardAfter(
-                        previousState,
-                        state,
-                        turnedOn = caseAlert != CaseAlert.Off,
-                        requireBothBudsInCase =
-                            appDataRepository.settings.value.proximityCardSettings.requireBothBudsInCase
-                    )
-                ) {
-                    true -> if (caseAlert == CaseAlert.Card) {
-                        proximityCardWindow.show(
-                            name = device.metadata.value.name,
-                            batteries = state.battery,
-                            spec = AirPodsSpecs.getSpec(device.metadata.value.model),
-                            onConnect = {
-                                userConnects(device)
-                            },
-                            airPodsConnected = device.connectionState.value == ConnectionState.CONNECTED
-                        )
-                    } else {
-                        alerts?.caseOpened(device)
-                    }
-
-                    // The banner goes by its own rule, see CaseBannerRule
-                    false -> proximityCardWindow.close()
-                    null -> Unit
-                }
+                // On its own, since the lid often opens together with a new connection state. From here on the banner goes
+                // by its own rule, see CaseBannerRule.
+                if (alerts?.caseAlert == CaseAlert.Banner && caseJustOpened(previousState, state)) alerts?.caseOpened(device)
 
                 // On its own too: the AirPods often advertise a new connection state, a lid or a battery level together
                 // with the buds going out or in, and an ear change dropped here is never seen again.
@@ -3086,8 +3055,6 @@ class LibrePodsService: Service() {
                             Log.d(TAG, "updating island window")
                             islandWindow.updateBattery(state.battery.lowestAirPod() ?: 0)
                         }
-
-                        if (proximityCardWindow.isVisible) proximityCardWindow.updateBatteries(state.battery)
 
                         updateDeviceNotification(device = device)
 

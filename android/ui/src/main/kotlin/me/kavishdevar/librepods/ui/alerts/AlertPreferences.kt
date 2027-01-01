@@ -21,7 +21,8 @@ object AlertPreferences {
         movedAlert = prefs.choice(Moved, defaults.movedAlert),
         modeChangeAlerts = prefs.getBoolean(ModeChanges, defaults.modeChangeAlerts),
         pillSymbols = prefs.getBoolean(PillSymbols, defaults.pillSymbols),
-        caseAlert = prefs.choice(Case, defaults.caseAlert),
+        // "Card" was the Proximity Card, which the banner replaced
+        caseAlert = if (prefs.getString(Case, null) == "Card") CaseAlert.Banner else prefs.choice(Case, defaults.caseAlert),
     )
 
     /** Saves what changed from [before] to [after], and only that. */

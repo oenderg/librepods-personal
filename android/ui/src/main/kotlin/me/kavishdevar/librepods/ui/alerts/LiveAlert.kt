@@ -87,10 +87,9 @@ enum class AlertStyle(@param:StringRes val label: Int) {
     Off(R.string.lpui_off),
 }
 
-/** What opening the case shows: the live alert's banner, or the card over the screen. */
+/** What opening the case shows. */
 enum class CaseAlert(@param:StringRes val label: Int) {
     Banner(R.string.lpui_alert_banner),
-    Card(R.string.lpui_alert_card),
     Off(R.string.lpui_off),
 }
 

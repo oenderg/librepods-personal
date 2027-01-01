@@ -22,7 +22,6 @@ import me.kavishdevar.librepods.database.LibrePodsDatabase
 import me.kavishdevar.librepods.presentation.main.PredictiveBack
 import me.kavishdevar.librepods.presentation.main.SharedUi
 import me.kavishdevar.librepods.presentation.overlays.IslandWindow
-import me.kavishdevar.librepods.presentation.overlays.ProximityCardWindow
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.AppleRepository
 import me.kavishdevar.librepods.repository.HeartRateRepository
@@ -60,9 +59,6 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
     lateinit var islandWindow: IslandWindow
         private set
 
-    lateinit var proximityCardWindow: ProximityCardWindow
-        private set
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     // Kept here: the preferences hold their listeners weakly
@@ -88,20 +84,17 @@ class LibrePodsApplication: Application(), XposedServiceHelper.OnServiceListener
         }
 
         islandWindow = IslandWindow(applicationContext, appDataRepository.settings.value)
-        proximityCardWindow = ProximityCardWindow(applicationContext, appDataRepository.settings.value)
 
         scope.launch {
             LibrePodsAccessibilityService.instance.collect {
                 Log.d("LibrePodsApplication", "LibrePodsAccessibilityService instance: $it")
                 islandWindow.updateContext(it?: applicationContext)
-                proximityCardWindow.updateContext(it?: applicationContext)
             }
         }
 
         scope.launch {
             appDataRepository.settings.collect {
                 islandWindow.updateSettings(it)
-                proximityCardWindow.updateSettings(it)
             }
         }
 

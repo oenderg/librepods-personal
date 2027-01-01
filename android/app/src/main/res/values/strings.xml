@@ -143,8 +143,6 @@
     <string name="show_phone_battery_in_widget">Show phone battery in widget</string>
     <string name="show_phone_battery_in_widget_description">Display your phone\'s battery level in the widget alongside AirPods battery</string>
     <string name="popup_animations">Popup Animations</string>
-    <string name="show_bottom_sheet_popup">Bottom sheet popup</string>
-    <string name="show_bottom_sheet_popup_description">Show the iOS-style modal popup at the bottom when AirPods connect.</string>
     <string name="show_island_popup">Dynamic Island popup</string>
     <string name="show_island_popup_description">Show the Dynamic Island-style popup at the top for connection and takeover events.</string>
     <string name="conversation_awareness_volume">Conversation Awareness Volume</string>
@@ -439,12 +437,6 @@
     <string name="lightness">Lightness</string>
     <string name="contrast">Contrast</string>
     <string name="connect">Connect</string>
-    <string name="show_prox_card">Show card</string>
-    <string name="hide_prox_card">Hide card</string>
-    <string name="use_video_loop">Play a looping video</string>
-    <string name="proximity_card">Proximity card</string>
-    <string name="proximity_card_description">Show a popup when you open the charging case near your phone.</string>
-    <string name="show_connect_button">Show connect button</string>
     <string name="overlay_settings">Overlays</string>
     <string name="island_popup">Island popup</string>
     <string name="island_popup_description">Shown when you wear AirPods. You can choose to keep it shown while wearing, or hide after a few seconds.</string>
@@ -462,8 +454,6 @@
     <string name="prox_idle_label">Connected to other device but idle</string>
     <string name="prox_music_label">Connected to another device playing media</string>
     <string name="prox_connect_settings">Configure automatic connections</string>
-    <string name="require_both_buds_in_case">Require both AirPods in case to show</string>
-    <string name="show_close_button">Show close button</string>
     <string name="angular_velocity">Angular velocity</string>
     <string name="test_head_gestures">Test Head Gestures</string>
     <string name="test_head_gestures_description">Also has posture alerts</string>
@@ -480,9 +470,6 @@
     <string name="qs_tile_cycle_modes_title">Modes to cycle</string>
     <string name="notification_mode_buttons">Notification mode buttons</string>
     <string name="notification_mode_buttons_description">Show listening mode action buttons in the persistent device notification.</string>
-    <string name="card_look">Card Look</string>
-    <string name="proximity_card_size_and_position">Proximity Card Size &amp; Position</string>
-    <string name="proximity_card_look">Proximity Card Appearance</string>
     <string name="all_open_source_licenses">All Open Source Licenses</string>
     <string name="new_design">New design</string>
     <string name="new_design_description">The redesigned app. Pages it doesn\'t have yet still open the old ones.</string>

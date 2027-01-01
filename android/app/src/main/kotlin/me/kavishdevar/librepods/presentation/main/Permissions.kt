@@ -43,7 +43,6 @@ internal data class Granted(
     val liveAlerts: Boolean = false,
     val phone: Boolean = false,
     val displayOverApps: Boolean = false,
-    val accessibilityService: Boolean = false,
     val healthConnect: Boolean = false,
 ) {
     fun has(permission: AppPermission): Boolean = when (permission) {
@@ -52,7 +51,6 @@ internal data class Granted(
         AppPermission.LiveAlerts -> notifications && liveAlerts
         AppPermission.DisplayOverApps -> displayOverApps
         AppPermission.HealthConnect -> healthConnect
-        AppPermission.DisplayCard -> displayOverApps || accessibilityService
     }
 }
 
@@ -80,7 +78,6 @@ internal class Permissions(
     private val prefs: SharedPreferences,
     private val frontActivity: () -> Activity?,
     private val open: (Intent) -> Unit,
-    private val hasAccessibilityService: () -> Boolean,
     private val onChanged: (before: Granted, now: Granted) -> Unit,
 ) {
     var granted by mutableStateOf(read())
@@ -93,7 +90,6 @@ internal class Permissions(
             context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications(),
         phone = has(PermissionDialog.Phone),
         displayOverApps = Settings.canDrawOverlays(context),
-        accessibilityService = hasAccessibilityService(),
         healthConnect = has(PermissionDialog.HealthConnect),
     )
 
@@ -117,7 +113,7 @@ internal class Permissions(
             )
         }
         AppPermission.HealthConnect -> request(PermissionDialog.HealthConnect)
-        AppPermission.DisplayOverApps, AppPermission.DisplayCard ->
+        AppPermission.DisplayOverApps ->
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri))
     }
 

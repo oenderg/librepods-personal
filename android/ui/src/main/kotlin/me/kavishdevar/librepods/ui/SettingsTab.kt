@@ -93,7 +93,6 @@ internal fun SettingsTab(
                 when {
                     app.showsLiveAlerts && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
                     app.caseAlert == CaseAlert.Banner && host.isGranted(AppPermission.LiveAlerts) -> R.string.lpui_overlays_live_alerts
-                    app.caseAlert == CaseAlert.Card && host.isGranted(AppPermission.DisplayCard) -> R.string.lpui_proximity_card
                     else -> R.string.lpui_off
                 },
             ),
@@ -832,7 +831,7 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
                 labelFor = { stringResource(it.label) },
                 dark = dark,
                 isOn = app.caseAlert != CaseAlert.Off,
-                permission = if (app.caseAlert == CaseAlert.Card) AppPermission.DisplayCard else AppPermission.LiveAlerts,
+                permission = AppPermission.LiveAlerts,
                 onSelect = { alert -> change { copy(caseAlert = alert) } },
             )
         }

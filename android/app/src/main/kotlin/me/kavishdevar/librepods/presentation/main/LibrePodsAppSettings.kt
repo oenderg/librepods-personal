@@ -131,7 +131,7 @@ internal class LibrePodsAppSettings(
     }
 
     /**
-     * Also resets how the Island and the Proximity Card look. The colors and fonts of the old design stay: they still
+     * Also resets how the Island looks. The colors and fonts of the old design stay: they still
      * use them, and the new design has nothing to set them again.
      */
     override fun reset() {
@@ -153,7 +153,6 @@ internal class LibrePodsAppSettings(
                 bleScanMode = default.bleScanMode,
                 bleReportDelay = default.bleReportDelay,
                 islandSettings = default.islandSettings,
-                proximityCardSettings = default.proximityCardSettings,
             )
         }
         refresh()

@@ -13,9 +13,6 @@ enum class AppPermission(@param:StringRes val hint: Int) {
 
     /** Notifications and, from Android 16, live updates. */
     LiveAlerts(R.string.lpui_needs_live_alerts),
-
-    /** [DisplayOverApps], or the host's accessibility service instead. */
-    DisplayCard(R.string.lpui_needs_display_over_apps),
 }
 
 /**

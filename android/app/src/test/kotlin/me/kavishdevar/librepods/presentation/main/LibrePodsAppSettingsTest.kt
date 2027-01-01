@@ -10,7 +10,6 @@ import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.data.app.DesignSystem
 import me.kavishdevar.librepods.data.app.IslandSettings
 import me.kavishdevar.librepods.data.app.NightTheme
-import me.kavishdevar.librepods.data.app.ProximityCardSettings
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.FakeAppData
@@ -123,7 +122,7 @@ class LibrePodsAppSettingsTest {
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleAll) }, "qs_tile_behavior", "cycle_all"),
             Triple({ it.copy(tileBehavior = QsTileBehavior.CycleSelected) }, "qs_tile_behavior", "cycle_selected"),
             Triple({ it.copy(tileModes = setOf(ListeningMode.Off, ListeningMode.Adaptive)) }, "qs_tile_cycle_modes", 0x09),
-            Triple({ it.copy(caseAlert = CaseAlert.Card) }, "case_alert", "Card"),
+            Triple({ it.copy(caseAlert = CaseAlert.Off) }, "case_alert", "Off"),
             Triple({ it.copy(connectedAlert = AlertStyle.Off) }, "connected_alert", "Off"),
             Triple({ it.copy(pillSymbols = true) }, "alert_pill_symbols", true),
             Triple({ it.copy(newDesign = false) }, "new_design", false),
@@ -243,7 +242,6 @@ class LibrePodsAppSettingsTest {
                 bleScanMode = 2,
                 bleReportDelay = 730,
                 islandSettings = IslandSettings(offsetY = 99f),
-                proximityCardSettings = ProximityCardSettings(requireBothBudsInCase = !ProximityCardSettings().requireBothBudsInCase),
             ),
         )
         val settings = settings(prefs, data)

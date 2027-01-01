@@ -52,7 +52,6 @@ import me.kavishdevar.librepods.presentation.airpods.oldPagesFor
 import me.kavishdevar.librepods.presentation.navigation.Screen
 import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.HiResMicManager
-import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.LibrePodsNotificationListener
 import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.ui.AppPermission
@@ -60,7 +59,6 @@ import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.HostRow
 import me.kavishdevar.librepods.ui.HostRowGroup
-import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import me.kavishdevar.librepods.ui.LibrePodsUiHost
 import me.kavishdevar.librepods.ui.LibrePodsUiState
 import me.kavishdevar.librepods.ui.MainTab
@@ -103,7 +101,6 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         prefs = uiPrefs,
         frontActivity = { activity },
         open = ::open,
-        hasAccessibilityService = { LibrePodsAccessibilityService.instance.value != null },
         onChanged = ::onPermissionsChanged,
     )
 
@@ -178,7 +175,6 @@ internal class SharedUi(private val app: LibrePodsApplication) {
             IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
             Context.RECEIVER_EXPORTED,
         )
-        scope.launch { LibrePodsAccessibilityService.instance.collect { permissions.refresh() } }
     }
 
     /** Once LSPosed answers. It decides about "Act as an Apple Device" and about supported phones. */
@@ -277,8 +273,6 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
         override fun hostRows(page: Page, device: DeviceUiState?): List<HostRowGroup>? {
             when (page) {
-                // Only the card has a look of its own to set
-                SubRoute.AppOverlays -> return overlayPages.takeIf { appSettings.values.caseAlert == CaseAlert.Card }
                 SubRoute.AppAbout -> return aboutPages
                 SubRoute.AppLicenses -> return licensePages
                 else -> Unit
@@ -318,16 +312,6 @@ internal class SharedUi(private val app: LibrePodsApplication) {
     }
 
     private fun row(@StringRes title: Int, screen: Screen) = HostRow(title) { open(screen) }
-
-    private val overlayPages = listOf(
-        HostRowGroup(
-            title = R.string.card_look,
-            rows = listOf(
-                row(R.string.proximity_card_size_and_position, Screen.ProxCardSizeAndPosition),
-                row(R.string.proximity_card_look, Screen.ProxCardCustomize),
-            ),
-        ),
-    )
 
     private val aboutPages = aboutLinks { url -> open(Intent(Intent.ACTION_VIEW, url.toUri())) } + HostRowGroup(
         title = null,

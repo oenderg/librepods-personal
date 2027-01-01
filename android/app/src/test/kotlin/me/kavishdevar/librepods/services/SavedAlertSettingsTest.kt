@@ -31,11 +31,27 @@ class SavedAlertSettingsTest {
         assertEquals(AlertStyle.Pill, saved().connectedAlert)
     }
 
+    /** The Proximity Card is gone, the banner does what it did. */
+    @Test
+    fun aSavedCardReadsAsBanner() {
+        prefs.edit().putString("case_alert", "Card").apply()
+        assertEquals(CaseAlert.Banner, saved().caseAlert)
+        // Chosen after the old switch was turned off
+        prefs.edit().putBoolean(LibrePodsService.PREF_PROXIMITY_CARD, false).apply()
+        assertEquals(CaseAlert.Banner, saved().caseAlert)
+    }
+
+    @Test
+    fun aSavedOffStaysOff() {
+        prefs.edit().putString("case_alert", "Off").apply()
+        assertEquals(CaseAlert.Off, saved().caseAlert)
+    }
+
     @Test
     fun aNewChoiceWinsOverTheOldSwitch() {
         prefs.edit().putBoolean(LibrePodsService.PREF_ISLAND, false).putBoolean(LibrePodsService.PREF_PROXIMITY_CARD, false).apply()
         val before = saved()
-        val after = before.copy(connectedAlert = AlertStyle.Banner, caseAlert = CaseAlert.Card)
+        val after = before.copy(connectedAlert = AlertStyle.Banner, caseAlert = CaseAlert.Banner)
         prefs.edit().also { AlertPreferences.write(it, before, after) }.apply()
         assertEquals(after, saved())
     }

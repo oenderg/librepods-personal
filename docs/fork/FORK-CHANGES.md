@@ -142,8 +142,8 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 - **Alerts:** connected, taken over from another device, moved to another device (with Undo), listening mode changed on the AirPods, low battery, and opening the case. Which show and how is under *Overlays & Live Alerts*; `LibrePodsAlerts` feeds them from what the service already sees and decides nothing about connecting.
 - **Listening mode changes** count only when they were made on the AirPods (`ListeningModeChangeRule`): not right after connecting, not after LibrePods sent a mode, not together with an AirPod going in or out, not while another device has them or owns them (only the owner is told about talking, so this phone couldn't tell that from a squeeze). The pill is posted at once; when the AirPod's report comes just after the mode's, it is taken back before Android has shown it.
 - **Low battery** is a pill only. It shows with the screen on, unlocked, upright and with the status bar visible, is kept until then, and counts as said only once shown.
-- **Opening the case:** banner, card (the Proximity Card) or off. ColorOS overwrites an app's card options and closes a card after 3 s; the extra `oplusLiveAlertAppConfig` with `remindType` 13 keeps the case banner open. A redraw reopens a folded one, so it redraws only when something visible changes.
-- **Connect takes the sound too:** every Connect in LibrePods (case banner, AirPods page, device list, tile, Proximity Card, shortcut) takes the AirPods over from another device, also with nothing playing here (`ConnectPressRule`). Connecting by itself, and from Android's Bluetooth menu, is as before.
+- **Opening the case:** banner or off. The banner replaces the Proximity Card, a window of LibrePods' own over the screen, which is removed with its settings pages and video. A saved "Card" reads as Banner. ColorOS overwrites an app's card options and closes a card after 3 s; the extra `oplusLiveAlertAppConfig` with `remindType` 13 keeps the case banner open. A redraw reopens a folded one, so it redraws only when something visible changes.
+- **Connect takes the sound too:** every Connect in LibrePods (case banner, AirPods page, device list, tile, shortcut) takes the AirPods over from another device, also with nothing playing here (`ConnectPressRule`). Connecting by itself, and from Android's Bluetooth menu, is as before.
 - **The case banner** stays while the lid is open (`CaseBannerRule`). It has a Connect button when an AirPod is out and the phone won't get the audio by itself, and the listening mode buttons once it has it, an AirPod is in an ear and the mode is known ("Connecting…" waits up to 3 s for that); meanwhile "Connected" and mode pills aren't shown. A swipe up closes it until the lid is closed and opened again (`cancelPanelActionConfig` 2, and the app hears of it through the delete intent). With both AirPods out nothing says whether the lid is open: it closes after 5 s (10 s while there is something to press) and comes back once both are in again. After 30 s of that the case counts as closed, so an earlier swipe no longer counts. It reads the lid from `AppleState.caseLidSeen`, which only an AirPod in the case changes.
 
 ## Quick Settings, Shortcuts, Widgets & Dynamic Island
@@ -161,7 +161,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 - **Dynamic Island & overlay lifecycle polish (`bebd347`, `ba7115b`, overlay lifecycle fix):**
   - Preserves BLE-advertised battery across `loadInitialState()`, fixes single-bud `0%` flash, and hides battery ring/text until a `> 0` level is known.
   - Wires `IslandType.MOVED_TO_OTHER_DEVICE` (with circular iOS-blue undo button calling `sendHijackReversed` to reclaim audio) and `IslandType.TAKING_OVER`.
-  - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` and `ProximityCardWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
+  - Fixes `ComposeView` / `LifecycleRegistry` crash in `IslandWindow` (`updateContext()` no longer adds a closed island overlay, tears down with the old `WindowManager` via `removeViewImmediate()`, and guards `start()`/`stop()`).
 
 ## New Design (on by default)
 - *Settings → New design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
@@ -170,7 +170,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
 - No onboarding: LibrePods asks for Bluetooth on the main screen and for other permissions where they are needed. A switch only shows on with its permission. `LibrePodsService` doesn't start without the Bluetooth permission.
 - One setting for the alerts and the case, for all AirPods. The switches saved for each pair never worked and aren't read anymore.
-- The Proximity Card no longer stays away when the lid opens together with a new connection state.
+- Opening the case is noticed also when the lid opens together with a new connection state.
 - Paired AirPods are loaded when Bluetooth turns on later, and leave the list when they are unpaired.
 - The FOSS build has everything unlocked.
 

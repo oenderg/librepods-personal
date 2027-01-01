@@ -436,7 +436,7 @@
     <string name="lpui_debug_mode_keywords">diagnostics, aacp, logs, experimental</string>
     <string name="lpui_reset_app_settings">Reset App Settings</string>
     <string name="lpui_reset_app_settings_title">Reset App Settings?</string>
-    <string name="lpui_reset_app_settings_message">Resets appearance, light and dark, notification and takeover options, the Quick Settings tile, the Island and Proximity Card with their customization, debug mode and Bluetooth scanning. AirPods settings and permissions stay.</string>
+    <string name="lpui_reset_app_settings_message">Resets appearance, light and dark, notification and takeover options, the Quick Settings tile, the Island with its customization, debug mode and Bluetooth scanning. AirPods settings and permissions stay.</string>
     <string name="lpui_new_design">New Design</string>
     <string name="lpui_new_design_description">Turn off to go back to the previous app design</string>
     <string name="lpui_new_design_keywords">old design, previous design, classic, redesign</string>
@@ -543,7 +543,6 @@
     <string name="lpui_pill_symbols">Symbols in Pills</string>
     <string name="lpui_pill_symbols_description">Instead of pictures of the AirPods and case</string>
     <string name="lpui_pill_symbols_keywords">fluid cloud, live alerts, icons, pictures, island</string>
-    <string name="lpui_alert_card">Card</string>
     <string name="lpui_needs_live_alerts">Needs notifications and live updates. Tap to allow.</string>
     <string name="lpui_alert_banner">Banner</string>
     <string name="lpui_alert_pill">Pill</string>
@@ -559,10 +558,9 @@
     <string name="lpui_alert_channel_banner">Live Alerts: Banners</string>
     <string name="lpui_alert_channel_pill">Live Alerts: Pills</string>
     <string name="lpui_pop_up_card">Charging Case</string>
-    <string name="lpui_proximity_card">Proximity Card</string>
     <string name="lpui_case_alert">Opening the Case</string>
     <string name="lpui_case_alert_description">When you open the charging case</string>
-    <string name="lpui_case_alert_keywords">case popup, proximity card, bottom sheet, connect card, fluid cloud, live alerts</string>
+    <string name="lpui_case_alert_keywords">case popup, connect, fluid cloud, live alerts</string>
 
     <!-- Quick Settings Tile -->
     <string name="lpui_quick_settings_tile">Quick Settings Tile</string>

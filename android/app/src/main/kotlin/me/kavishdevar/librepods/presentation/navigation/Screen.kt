@@ -152,12 +152,6 @@ sealed interface Screen: NavKey {
     data object HazeSettings: Screen
 
     @Serializable
-    data object ProxCardSizeAndPosition: Screen
-
-    @Serializable
-    data object ProxCardCustomize: Screen
-
-    @Serializable
     data class OverlaySettings(
         override val macAddress: MacAddress
     ): DeviceScreen

@@ -56,14 +56,6 @@ fun OverlaySettingsRoute(
                     showIslandPopup = it.showIslandPopup
                 )
             }
-        },
-        proxCardEnabled = uiState.settings.showBottomSheetPopup,
-        onProxCardEnabledChanged = {
-            viewModel.updateSettings {
-                it.copy(
-                    showBottomSheetPopup = it.showBottomSheetPopup
-                )
-            }
         }
     )
 }
@@ -73,8 +65,6 @@ fun OverlaySettingsScreen(
     navigateToAppSettings: () -> Unit,
     islandEnabled: Boolean,
     onIslandEnabledChanged: (Boolean) -> Unit,
-    proxCardEnabled: Boolean,
-    onProxCardEnabledChanged: (Boolean) -> Unit,
 ) {
     val scrollState = rememberScrollState()
 
@@ -95,13 +85,6 @@ fun OverlaySettingsScreen(
                 description = stringResource(R.string.island_popup_description),
                 checked = islandEnabled,
                 onCheckedChange = onIslandEnabledChanged
-            )
-
-            StyledToggle(
-                label = stringResource(R.string.proximity_card),
-                description = stringResource(R.string.proximity_card_description),
-                checked = proxCardEnabled,
-                onCheckedChange = onProxCardEnabledChanged
             )
 
             StyledListItem(

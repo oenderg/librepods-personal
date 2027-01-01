@@ -24,6 +24,7 @@ data class AppleSettings(
     val rightLongPressAction: StemAction = StemAction.CYCLE_listening_mode_MODES, // right_long_press_action
 
     val showIslandPopup: Boolean = true, // show_island_popup
+    // Nothing reads it since the Proximity Card was removed; saved settings still have it
     val showBottomSheetPopup: Boolean = true, // show_bottom_sheet_popup
 
     val alwaysConnectWhenAccessoryDisconnected: Boolean = true,
