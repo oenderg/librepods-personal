@@ -100,6 +100,8 @@ class LibrePodsUiApplication : Application() {
 
         override val appVersion = "1.0-ui"
 
+        override val alertPlatform get() = alerts.platform
+
         override fun hostRows(page: Page, device: DeviceUiState?) = if (page != SubRoute.AppAbout) null else aboutLinks { url ->
             val context = ActiveActivityTracker.get() ?: return@aboutLinks
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }

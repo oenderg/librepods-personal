@@ -66,7 +66,19 @@ internal class DemoAlerts(
     private val devices: FakeDevices,
     private val settings: () -> AppSettings,
 ) : LiveAlertIntents {
-    private val alerts by lazy { LiveAlerts(app, this) }
+    private var made: LiveAlerts? = null
+    private val alerts get() = made ?: LiveAlerts(app, this, platform).also { made = it }
+
+    private var pretended by mutableStateOf(AlertPlatform.current)
+
+    /** The phone's own, or over adb another one to see what it would get. */
+    var platform: AlertPlatform
+        get() = pretended
+        set(new) {
+            made?.clear()
+            made = null
+            pretended = new
+        }
     private val handler = Handler(Looper.getMainLooper())
 
     var form by mutableStateOf(DemoForm.Settings)
@@ -177,7 +189,7 @@ internal class DemoAlerts(
         val withoutButtons = if (alert is LiveAlert.Connected) alert.copy(modes = null) else alert
         val bySetting = if (alert is LiveAlert.Connected && !current.listeningModeButtons) withoutButtons else alert
         return when (form) {
-            DemoForm.Settings -> current.shapeOf(alert, AlertPlatform.current)
+            DemoForm.Settings -> current.shapeOf(alert, platform)
             DemoForm.Pill -> ShapedAlert(bySetting, AlertForm.Pill, current.pillSymbols)
             DemoForm.Banner -> ShapedAlert(withoutButtons, AlertForm.Banner, current.pillSymbols)
             DemoForm.BannerButtons -> ShapedAlert(alert, AlertForm.Banner, current.pillSymbols)
@@ -259,7 +271,8 @@ internal class DemoAlerts(
 /**
  * The buttons of the alerts. Test alerts can also be sent over adb:
  * `adb shell am broadcast -n dev.oenderg.librepods.ui/.DemoAlertReceiver -a dev.oenderg.librepods.ui.TEST_ALERT
- * --es event Connected --es form BannerButtons`
+ * --es event Connected --es form BannerButtons`. With `--ez fluid true` or `--ei sdk 35` the alerts and their settings
+ * are those of such a phone, until the app is stopped.
  */
 class DemoAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -276,6 +289,12 @@ class DemoAlertReceiver : BroadcastReceiver() {
             ACTION_TEST -> {
                 intent.getStringExtra("form")?.let { name ->
                     DemoForm.entries.firstOrNull { it.name == name }?.let { alerts.form = it }
+                }
+                if (intent.hasExtra("fluid") || intent.hasExtra("sdk")) {
+                    alerts.platform = AlertPlatform(
+                        fluidCloud = intent.getBooleanExtra("fluid", AlertPlatform.current.fluidCloud),
+                        sdk = intent.getIntExtra("sdk", AlertPlatform.current.sdk),
+                    )
                 }
                 if (intent.hasExtra("name")) alerts.testName = intent.getStringExtra("name")?.ifEmpty { null }
                 if (intent.hasExtra("symbols")) {
