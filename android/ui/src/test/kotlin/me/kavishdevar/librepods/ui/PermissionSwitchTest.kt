@@ -65,6 +65,7 @@ class PermissionSwitchTest {
                 "charging_notifications" to AppPermission.LiveAlerts,
                 "high_heart_rate_alert" to AppPermission.Notifications,
                 "save_to_health_connect" to AppPermission.HealthConnect,
+                "device_notification" to AppPermission.Notifications,
                 "notification_mode_buttons" to AppPermission.Notifications,
                 "connected_alert" to AppPermission.LiveAlerts,
                 "moved_alert" to AppPermission.LiveAlerts,

@@ -23,11 +23,15 @@ enum class OverlayStyle(@param:StringRes val label: Int, @param:StringRes val de
 @Immutable
 data class AppSettings(
     val themeMode: ThemeColorMode = ThemeColorMode.System,
+    val batteryNotification: Boolean = true,
     val notificationModeButtons: Boolean = true,
     val takeoverNonMediaSession: Boolean = false,
-    val tileBehavior: QsTileBehavior = QsTileBehavior.Dialog,
+    val tileTapAction: QsTileTapAction = QsTileTapAction.OpenSheet,
+    val tileDisconnectedAction: QsTileDisconnectedAction = QsTileDisconnectedAction.Connect,
+    val tileHoldAction: QsTileHoldAction = QsTileHoldAction.OpenApp,
     /** Two at least. */
     val tileModes: Set<ListeningMode> = setOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation),
+    val batteryTile: BatteryTileLook = BatteryTileLook(),
     /** Also for taking the AirPods over from another device. */
     val connectedAlert: AlertStyle = AlertStyle.Pill,
     val listeningModeButtons: Boolean = true,

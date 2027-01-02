@@ -119,7 +119,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         appData = app.appDataRepository,
         hook = appleDeviceHook,
         scope = scope,
-        onNotificationButtonsChanged = { LibrePodsService.instance?.refreshDeviceNotifications() },
+        onNotificationsChanged = { LibrePodsService.instance?.refreshDeviceNotifications() },
         onHookChanged = { Toast.makeText(app, R.string.found_offset_restart_bluetooth, Toast.LENGTH_SHORT).show() },
     )
 

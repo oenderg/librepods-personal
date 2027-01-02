@@ -40,6 +40,8 @@
     <string name="lpui_license_ionicons" translatable="false">MIT · © 2015-present Ionic</string>
     <string name="lpui_license_tabler" translatable="false">MIT · © 2020-2026 Paweł Kuna</string>
     <string name="lpui_media_volume_limit_value" translatable="false">82 dBA</string>
+    <string name="lpui_tile_sample_name" translatable="false">My AirPods</string>
+    <string name="lpui_tile_sample_model" translatable="false">AirPods Pro 3</string>
 
     <!-- Values -->
     <string name="lpui_percent">%1$d%%</string>
@@ -420,6 +422,10 @@
     <string name="lpui_allow_apps_to_measure_keywords">heart rate, other apps, external, workout</string>
 
     <!-- App settings -->
+    <string name="lpui_notification">Notification</string>
+    <string name="lpui_battery_notification">Battery Notification</string>
+    <string name="lpui_battery_notification_description">Show battery levels in the notification shade</string>
+    <string name="lpui_battery_notification_keywords">persistent notification, battery, shade, status</string>
     <string name="lpui_notification_mode_buttons">Notification Mode Buttons</string>
     <string name="lpui_notification_mode_buttons_description">Show listening mode toggles in the persistent notification</string>
     <string name="lpui_notification_mode_buttons_keywords">persistent notification, shade, quick toggles</string>
@@ -575,11 +581,31 @@
 
     <!-- Quick Settings Tile -->
     <string name="lpui_notification_and_quick_settings">Notification &amp; Quick Settings</string>
-    <string name="lpui_quick_settings_tile_keywords">quick settings tile, qs tile, cycle modes, tile behavior</string>
-    <string name="lpui_tap_behavior">Tapping the Quick Settings Tile</string>
-    <string name="lpui_tap_dialog">Show listening mode dialog</string>
-    <string name="lpui_tap_cycle_all">Cycle all modes</string>
-    <string name="lpui_tap_cycle_selected">Cycle selected modes</string>
+    <string name="lpui_tile_group">Battery on the Tile</string>
+    <string name="lpui_tile_appearance_keywords">quick settings tile, qs tile, battery ring, tile icon, symbols, tile name, charging, charging indicator</string>
+    <string name="lpui_tile_ring">Battery as Tile Icon</string>
+    <string name="lpui_tile_charging_indicator">Charging Indicator</string>
+    <string name="lpui_tile_symbols">Inside the Ring</string>
+    <string name="lpui_tile_disconnected_symbols">Disconnected Symbol</string>
+    <string name="lpui_tile_letters">L and R</string>
+    <string name="lpui_tile_mode">Listening Mode</string>
+    <string name="lpui_tile_nothing">Nothing</string>
+    <string name="lpui_tile_symbol_size">Symbol Size</string>
+    <string name="lpui_tile_text">Tile Name</string>
+    <string name="lpui_tile_text_name">AirPods Name</string>
+    <string name="lpui_tile_text_battery">Battery Levels</string>
+    <string name="lpui_quick_settings_tile">Quick Settings Tile</string>
+    <string name="lpui_quick_settings_tile_keywords">quick settings tile, qs tile, cycle modes, tile behavior, tap, hold, long press</string>
+    <string name="lpui_tile_tap_action">When Tapped</string>
+    <string name="lpui_tile_hold_action">When Held</string>
+    <string name="lpui_tile_disconnected_action">When Disconnected</string>
+    <string name="lpui_tile_disconnected_keywords">quick settings tile, qs tile, disconnected, connect, reconnect</string>
+    <string name="lpui_tile_disconnected_connect">Connect</string>
+    <string name="lpui_tile_disconnected_follow_tap">Same as Tap</string>
+    <string name="lpui_tile_action_open_sheet">Open Sheet</string>
+    <string name="lpui_tile_action_cycle_modes">Cycle Modes</string>
+    <string name="lpui_tile_action_connect_toggle">Connect / Disconnect</string>
+    <string name="lpui_tile_action_open_app">Open App</string>
     <string name="lpui_modes_to_cycle">Modes to Cycle</string>
     <string name="lpui_modes_to_cycle_footer">Select at least two listening modes to cycle through when tapping the Quick Settings tile.</string>
 

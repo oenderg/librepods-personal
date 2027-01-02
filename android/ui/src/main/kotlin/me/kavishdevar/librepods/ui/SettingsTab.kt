@@ -872,31 +872,63 @@ private fun AlertStyleRow(
 @Composable
 internal fun AppNotificationsSubPage(state: LibrePodsUiState, dark: Boolean) {
     val app = state.app.values
+    val disconnectedActionEnabled =
+        app.tileTapAction == QsTileTapAction.OpenSheet || app.tileTapAction == QsTileTapAction.OpenApp
     SubPageScaffold(SubRoute.AppNotifications, dark, onBack = { state.pop() }) {
-        Group {
+        Group(title = stringResource(R.string.lpui_notification)) {
+            SwitchRow(
+                setting = SettingSpecs.BatteryNotification,
+                checked = app.batteryNotification,
+                onCheckedChange = { on -> state.app.update { it.copy(batteryNotification = on) } },
+                dark = dark,
+            )
+            Divider()
             SwitchRow(
                 setting = SettingSpecs.NotificationModeButtons,
                 checked = app.notificationModeButtons,
                 onCheckedChange = { on -> state.app.update { it.copy(notificationModeButtons = on) } },
                 dark = dark,
+                enabled = app.batteryNotification,
             )
         }
 
-        SettingSlot(SettingSpecs.TapBehavior, dark) {
-            Group(title = stringResource(SettingSpecs.TapBehavior.title)) {
-                QsTileBehavior.entries.forEachIndexed { idx, opt ->
-                    if (idx > 0) Divider()
-                    CheckRow(
-                        title = stringResource(opt.label),
-                        selected = app.tileBehavior == opt,
-                        dark = dark,
-                        onClick = { state.app.update { it.copy(tileBehavior = opt) } },
-                    )
-                }
-            }
+        BatteryTileGroup(app.batteryTile, dark) { look -> state.app.update { it.copy(batteryTile = look) } }
+
+        Group(title = stringResource(R.string.lpui_quick_settings_tile)) {
+            DropdownRow(
+                setting = SettingSpecs.TapAction,
+                selected = app.tileTapAction,
+                options = QsTileTapAction.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                onSelect = { action -> state.app.update { it.copy(tileTapAction = action) } },
+            )
+            Divider()
+            DropdownRow(
+                setting = SettingSpecs.DisconnectedAction,
+                selected = app.tileDisconnectedAction,
+                options = QsTileDisconnectedAction.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                enabled = disconnectedActionEnabled,
+                onSelect = { action -> state.app.update { it.copy(tileDisconnectedAction = action) } },
+            )
+            Divider()
+            DropdownRow(
+                setting = SettingSpecs.HoldAction,
+                selected = app.tileHoldAction,
+                options = QsTileHoldAction.entries,
+                labelFor = { stringResource(it.label) },
+                dark = dark,
+                onSelect = { action -> state.app.update { it.copy(tileHoldAction = action) } },
+            )
         }
 
-        if (SettingSpecs.ModesToCycle.isShown(state, null)) {
+        AnimatedVisibility(
+            visible = SettingSpecs.ModesToCycle.isShown(state, null),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             SettingSlot(SettingSpecs.ModesToCycle, dark) {
                 Group(
                     title = stringResource(SettingSpecs.ModesToCycle.title),
@@ -909,6 +941,7 @@ internal fun AppNotificationsSubPage(state: LibrePodsUiState, dark: Boolean) {
                             subtitle = stringResource(mode.description),
                             selected = mode in app.tileModes,
                             dark = dark,
+                            leadingIcon = { ListeningModeIcon(mode, dark) },
                             onClick = {
                                 app.tileModes.toggled(mode)?.let { modes -> state.app.update { it.copy(tileModes = modes) } }
                             },

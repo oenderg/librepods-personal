@@ -138,6 +138,14 @@
         </activity>
 
         <activity
+            android:name=".presentation.activities.TileSheetActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.TileSheet" />
+
+        <activity
             android:name=".presentation.main.SubPageActivity"
             android:exported="false"
             android:theme="@style/Theme.LibrePods" />

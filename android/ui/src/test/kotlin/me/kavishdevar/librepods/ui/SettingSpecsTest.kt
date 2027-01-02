@@ -72,13 +72,25 @@ class SettingSpecsTest {
     @Test
     fun searchShowsThePathsOfTheMovedSettings() {
         val paths = entries().associate { it.setting to it.breadcrumb }
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.BatteryNotification])
         assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.NotificationModeButtons])
-        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TapBehavior])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileBatteryRing])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileRingSymbols])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileDisconnectedSymbols])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileSymbolSize])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileText])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TileChargingIndicator])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.TapAction])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.DisconnectedAction])
+        assertEquals("Settings › Notification & Quick Settings", paths[SettingSpecs.HoldAction])
         assertEquals("Settings › Advanced", paths[SettingSpecs.ActAsAppleDevice])
         assertEquals("Settings › Advanced", paths[SettingSpecs.BleScanning])
         assertEquals("Settings › Advanced › BLE Scanning Settings", paths[SettingSpecs.ScanMode])
         assertEquals("Settings › About LibrePods", paths[SettingSpecs.Licenses])
-        assertTrue(SettingSpecs.TapBehavior in entries().find("quick settings tile"))
+        assertTrue(SettingSpecs.TileBatteryRing in entries().find("quick settings tile"))
+        assertTrue(SettingSpecs.TapAction in entries().find("quick settings tile"))
+        assertTrue(SettingSpecs.DisconnectedAction in entries().find("quick settings tile"))
+        assertTrue(SettingSpecs.HoldAction in entries().find("quick settings tile"))
     }
 
     @Test
@@ -143,6 +155,21 @@ class SettingSpecsTest {
         state.updateFollowMaterialColors(true)
         assertTrue(SettingSpecs.PaletteStyle.isShown(state, null))
         assertTrue(SettingSpecs.FollowMaterialColors.isShown(state, null))
+    }
+
+    @Test
+    fun modesToCycleFollowsTapAction() {
+        val state = LibrePodsUiState(fakePreferences(), FakeHost(), app = SimulatedAppSettings(fakePreferences()))
+        for ((tap, showModes) in listOf(
+            QsTileTapAction.OpenSheet to false,
+            QsTileTapAction.OpenApp to false,
+            QsTileTapAction.CycleModes to true,
+            QsTileTapAction.ConnectOrDisconnect to false,
+        )) {
+            state.app.update { it.copy(tileTapAction = tap) }
+            assertTrue(tap.name, SettingSpecs.DisconnectedAction.isShown(state, null))
+            assertEquals(tap.name, showModes, SettingSpecs.ModesToCycle.isShown(state, null))
+        }
     }
 
     @Test
@@ -412,6 +439,18 @@ class SettingSpecsTest {
         val long = SettingSpecs.all.filter { it.page in pages }.mapNotNull { it.description }.map(englishStrings::getValue)
             .filter { it.length > 70 }
         assertEquals(emptyList<String>(), long)
+    }
+
+    /** A setting given to COUI's slider as it is stops the finger, see [rememberSliderDrag]. */
+    @Test
+    fun slidersStayUnderTheFinger() {
+        val slider = Regex("""\bSlider\((?:(?!onValueChange)[\s\S])*?\bvalue = ([^\n]+),\n""")
+        val values = File("src/main/kotlin").walk().filter { it.extension == "kt" && "import com.itos.coui.slider.Slider" in it.readText() }
+            .flatMap { file -> slider.findAll(file.readText()).map { "${file.name}: ${it.groupValues[1]}" } }
+            .toList()
+        assertTrue("Only found $values", values.size >= 8)
+        // A property of anything but the drag is the setting itself
+        assertEquals(emptyList<String>(), values.filter { Regex(""": (?!drag\.)\w+\.\w+$""").containsMatchIn(it) })
     }
 
     @Test

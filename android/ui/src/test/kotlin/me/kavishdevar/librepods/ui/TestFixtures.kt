@@ -51,6 +51,7 @@ internal fun fakePreferences(values: MutableMap<String, Any?> = mutableMapOf()):
         arrayOf(SharedPreferences.Editor::class.java),
     ) { _, method, args ->
         if (method.name.startsWith("put")) values[args[0] as String] = args[1]
+        if (method.name == "remove") values.remove(args[0])
         if (method.name == "apply") null else editor
     } as SharedPreferences.Editor
     return Proxy.newProxyInstance(

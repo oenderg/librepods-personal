@@ -628,6 +628,14 @@ object SettingSpecs {
         route = SubRoute.AppAdvanced,
         badge = SettingBadge(IosGrayBadge) { AppIcons.advanced() },
     )
+    val BatteryNotification = setting(
+        key = "device_notification",
+        title = R.string.lpui_battery_notification,
+        page = SubRoute.AppNotifications,
+        description = R.string.lpui_battery_notification_description,
+        keywords = R.string.lpui_battery_notification_keywords,
+        permission = AppPermission.Notifications,
+    )
     val NotificationModeButtons = setting(
         key = "notification_mode_buttons",
         title = R.string.lpui_notification_mode_buttons,
@@ -893,9 +901,57 @@ object SettingSpecs {
 
     // Quick Settings Tile
 
-    val TapBehavior = setting(
+    val TileBatteryRing = setting(
+        key = "tile_ring",
+        title = R.string.lpui_tile_ring,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TileRingSymbols = setting(
+        key = "tile_symbols",
+        title = R.string.lpui_tile_symbols,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TileDisconnectedSymbols = setting(
+        key = "tile_disconnected_symbols",
+        title = R.string.lpui_tile_disconnected_symbols,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TileSymbolSize = setting(
+        key = "tile_symbol_scale",
+        title = R.string.lpui_tile_symbol_size,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TileText = setting(
+        key = "tile_text",
+        title = R.string.lpui_tile_text,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TileChargingIndicator = setting(
+        key = "tile_charging_indicator",
+        title = R.string.lpui_tile_charging_indicator,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_appearance_keywords,
+    )
+    val TapAction = setting(
         key = "tile_tap_behavior",
-        title = R.string.lpui_tap_behavior,
+        title = R.string.lpui_tile_tap_action,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_quick_settings_tile_keywords,
+    )
+    val DisconnectedAction = setting(
+        key = "tile_disconnected_behavior",
+        title = R.string.lpui_tile_disconnected_action,
+        page = SubRoute.AppNotifications,
+        keywords = R.string.lpui_tile_disconnected_keywords,
+    )
+    val HoldAction = setting(
+        key = "tile_hold_behavior",
+        title = R.string.lpui_tile_hold_action,
         page = SubRoute.AppNotifications,
         keywords = R.string.lpui_quick_settings_tile_keywords,
     )
@@ -904,7 +960,7 @@ object SettingSpecs {
         title = R.string.lpui_modes_to_cycle,
         page = SubRoute.AppNotifications,
         keywords = R.string.lpui_quick_settings_tile_keywords,
-        reveal = Reveal(by = { TapBehavior }, shown = { state, _ -> state.app.values.tileBehavior == QsTileBehavior.CycleSelected }),
+        reveal = Reveal(by = { TapAction }, shown = { state, _ -> state.app.values.tileTapAction == QsTileTapAction.CycleModes }),
     )
 
     // BLE Scanning Settings

@@ -385,7 +385,7 @@ internal fun AirPodsTab(
     }
 }
 
-private class AwayLook(var nearby: Boolean = false, var connecting: Boolean = false)
+internal class AwayLook(var nearby: Boolean = false, var connecting: Boolean = false)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

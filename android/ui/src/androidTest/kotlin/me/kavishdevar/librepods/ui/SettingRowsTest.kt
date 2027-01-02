@@ -33,6 +33,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import me.kavishdevar.librepods.ui.alerts.AlertPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,6 +63,8 @@ class SettingRowsTest {
         override fun closeSubPage() = true
         override val appVersion = "1.0"
         override val hasOldDesign = true
+        // Like ColorOS, so rows that need Fluid Cloud are on the page in this test too
+        override val alertPlatform = AlertPlatform(fluidCloud = true, sdk = 37)
         override fun isGranted(permission: AppPermission) = granted
         override fun request(permission: AppPermission) {
             asked += permission
@@ -242,16 +245,18 @@ class SettingRowsTest {
             state.selectThemeColorMode(ThemeColorMode.Dark)
             state.updateFollowMaterialColors(true)
             state.updateShowVolumeSlider(true)
-            state.app.update { it.copy(tileBehavior = QsTileBehavior.CycleSelected) }
+            state.app.update { it.copy(tileTapAction = QsTileTapAction.CycleModes) }
             state.toggleAlwaysCustomAirPodsTabIcon(true)
         }
-        // Either this one or the longest wait is shown, never both
+        val islandOnly = listOf(SettingSpecs.CustomizeIsland, SettingSpecs.CustomizeCard)
+        val hiddenInitially = listOf(SettingSpecs.HiResMicKeepOn) + islandOnly
+        // Either these or their counterparts are shown, never both
         assertEquals(
-            listOf(SettingSpecs.HiResMicKeepOn.key),
+            hiddenInitially.map { it.key },
             SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key },
         )
 
-        val reachable = SettingSpecs.all.filter { it != SettingSpecs.HiResMicKeepOn }
+        val reachable = SettingSpecs.all - hiddenInitially.toSet()
         val missing = reachable.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
             settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
@@ -262,6 +267,12 @@ class SettingRowsTest {
         open(SubRoute.HiResMicrophone)
         assertTrue(lightsUp(SettingSpecs.HiResMicKeepOn))
         assertEquals(0, rowsWith(R.string.lpui_hi_res_mic_max_wait))
+
+        compose.runOnUiThread { state.app.update { it.copy(overlayStyle = OverlayStyle.IslandAndCard) } }
+        open(SubRoute.AppOverlays)
+        assertTrue(lightsUp(SettingSpecs.CustomizeIsland))
+        assertTrue(lightsUp(SettingSpecs.CustomizeCard))
+        assertEquals(0, rowsWith(R.string.lpui_alert_mode_buttons))
     }
 
     private fun changeMic(change: (HiResMicSettings) -> HiResMicSettings) {

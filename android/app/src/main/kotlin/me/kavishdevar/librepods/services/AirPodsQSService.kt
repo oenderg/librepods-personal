@@ -40,6 +40,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.R
@@ -48,7 +50,16 @@ import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.NoiseControlMode
 import me.kavishdevar.librepods.presentation.activities.MainActivity
+import me.kavishdevar.librepods.ui.BatteryReading
+import me.kavishdevar.librepods.ui.BatteryTileLook
+import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.TileBattery
+import me.kavishdevar.librepods.ui.batteryTileIcon
+import me.kavishdevar.librepods.ui.batteryTileLabel
+import me.kavishdevar.librepods.ui.batteryTileName
+import me.kavishdevar.librepods.ui.onTile
 import me.kavishdevar.librepods.ui.tilePopupDialog
+import me.kavishdevar.librepods.ui.R as uiR
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 class AirPodsQSService : TileService() {
@@ -59,6 +70,7 @@ class AirPodsQSService : TileService() {
 
     private var currentDevice: AppleDevice? = null
     private var currentAncMode: Int = NoiseControlMode.TRANSPARENCY.ordinal + 1
+    private var battery: TileBattery? = null
     private var allowOffMode: Boolean = false
     private var isAirPodsConnected: Boolean = false
     private var reconnecting: Boolean = false
@@ -99,6 +111,7 @@ class AirPodsQSService : TileService() {
     private fun observeDevice(scope: CoroutineScope, device: AppleDevice?) {
         deviceObserveJob?.cancel()
         currentDevice = device
+        battery = null
         if (device == null) {
             isAirPodsConnected = false
             updateTile()
@@ -106,9 +119,15 @@ class AirPodsQSService : TileService() {
         }
 
         deviceObserveJob = scope.launch {
-            combine(device.connectionState, device.state) { connState, appleState ->
-                connState to appleState
-            }.collectLatest { (connState, appleState) ->
+            val id = device.macAddress.value
+            // With the saved levels and the rule for old ones, as on the pages
+            val batteries = (application as LibrePodsApplication).sharedUi.airPods.state
+                .map { it.device(id)?.battery?.onTile() }
+                .distinctUntilChanged()
+            combine(device.connectionState, device.state, device.metadata, batteries) { connState, appleState, _, levels ->
+                Triple(connState, appleState, levels)
+            }.collectLatest { (connState, appleState, levels) ->
+                battery = levels
                 val connected = connState == ConnectionState.CONNECTED
                 isAirPodsConnected = connected
                 if (connected) {
@@ -145,13 +164,29 @@ class AirPodsQSService : TileService() {
     override fun onClick() {
         super.onClick()
         Log.d(TAG, "onClick - Connected: $isAirPodsConnected, Mode: $currentAncMode")
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        val behavior = prefs.getString(PREF_QS_TILE_BEHAVIOR, BEHAVIOR_DIALOG)
         if (!isAirPodsConnected) {
-            reconnect()
+            val disconnected = prefs.getString(PREF_QS_TILE_DISCONNECTED_BEHAVIOR, DISCONNECTED_CONNECT)
+            val shouldReconnect = behavior == BEHAVIOR_CONNECT_TOGGLE ||
+                behavior == BEHAVIOR_CYCLE_ALL ||
+                behavior == BEHAVIOR_CYCLE_SELECTED ||
+                disconnected != DISCONNECTED_FOLLOW_TAP
+            if (shouldReconnect) {
+                reconnect()
+            } else if (behavior == BEHAVIOR_OPEN_APP) {
+                launchMainActivity()
+            } else {
+                showListeningModeDialog()
+            }
             return
         }
 
-        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        when (prefs.getString(PREF_QS_TILE_BEHAVIOR, BEHAVIOR_DIALOG)) {
+        when (behavior) {
+            BEHAVIOR_OPEN_APP -> launchMainActivity()
+            BEHAVIOR_CONNECT_TOGGLE -> currentDevice?.let { device ->
+                CoroutineScope(Dispatchers.IO).launch { device.disconnectByUser() }
+            }
             BEHAVIOR_CYCLE_ALL -> cycleAncMode(selectedOnly = false)
             BEHAVIOR_CYCLE_SELECTED -> cycleAncMode(selectedOnly = true)
             else -> showListeningModeDialog()
@@ -167,7 +202,10 @@ class AirPodsQSService : TileService() {
     }
 
     private fun showListeningModeDialog() {
-        val device = currentDevice ?: return
+        val device = currentDevice ?: run {
+            launchMainActivity()
+            return
+        }
         activeDialog?.takeIf { it.isShowing }?.let { open ->
             // Android refuses a new dialog right after one is dismissed. Showing the open one again only closes the shade
             runCatching { showDialog(open) }.onFailure { Log.w(TAG, "Failed to show the open QS dialog again", it) }
@@ -188,14 +226,18 @@ class AirPodsQSService : TileService() {
                 },
                 actions = ui.airPods,
                 onOpenApp = ::launchMainActivity,
+                connectingDeviceId = {
+                    val devices by ui.airPods.state.collectAsState()
+                    devices.connectingDeviceId
+                },
             )
             dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
             activeDialog = dialog
             showDialog(dialog)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to show QS dialog, falling back to mode cycle", e)
+            Log.e(TAG, "Failed to show QS dialog, falling back", e)
             dismissActiveDialog()
-            cycleAncMode()
+            if (isAirPodsConnected) cycleAncMode() else launchMainActivity()
         }
     }
 
@@ -255,19 +297,48 @@ class AirPodsQSService : TileService() {
 
     private fun updateTile() {
         val tile = qsTile ?: return
-        val deviceName = currentDevice?.metadata?.value?.name?.takeIf { it.isNotBlank() } ?: "AirPods"
+        val fallback = getString(uiR.string.lpui_airpods)
+        val metadata = currentDevice?.metadata?.value
+        val deviceName = metadata?.name?.takeIf { it.isNotBlank() }
+        val modelName = metadata?.modelName?.takeIf { it.isNotBlank() }
 
-        if (isAirPodsConnected) {
-            tile.state = Tile.STATE_ACTIVE
-            tile.label = getModeLabel(currentAncMode)
-            tile.subtitle = deviceName
-            tile.icon = Icon.createWithResource(this, getModeIcon(currentAncMode))
+        val look = BatteryTileLook.read(getSharedPreferences("settings", MODE_PRIVATE))
+        // Nearby AirPods tell their levels without a connection, but old ones say nothing about now
+        val levels = battery?.takeIf { isAirPodsConnected || it.all.none(BatteryReading::stale) }
+        val mode = currentAncMode.takeIf { isAirPodsConnected }
+        val modeName = mode?.let(::getModeLabel)
+        val status = modeName ?: deviceName ?: fallback
+        val isReconnecting = reconnecting && !isAirPodsConnected
+
+        // Keep the tile clickable while disconnected so a tap can reconnect.
+        tile.state = if (isAirPodsConnected) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        // ColorOS hides tile.subtitle for third-party tiles, so show Reconnecting in the label too.
+        tile.label = if (isReconnecting) {
+            getString(R.string.reconnecting)
         } else {
-            // Keep the tile clickable while disconnected so a tap can reconnect.
-            tile.state = Tile.STATE_INACTIVE
-            tile.label = deviceName
-            tile.subtitle = getString(if (reconnecting) R.string.reconnecting else R.string.tap_to_reconnect)
-            tile.icon = Icon.createWithResource(this, R.drawable.ic_airpods_square)
+            batteryTileLabel(
+                text = look.text,
+                battery = levels,
+                deviceName = deviceName,
+                modelName = modelName,
+                modeName = modeName,
+                fallback = fallback,
+            )
+        }
+        tile.contentDescription = when {
+            isReconnecting -> getString(R.string.reconnecting)
+            levels != null -> "$status, ${batteryTileName(levels)}"
+            else -> status
+        }
+        tile.subtitle = when {
+            isAirPodsConnected -> deviceName ?: fallback
+            reconnecting -> getString(R.string.reconnecting)
+            else -> getString(R.string.tap_to_reconnect)
+        }
+        tile.icon = if (look.ring && levels != null) {
+            Icon.createWithBitmap(batteryTileIcon(this, levels, mode?.let(::listeningMode), look))
+        } else {
+            Icon.createWithResource(this, if (mode != null) getModeIcon(mode) else R.drawable.ic_airpods_square)
         }
 
         try {
@@ -289,10 +360,7 @@ class AirPodsQSService : TileService() {
         if (!selectedOnly) return all
 
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        val deviceMask = currentDevice?.state?.value
-            ?.controlStates?.get(ControlCommandIdentifier.LISTENING_MODE_CONFIGS)
-            ?.getOrNull(0)?.toInt() ?: DEFAULT_CYCLE_MODES_MASK
-        val mask = prefs.getInt(PREF_QS_TILE_CYCLE_MODES, deviceMask)
+        val mask = prefs.getInt(PREF_QS_TILE_CYCLE_MODES, DEFAULT_CYCLE_MODES_MASK)
 
         val filtered = all.filter { mode ->
             val bit = when (mode) {
@@ -324,6 +392,14 @@ class AirPodsQSService : TileService() {
         }
     }
 
+    private fun listeningMode(mode: Int): ListeningMode? = when (mode) {
+        NoiseControlMode.OFF.ordinal + 1 -> ListeningMode.Off
+        NoiseControlMode.TRANSPARENCY.ordinal + 1 -> ListeningMode.Transparency
+        NoiseControlMode.ADAPTIVE.ordinal + 1 -> ListeningMode.Adaptive
+        NoiseControlMode.NOISE_CANCELLATION.ordinal + 1 -> ListeningMode.NoiseCancellation
+        else -> null
+    }
+
     private fun getModeIcon(mode: Int): Int {
         return when (mode) {
             NoiseControlMode.OFF.ordinal + 1 -> R.drawable.ic_noise_cancellation
@@ -344,11 +420,18 @@ class AirPodsQSService : TileService() {
         private const val RECONNECT_TIMEOUT_MS = 6_000L
 
         const val PREF_QS_TILE_BEHAVIOR = "qs_tile_behavior"
+        const val PREF_QS_TILE_DISCONNECTED_BEHAVIOR = "qs_tile_disconnected_behavior"
+        const val PREF_QS_TILE_HOLD_BEHAVIOR = "qs_tile_hold_behavior"
         const val PREF_QS_TILE_CYCLE_MODES = "qs_tile_cycle_modes"
 
         const val BEHAVIOR_DIALOG = "dialog"
         const val BEHAVIOR_CYCLE_ALL = "cycle_all"
         const val BEHAVIOR_CYCLE_SELECTED = "cycle_selected"
+        const val BEHAVIOR_CONNECT_TOGGLE = "connect_toggle"
+        const val BEHAVIOR_OPEN_APP = "open_app"
+
+        const val DISCONNECTED_CONNECT = "connect"
+        const val DISCONNECTED_FOLLOW_TAP = "follow_tap"
 
         const val MODE_BIT_OFF = 0x01
         const val MODE_BIT_ANC = 0x02

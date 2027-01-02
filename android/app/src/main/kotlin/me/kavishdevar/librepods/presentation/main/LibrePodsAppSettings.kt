@@ -16,9 +16,12 @@ import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.services.withSavedAlerts
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.AppSettingsStore
+import me.kavishdevar.librepods.ui.BatteryTileLook
 import me.kavishdevar.librepods.ui.BleScanMode
 import me.kavishdevar.librepods.ui.ListeningMode
-import me.kavishdevar.librepods.ui.QsTileBehavior
+import me.kavishdevar.librepods.ui.QsTileDisconnectedAction
+import me.kavishdevar.librepods.ui.QsTileHoldAction
+import me.kavishdevar.librepods.ui.QsTileTapAction
 import me.kavishdevar.librepods.ui.ThemeColorMode
 import me.kavishdevar.librepods.ui.alerts.AlertPreferences
 import me.kavishdevar.librepods.utils.MediaController
@@ -38,7 +41,7 @@ internal class LibrePodsAppSettings(
     private val appData: AppDataRepository,
     private val hook: AppleDeviceHook,
     scope: CoroutineScope,
-    private val onNotificationButtonsChanged: () -> Unit,
+    private val onNotificationsChanged: () -> Unit,
     private val onHookChanged: () -> Unit,
 ) : AppSettingsStore {
     override var values by mutableStateOf(read())
@@ -59,16 +62,33 @@ internal class LibrePodsAppSettings(
 
     private fun read(): AppSettings {
         val saved = appData.settings.value
+        val rawBehavior = prefs.getString(AirPodsQSService.PREF_QS_TILE_BEHAVIOR, null)
         return AppSettings(
             themeMode = saved.nightMode.themeMode,
+            batteryNotification = prefs.getBoolean(LibrePodsService.PREF_DEVICE_NOTIFICATION, true),
             notificationModeButtons = prefs.getBoolean(LibrePodsService.PREF_NOTIFICATION_MODE_BUTTONS, true),
             takeoverNonMediaSession = prefs.getBoolean(MediaController.PREF_TAKEOVER_NON_MEDIA_SESSION_AUDIO, false),
-            tileBehavior = when (prefs.getString(AirPodsQSService.PREF_QS_TILE_BEHAVIOR, null)) {
-                AirPodsQSService.BEHAVIOR_CYCLE_ALL -> QsTileBehavior.CycleAll
-                AirPodsQSService.BEHAVIOR_CYCLE_SELECTED -> QsTileBehavior.CycleSelected
-                else -> QsTileBehavior.Dialog
+            tileTapAction = when (rawBehavior) {
+                AirPodsQSService.BEHAVIOR_CYCLE_ALL, AirPodsQSService.BEHAVIOR_CYCLE_SELECTED -> QsTileTapAction.CycleModes
+                AirPodsQSService.BEHAVIOR_CONNECT_TOGGLE -> QsTileTapAction.ConnectOrDisconnect
+                AirPodsQSService.BEHAVIOR_OPEN_APP -> QsTileTapAction.OpenApp
+                else -> QsTileTapAction.OpenSheet
             },
-            tileModes = tileMask().let { mask -> ListeningMode.entries.filter { mask and it.tileBit != 0 }.toSet() },
+            tileDisconnectedAction = when (prefs.getString(AirPodsQSService.PREF_QS_TILE_DISCONNECTED_BEHAVIOR, null)) {
+                AirPodsQSService.DISCONNECTED_FOLLOW_TAP -> QsTileDisconnectedAction.FollowTap
+                else -> QsTileDisconnectedAction.Connect
+            },
+            tileHoldAction = when (prefs.getString(AirPodsQSService.PREF_QS_TILE_HOLD_BEHAVIOR, null)) {
+                AirPodsQSService.BEHAVIOR_DIALOG -> QsTileHoldAction.OpenSheet
+                AirPodsQSService.BEHAVIOR_CONNECT_TOGGLE -> QsTileHoldAction.ConnectOrDisconnect
+                else -> QsTileHoldAction.OpenApp
+            },
+            tileModes = if (rawBehavior == AirPodsQSService.BEHAVIOR_CYCLE_ALL) {
+                ListeningMode.entries.toSet()
+            } else {
+                tileMask().let { mask -> ListeningMode.entries.filter { mask and it.tileBit != 0 }.toSet() }
+            },
+            batteryTile = BatteryTileLook.read(prefs),
             actAsAppleDevice = hook.isOn,
             canActAsAppleDevice = hook.isAvailable,
             // The same numbers as Android's
@@ -85,29 +105,61 @@ internal class LibrePodsAppSettings(
         val new = change(old)
 
         prefs.edit {
+            if (new.batteryNotification != old.batteryNotification) {
+                putBoolean(LibrePodsService.PREF_DEVICE_NOTIFICATION, new.batteryNotification)
+            }
             if (new.notificationModeButtons != old.notificationModeButtons) {
                 putBoolean(LibrePodsService.PREF_NOTIFICATION_MODE_BUTTONS, new.notificationModeButtons)
             }
             if (new.takeoverNonMediaSession != old.takeoverNonMediaSession) {
                 putBoolean(MediaController.PREF_TAKEOVER_NON_MEDIA_SESSION_AUDIO, new.takeoverNonMediaSession)
             }
-            if (new.tileBehavior != old.tileBehavior) {
+            if (new.tileTapAction != old.tileTapAction) {
                 putString(
                     AirPodsQSService.PREF_QS_TILE_BEHAVIOR,
-                    when (new.tileBehavior) {
-                        QsTileBehavior.Dialog -> AirPodsQSService.BEHAVIOR_DIALOG
-                        QsTileBehavior.CycleAll -> AirPodsQSService.BEHAVIOR_CYCLE_ALL
-                        QsTileBehavior.CycleSelected -> AirPodsQSService.BEHAVIOR_CYCLE_SELECTED
+                    when (new.tileTapAction) {
+                        QsTileTapAction.OpenSheet -> AirPodsQSService.BEHAVIOR_DIALOG
+                        QsTileTapAction.CycleModes -> AirPodsQSService.BEHAVIOR_CYCLE_SELECTED
+                        QsTileTapAction.ConnectOrDisconnect -> AirPodsQSService.BEHAVIOR_CONNECT_TOGGLE
+                        QsTileTapAction.OpenApp -> AirPodsQSService.BEHAVIOR_OPEN_APP
+                    },
+                )
+            }
+            if (new.tileDisconnectedAction != old.tileDisconnectedAction) {
+                putString(
+                    AirPodsQSService.PREF_QS_TILE_DISCONNECTED_BEHAVIOR,
+                    when (new.tileDisconnectedAction) {
+                        QsTileDisconnectedAction.Connect -> AirPodsQSService.DISCONNECTED_CONNECT
+                        QsTileDisconnectedAction.FollowTap -> AirPodsQSService.DISCONNECTED_FOLLOW_TAP
+                    },
+                )
+            }
+            if (new.tileHoldAction != old.tileHoldAction) {
+                putString(
+                    AirPodsQSService.PREF_QS_TILE_HOLD_BEHAVIOR,
+                    when (new.tileHoldAction) {
+                        QsTileHoldAction.OpenSheet -> AirPodsQSService.BEHAVIOR_DIALOG
+                        QsTileHoldAction.ConnectOrDisconnect -> AirPodsQSService.BEHAVIOR_CONNECT_TOGGLE
+                        QsTileHoldAction.OpenApp -> AirPodsQSService.BEHAVIOR_OPEN_APP
                     },
                 )
             }
             if (new.tileModes != old.tileModes) {
+                // Switch legacy cycle_all to cycle_selected so AirPodsQSService respects the edited mask
+                if (new.tileTapAction == old.tileTapAction &&
+                    prefs.getString(AirPodsQSService.PREF_QS_TILE_BEHAVIOR, null) == AirPodsQSService.BEHAVIOR_CYCLE_ALL
+                ) {
+                    putString(AirPodsQSService.PREF_QS_TILE_BEHAVIOR, AirPodsQSService.BEHAVIOR_CYCLE_SELECTED)
+                }
                 putInt(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES, new.tileModes.sumOf { it.tileBit })
             }
+            if (new.batteryTile != old.batteryTile) BatteryTileLook.write(this, new.batteryTile)
             AlertPreferences.write(this, old, new)
         }
         if (new.newDesign != old.newDesign) prefs.newDesign = new.newDesign
-        if (new.notificationModeButtons != old.notificationModeButtons) onNotificationButtonsChanged()
+        if (new.batteryNotification != old.batteryNotification || new.notificationModeButtons != old.notificationModeButtons) {
+            onNotificationsChanged()
+        }
 
         if (new.themeMode != old.themeMode ||
             new.bleScanMode != old.bleScanMode || new.bleReportDelayMs != old.bleReportDelayMs
@@ -135,14 +187,18 @@ internal class LibrePodsAppSettings(
      */
     override fun reset() {
         prefs.edit {
+            remove(LibrePodsService.PREF_DEVICE_NOTIFICATION)
             remove(LibrePodsService.PREF_NOTIFICATION_MODE_BUTTONS)
             remove(AirPodsQSService.PREF_QS_TILE_BEHAVIOR)
+            remove(AirPodsQSService.PREF_QS_TILE_DISCONNECTED_BEHAVIOR)
+            remove(AirPodsQSService.PREF_QS_TILE_HOLD_BEHAVIOR)
             remove(AirPodsQSService.PREF_QS_TILE_CYCLE_MODES)
             remove(LibrePodsService.PREF_ISLAND)
             remove(LibrePodsService.PREF_PROXIMITY_CARD)
             AlertPreferences.keys.forEach(::remove)
+            BatteryTileLook.keys.forEach(::remove)
         }
-        onNotificationButtonsChanged()
+        onNotificationsChanged()
         val default = AppSettingsEntity()
         appData.updateSettings {
             it.copy(

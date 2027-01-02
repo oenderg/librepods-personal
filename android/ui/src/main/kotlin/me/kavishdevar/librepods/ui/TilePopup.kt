@@ -10,8 +10,13 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -87,6 +92,7 @@ import com.itos.coui.layout.Group
 import com.itos.coui.shape.CouiShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -104,6 +110,7 @@ fun tilePopupDialog(
     device: @Composable () -> DeviceUiState?,
     actions: DeviceActions,
     onOpenApp: () -> Unit,
+    connectingDeviceId: @Composable () -> String? = { null },
 ): ComponentDialog {
     val dialog = ComponentDialog(context, R.style.lpui_TilePopup)
     val window = checkNotNull(dialog.window)
@@ -113,10 +120,18 @@ fun tilePopupDialog(
     val content = ComposeView(dialog.context).apply {
         setContent {
             val current = device()
+            val connectingId = connectingDeviceId()
             var seen by remember { mutableStateOf(false) }
             if (current == null) {
                 // Not yet known, or gone while open: an empty window over the screen would only swallow taps
-                if (seen) LaunchedEffect(Unit) { dialog.dismiss() }
+                if (seen) {
+                    LaunchedEffect(Unit) { dialog.dismiss() }
+                } else {
+                    LaunchedEffect(Unit) {
+                        delay(DEVICE_WAIT_MS)
+                        dialog.dismiss()
+                    }
+                }
                 return@setContent
             }
             SideEffect { seen = true }
@@ -133,6 +148,7 @@ fun tilePopupDialog(
                 onShownChange = { shown ->
                     if (blurs) window.attributes = window.attributes.apply { blurBehindRadius = (blurRadius * shown).toInt() }
                 },
+                isConnecting = connectingId == current.id,
             )
         }
     }
@@ -176,6 +192,7 @@ private fun ComponentDialog.closeOnHome(context: Context) {
 }
 
 private val TilePopupBlur = 24.dp
+private const val DEVICE_WAIT_MS = 500L
 
 /** How long the sheet waits for Quick Settings to fade. Measured on ColorOS 17, where closing takes half a second. */
 private const val ShadeFadeMs = 270L
@@ -193,6 +210,7 @@ fun TilePopup(
     onOpenApp: () -> Unit,
     onDismissed: () -> Unit,
     onShownChange: (Float) -> Unit = {},
+    isConnecting: Boolean = false,
 ) {
     LibrePodsAppTheme(state) { dark ->
         val view = LocalView.current
@@ -339,7 +357,7 @@ fun TilePopup(
                         .nestedScroll(scrolled)
                         .verticalScroll(scroll, enabled = scroll.maxValue > 0),
                 ) {
-                    PopupContent(state, device, actions, dark, onOpenApp)
+                    PopupContent(state, device, actions, dark, isConnecting, onOpenApp)
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -354,6 +372,7 @@ private fun PopupContent(
     device: DeviceUiState,
     actions: DeviceActions,
     dark: Boolean,
+    isConnecting: Boolean,
     onOpenApp: () -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
@@ -402,6 +421,32 @@ private fun PopupContent(
         Spacer(Modifier.height(8.dp))
 
         Ios26HeroHeader(info = device.info, battery = device.battery, dark = dark)
+
+        // Keep the last look while it collapses after connecting
+        val away = remember(device.id) { AwayLook() }
+        if (!device.connected) {
+            away.nearby = device.nearby
+            away.connecting = isConnecting
+        }
+        AnimatedVisibility(
+            visible = !device.connected,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                ConnectButton(
+                    nearby = away.nearby,
+                    connecting = away.connecting,
+                    dark = dark,
+                    onClick = {
+                        if (!device.connected) {
+                            view.couiTick()
+                            actions.connect(device.id)
+                        }
+                    },
+                )
+            }
+        }
 
         device.listeningMode?.let { listening ->
             Box(

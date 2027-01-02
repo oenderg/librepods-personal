@@ -1304,13 +1304,14 @@ private fun TransparencySubPage(state: LibrePodsUiState, device: DeviceUiState?,
 }
 
 /**
- * Keeps a slider under the finger while [value] follows a bit later, because it comes back from the AirPods. COUI's slider
- * takes any value that isn't under the finger for a change from outside, and lets go of the finger.
+ * Keeps a slider under the finger while [value] follows a bit later, because it comes back from the AirPods, or is rounded.
+ * COUI's slider takes any value that isn't under the finger for a change from outside, and lets go of the finger: every
+ * slider needs this or a position of its own.
  *
  * [rounded] turns a place on the slider into the value to send.
  */
 @Composable
-private fun rememberSliderDrag(value: Float, usable: Boolean, rounded: (Float) -> Float): SliderDrag {
+internal fun rememberSliderDrag(value: Float, usable: Boolean, rounded: (Float) -> Float): SliderDrag {
     val current = rememberUpdatedState(value)
     val drag = remember { SliderDrag(current, rounded) }
     LaunchedEffect(drag.released, value, usable) {
@@ -1323,7 +1324,7 @@ private fun rememberSliderDrag(value: Float, usable: Boolean, rounded: (Float) -
     return drag
 }
 
-private class SliderDrag(value: State<Float>, private val rounded: (Float) -> Float) {
+internal class SliderDrag(value: State<Float>, private val rounded: (Float) -> Float) {
     private val value by value
 
     /** Stays for a moment after the finger is gone, until [value] is there too. */
@@ -1561,35 +1562,7 @@ private fun PressAndHoldSubPage(
                         subtitle = stringResource(mode.description),
                         selected = mode in chosen,
                         dark = dark,
-                        leadingIcon = {
-                            val modeAccent = CouiTheme.colorSchemeFor(dark).accent
-                            when (mode) {
-                                ListeningMode.Off -> Image(
-                                    painterResource(R.drawable.lpui_ic_noise_cancellation),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(modeAccent),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                ListeningMode.Transparency -> Image(
-                                    painterResource(R.drawable.lpui_ic_transparency),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(modeAccent),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                ListeningMode.Adaptive -> Image(
-                                    painterResource(R.drawable.lpui_ic_adaptive),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(modeAccent),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                ListeningMode.NoiseCancellation -> Image(
-                                    painterResource(R.drawable.lpui_ic_noise_cancellation),
-                                    contentDescription = null,
-                                    colorFilter = ColorFilter.tint(modeAccent),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        },
+                        leadingIcon = { ListeningModeIcon(mode, dark) },
                         onClick = {
                             chosen.toggled(mode)?.let { next ->
                                 device?.let { actions.change(it.id, SettingChange.HoldModes(next)) }

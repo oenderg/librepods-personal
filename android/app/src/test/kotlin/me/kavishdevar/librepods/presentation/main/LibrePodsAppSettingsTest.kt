@@ -18,8 +18,11 @@ import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BleScanMode
 import me.kavishdevar.librepods.ui.ListeningMode
 import me.kavishdevar.librepods.ui.OverlayStyle
-import me.kavishdevar.librepods.ui.QsTileBehavior
+import me.kavishdevar.librepods.ui.QsTileDisconnectedAction
+import me.kavishdevar.librepods.ui.QsTileHoldAction
+import me.kavishdevar.librepods.ui.QsTileTapAction
 import me.kavishdevar.librepods.ui.ThemeColorMode
+import me.kavishdevar.librepods.ui.TileText
 import me.kavishdevar.librepods.ui.alerts.AlertStyle
 import me.kavishdevar.librepods.ui.alerts.CaseAlert
 import org.junit.Assert.assertEquals
@@ -51,7 +54,7 @@ class LibrePodsAppSettingsTest {
             appData = appData,
             hook = hook,
             scope = backgroundScope,
-            onNotificationButtonsChanged = { notificationsRefreshed++ },
+            onNotificationsChanged = { notificationsRefreshed++ },
             onHookChanged = { hookNotes++ },
         ).also { runCurrent() }
     }
@@ -85,9 +88,12 @@ class LibrePodsAppSettingsTest {
         hook.isOn = true
         val settings = settings(
             FakePreferences(
+                "device_notification" to false,
                 "notification_mode_buttons" to false,
                 "takeover_non_media_session_audio" to true,
                 "qs_tile_behavior" to "cycle_selected",
+                "qs_tile_disconnected_behavior" to "follow_tap",
+                "qs_tile_hold_behavior" to "dialog",
                 "qs_tile_cycle_modes" to 0x05,
                 "island_enabled" to false,
                 "proximity_card_enabled" to false,
@@ -98,9 +104,12 @@ class LibrePodsAppSettingsTest {
         assertEquals(
             AppSettings(
                 themeMode = ThemeColorMode.Dark,
+                batteryNotification = false,
                 notificationModeButtons = false,
                 takeoverNonMediaSession = true,
-                tileBehavior = QsTileBehavior.CycleSelected,
+                tileTapAction = QsTileTapAction.CycleModes,
+                tileDisconnectedAction = QsTileDisconnectedAction.FollowTap,
+                tileHoldAction = QsTileHoldAction.OpenSheet,
                 tileModes = setOf(ListeningMode.Off, ListeningMode.Transparency),
                 // The old switches for the Island and the card were off
                 connectedAlert = AlertStyle.Off,
@@ -116,12 +125,38 @@ class LibrePodsAppSettingsTest {
     }
 
     @Test
+    fun legacyCycleAllAndTileTextMigrateWithoutWritingOnRead() = runTest {
+        val prefs = FakePreferences(
+            "qs_tile_behavior" to "cycle_all",
+            "qs_tile_cycle_modes" to 0x05,
+            "tile_levels_name" to false,
+        )
+        val settings = settings(prefs)
+        assertEquals(QsTileTapAction.CycleModes, settings.values.tileTapAction)
+        assertEquals(ListeningMode.entries.toSet(), settings.values.tileModes)
+        assertEquals(TileText.ListeningMode, settings.values.batteryTile.text)
+        assertEquals(emptyList<String>(), prefs.writes)
+
+        // Editing modes from legacy cycle_all also switches behavior to cycle_selected so the mask applies
+        val edited = setOf(ListeningMode.Transparency, ListeningMode.Adaptive, ListeningMode.NoiseCancellation)
+        settings.update { it.copy(tileModes = edited) }
+        assertEquals("cycle_selected", prefs.values["qs_tile_behavior"])
+        assertEquals(0x0E, prefs.values["qs_tile_cycle_modes"])
+        assertEquals(edited, settings.values.tileModes)
+    }
+
+    @Test
     fun aChangeWritesOnlyItsOwnValue() = runTest {
         val changes: List<Triple<(AppSettings) -> AppSettings, String, Any>> = listOf(
+            Triple({ it.copy(batteryNotification = false) }, "device_notification", false),
             Triple({ it.copy(notificationModeButtons = false) }, "notification_mode_buttons", false),
             Triple({ it.copy(takeoverNonMediaSession = true) }, "takeover_non_media_session_audio", true),
-            Triple({ it.copy(tileBehavior = QsTileBehavior.CycleAll) }, "qs_tile_behavior", "cycle_all"),
-            Triple({ it.copy(tileBehavior = QsTileBehavior.CycleSelected) }, "qs_tile_behavior", "cycle_selected"),
+            Triple({ it.copy(tileTapAction = QsTileTapAction.CycleModes) }, "qs_tile_behavior", "cycle_selected"),
+            Triple({ it.copy(tileTapAction = QsTileTapAction.ConnectOrDisconnect) }, "qs_tile_behavior", "connect_toggle"),
+            Triple({ it.copy(tileTapAction = QsTileTapAction.OpenApp) }, "qs_tile_behavior", "open_app"),
+            Triple({ it.copy(tileDisconnectedAction = QsTileDisconnectedAction.FollowTap) }, "qs_tile_disconnected_behavior", "follow_tap"),
+            Triple({ it.copy(tileHoldAction = QsTileHoldAction.OpenSheet) }, "qs_tile_hold_behavior", "dialog"),
+            Triple({ it.copy(tileHoldAction = QsTileHoldAction.ConnectOrDisconnect) }, "qs_tile_hold_behavior", "connect_toggle"),
             Triple({ it.copy(tileModes = setOf(ListeningMode.Off, ListeningMode.Adaptive)) }, "qs_tile_cycle_modes", 0x09),
             Triple({ it.copy(caseAlert = CaseAlert.Off) }, "case_alert", "Off"),
             Triple({ it.copy(connectedAlert = AlertStyle.Off) }, "connected_alert", "Off"),
@@ -140,7 +175,7 @@ class LibrePodsAppSettingsTest {
             assertEquals(key, expected, settings.values)
             assertEquals(key, emptyList<AppSettingsEntity>(), data.savedSettings)
         }
-        assertEquals("Only the first one is about notifications", 1, notificationsRefreshed)
+        assertEquals("Only the first two are about notifications", 2, notificationsRefreshed)
     }
 
     @Test
@@ -216,9 +251,15 @@ class LibrePodsAppSettingsTest {
     fun resetKeepsWhatTheNewDesignCanNotSet() = runTest {
         hook.isOn = true
         val prefs = FakePreferences(
+            "device_notification" to false,
             "notification_mode_buttons" to false,
             "qs_tile_behavior" to "cycle_all",
+            "qs_tile_disconnected_behavior" to "follow_tap",
+            "qs_tile_hold_behavior" to "dialog",
             "qs_tile_cycle_modes" to 0x03,
+            "tile_levels_name" to false,
+            "tile_levels" to "All",
+            "tile_text" to "ModelName",
             "island_enabled" to false,
             "proximity_card_enabled" to false,
             "overlay_style" to "IslandAndCard",

@@ -167,6 +167,7 @@ private const val DROP_TEARDOWN_TIMEOUT_MS = 5_000L
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
     companion object {
+        const val PREF_DEVICE_NOTIFICATION = "device_notification"
         const val PREF_NOTIFICATION_MODE_BUTTONS = "notification_mode_buttons"
 
         // For all AirPods, on by default. The switches saved for each pair, showIslandPopup and showBottomSheetPopup,
@@ -3526,6 +3527,10 @@ class LibrePodsService: Service() {
         val notificationManager = getSystemService(NotificationManager::class.java)
 
         val notificationId = device.macAddress.toNotificationId()
+        if (!getSharedPreferences("settings", MODE_PRIVATE).getBoolean(PREF_DEVICE_NOTIFICATION, true)) {
+            notificationManager.cancel(notificationId)
+            return
+        }
 
         val pendingIntent = PendingIntent.getActivity(
             this,

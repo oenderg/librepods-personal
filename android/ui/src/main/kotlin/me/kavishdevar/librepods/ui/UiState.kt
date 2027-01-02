@@ -64,10 +64,22 @@ enum class BleScanMode(@param:StringRes val label: Int, @param:StringRes val des
     LowLatency(R.string.lpui_scan_low_latency, R.string.lpui_scan_low_latency_description),
 }
 
-enum class QsTileBehavior(@param:StringRes val label: Int) {
-    Dialog(R.string.lpui_tap_dialog),
-    CycleAll(R.string.lpui_tap_cycle_all),
-    CycleSelected(R.string.lpui_tap_cycle_selected),
+enum class QsTileTapAction(@param:StringRes val label: Int) {
+    OpenSheet(R.string.lpui_tile_action_open_sheet),
+    CycleModes(R.string.lpui_tile_action_cycle_modes),
+    ConnectOrDisconnect(R.string.lpui_tile_action_connect_toggle),
+    OpenApp(R.string.lpui_tile_action_open_app),
+}
+
+enum class QsTileHoldAction(@param:StringRes val label: Int) {
+    OpenSheet(R.string.lpui_tile_action_open_sheet),
+    ConnectOrDisconnect(R.string.lpui_tile_action_connect_toggle),
+    OpenApp(R.string.lpui_tile_action_open_app),
+}
+
+enum class QsTileDisconnectedAction(@param:StringRes val label: Int) {
+    Connect(R.string.lpui_tile_disconnected_connect),
+    FollowTap(R.string.lpui_tile_disconnected_follow_tap),
 }
 
 enum class DarkPillStyle(val key: String) {
