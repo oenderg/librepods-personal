@@ -165,6 +165,7 @@ Told apart in one place, `AlertPlatform`: a phone whose boot classpath has `com.
 - **Quick Settings tile (`49ea47d`, `36cb4f3`, `ef5c55d`):**
   - Wired `AirPodsQSService` to `LibrePodsService` with tap-to-reconnect when disconnected and a `TileService.showDialog()` popup when connected.
   - The popup is a bottom sheet in the new design, also while the old design is on (`TilePopup` in `:ui`): name, battery of the buds and the case, listening modes with the Adaptive slider, Conversation Awareness and a button that opens LibrePods. It follows the app's theme, drags down to close, and follows the AirPods while open.
+  - Holding the tile opens LibrePods instead of Android's App info.
   - Added *Settings → Notification & Quick Settings → Tap Behavior* (previous design: *Settings → Interaction → Quick Settings tile action*; `Open listening mode dialog` / `Cycle all available modes` / `Cycle selected modes`).
   - Fixed Apple-theme Adaptive mode label clipping in `NoiseControlSettings.kt`.
   - The disconnected tile uses a square copy of the AirPods icon (`ic_airpods_square`): ColorOS fits tile icons into a square without keeping their aspect ratio, which squeezed the wide original sideways.

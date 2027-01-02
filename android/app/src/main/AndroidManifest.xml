@@ -123,6 +123,20 @@
             </intent-filter> -->
         </activity>
 
+        <!-- Holding a Quick Settings tile opens the app, instead of Android's App info. In a task of its own: SystemUI's
+             intent would otherwise close the pages that are open -->
+        <activity
+            android:name=".presentation.activities.TileHoldActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".presentation.main.SubPageActivity"
             android:exported="false"
