@@ -778,6 +778,8 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
                 }
             }
         }
+
+        state.host.demoTools?.overlays?.invoke(state, dark)
     }
 }
 

@@ -102,7 +102,9 @@ class DemoTools(
     /** Tapping a battery on the AirPods tab; used to preview other battery states. */
     val onBatteryTap: (deviceId: String, part: BatteryPart) -> Unit,
     /** Extra groups at the end of the UI Experiments page. */
-    val experiments: @Composable (state: LibrePodsUiState, dark: Boolean) -> Unit,
-    /** What search can find in [experiments]. */
+    val experiments: @Composable (state: LibrePodsUiState, dark: Boolean) -> Unit = { _, _ -> },
+    /** What search can find in [experiments] and [overlays]. */
     val settings: List<SettingSpec>,
+    /** Extra groups at the end of the Overlays & Live Alerts page. */
+    val overlays: @Composable (state: LibrePodsUiState, dark: Boolean) -> Unit = { _, _ -> },
 )

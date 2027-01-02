@@ -109,7 +109,7 @@ class LibrePodsUiApplication : Application() {
 
         override val demoTools = DemoTools(
             onBatteryTap = fakeDevices::cycleBatteryPreview,
-            experiments = { state, dark -> LiveAlertTestGroup(state = state, dark = dark) },
+            overlays = { state, dark -> LiveAlertTestGroup(state = state, dark = dark) },
             settings = listOf(LiveAlertTest),
         )
     }
