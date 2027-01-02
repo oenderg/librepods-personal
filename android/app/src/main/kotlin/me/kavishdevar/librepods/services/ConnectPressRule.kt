@@ -50,6 +50,18 @@ internal class ConnectPressRule {
         pressedAt = null
     }
 
+    /**
+     * LibrePods' own connect for the press made at [at] failed. True if that ends the press: nothing was heard from the
+     * AirPods since ([heardAt]) and they aren't [linked] either, so they're out of reach, such as in a closed case, and a
+     * lid opened later isn't an answer to it. Heard, they may only be slow. A newer press goes on.
+     */
+    @Synchronized
+    fun failed(at: Long, heardAt: Long, linked: Boolean): Boolean {
+        if (pressedAt != at || heardAt > at || linked) return false
+        pressedAt = null
+        return true
+    }
+
     /** The audio is connected. The first time since the press counts. */
     @Synchronized
     fun audioHere(now: Long) {

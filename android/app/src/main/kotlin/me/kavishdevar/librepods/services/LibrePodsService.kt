@@ -164,6 +164,9 @@ private const val MEDIA_JUST_STARTED_MS = 500L
 private const val DROP_SETTLE_MS = 500L
 private const val DROP_TEARDOWN_TIMEOUT_MS = 5_000L
 
+/** How long a profile disconnecting after [LibrePodsService] stopped its connect counts as that. */
+private const val CONNECT_STOP_WINDOW_MS = 2_000L
+
 @SuppressLint("MissingPermission")
 class LibrePodsService: Service() {
     companion object {
@@ -358,6 +361,9 @@ class LibrePodsService: Service() {
 
     // What presses on Connect still ask for (see ConnectPressRule)
     private val connectPresses = ConcurrentHashMap<MacAddress, ConnectPressRule>()
+
+    // When LibrePods ended audio connects itself, which isn't the user disconnecting them
+    private val connectsStoppedAt = ConcurrentHashMap<MacAddress, Long>()
     private val pressLooks = ConcurrentHashMap<MacAddress, Job>()
     // The other devices each pair listed that were told about this phone, on this link
     private val registeredPeers = ConcurrentHashMap<MacAddress, Set<String>>()
@@ -853,7 +859,8 @@ class LibrePodsService: Service() {
             // Linked while another device has them: the takeover goes out with the press
             val takingBack = !isHeld(mac) && device.connectionState.value == ConnectionState.CONNECTED && mac in audioYieldedToOtherDevice
             val press = connectPresses.getOrPut(mac) { ConnectPressRule() }
-            press.pressed(SystemClock.elapsedRealtime(), takingOver = takingBack)
+            val pressedAt = SystemClock.elapsedRealtime()
+            press.pressed(pressedAt, takingOver = takingBack)
             if (isAudioConnected(device.bluetoothDevice) == true) press.audioHere(SystemClock.elapsedRealtime())
             // Android making the AirPods active after this isn't the user picking them, which would end a later handover
             noteAudioRequest(mac)
@@ -878,10 +885,32 @@ class LibrePodsService: Service() {
                     return@launch
                 }
             }
-            device.connect()
+            val connected = device.connect()
+            if (!connected && press.failed(pressedAt, bleManager.lastSeenAt(mac), isLinked(device.bluetoothDevice))) {
+                Log.i(TAG, "Connect: ${mac.toRedactedString()} is out of reach, done with it")
+                stopConnectingAudio(device)
+                return@launch
+            }
             // Connecting can take longer than an activation counts as LibrePods' own
             noteAudioRequest(mac)
             takeOverForPress(device)
+        }
+    }
+
+    /**
+     * Ends the audio connects still under way. Android tries HFP and A2DP one after the other, so the second one starts
+     * when LibrePods' own connect has already failed, and would reach AirPods whose case opens by then.
+     */
+    private fun stopConnectingAudio(device: AppleDevice) {
+        val mac = device.macAddress
+        audioRequestedAt.remove(mac)
+        connectsStoppedAt[mac] = SystemClock.elapsedRealtime()
+        listOfNotNull(a2dpProxy, headsetProxy).forEach { proxy ->
+            runCatching {
+                if (proxy.getConnectionState(device.bluetoothDevice) == BluetoothProfile.STATE_CONNECTING) {
+                    proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(proxy, device.bluetoothDevice)
+                }
+            }.onFailure { Log.w(TAG, "couldn't stop an audio connect", it) }
         }
     }
 
@@ -2731,7 +2760,8 @@ class LibrePodsService: Service() {
             }
 
             BluetoothProfile.STATE_DISCONNECTING -> {
-                if (mac !in audioReleasedByLibrePods && !releases.isBlocked(mac)) {
+                val stoppedHere = connectsStoppedAt[mac]?.let { SystemClock.elapsedRealtime() - it < CONNECT_STOP_WINDOW_MS } == true
+                if (mac !in audioReleasedByLibrePods && !releases.isBlocked(mac) && !stoppedHere) {
                     audioDisconnectingDevices.add(mac)
                     cancelPendingA2dpReceiver(mac)
                     val aclDropped = aclDroppedAt[mac]?.let { SystemClock.elapsedRealtime() - it < ACL_DROP_WINDOW_MS } == true

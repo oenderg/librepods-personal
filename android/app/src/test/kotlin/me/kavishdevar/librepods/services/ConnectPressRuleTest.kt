@@ -27,6 +27,31 @@ class ConnectPressRuleTest {
         assertFalse(rule.takesOver(11_100, another = true))
     }
 
+    /** Pressed with the case closed, which opened 8 s later (2027-01-02). */
+    @Test
+    fun aFailedConnectOutOfReachEndsThePress() {
+        rule.pressed(1_000)
+        assertTrue(rule.failed(1_000, heardAt = 0, linked = false))
+        assertFalse(rule.takesOver(15_000, another = true))
+        assertEquals(Reply.YIELD, rule.otherDevice(15_000))
+    }
+
+    @Test
+    fun aFailedConnectToAirPodsInReachGoesOn() {
+        rule.pressed(1_000)
+        assertFalse(rule.failed(1_000, heardAt = 4_000, linked = false))
+        assertFalse(rule.failed(1_000, heardAt = 0, linked = true))
+        assertTrue(rule.takesOver(12_000, another = true))
+    }
+
+    @Test
+    fun aFailedConnectLeavesANewerPressAlone() {
+        rule.pressed(1_000)
+        rule.pressed(5_000)
+        assertFalse(rule.failed(1_000, heardAt = 0, linked = false))
+        assertTrue(rule.takesOver(6_000, another = true))
+    }
+
     @Test
     fun withNoOtherDeviceThereIsNothingToTakeOver() {
         rule.pressed(0)
