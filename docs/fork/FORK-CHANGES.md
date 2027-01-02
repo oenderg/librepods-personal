@@ -27,6 +27,7 @@ These parts need more than [LibrePods itself does](../../android/README.md#root-
   - While another device has the AirPods, taking the buds out and putting them back releases and connects nothing, so the phone's next notification sound no longer takes them. When Android makes them the active headset by itself right after connecting, the handover stays.
   - A bud going in or out is no longer missed when the same update also changes something else, such as the lid or the battery.
   - With both buds out, the phone no longer reconnects by itself, whatever ended the link: *Disconnect When Not Wearing*'s audio settings go back on without connecting. Needs the LSPosed module for Bluetooth.
+  - With an AirPod lying out of the case and none in an ear, the audio settings stay off for a while after the link ends: the AirPods can connect again by themselves and got the phone's sound on the table. They go back on when one goes in, Connect is pressed, both are in the case, or after a minute without a link. Until then a tap in Android's Bluetooth menu connects nothing.
   - With both buds out, ear detection resumes only within 15 s, as on the Mac.
   - With *Connect when no other device is connected*, opening the case connects LibrePods' own link only; the audio stays where it is until a bud is used.
   - The other devices now get what the phone plays (media, call or nothing) and an intact takeover banner message; both arrived broken before, and the Mac could refuse to play its own sounds after a takeover.

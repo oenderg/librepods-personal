@@ -706,6 +706,9 @@ class BLEManager(
         return false
     }
 
+    /** When an advert from [macAddress] was last handled, on the elapsedRealtime clock. 0: none yet. */
+    fun lastSeenAt(macAddress: MacAddress): Long = synchronized(cacheLock) { lastSeenMap[macAddress] } ?: 0L
+
     fun getCandidateDevicesForProxConnect(): List<Pair<AppleDevice, AccessoryState>> {
         val now = SystemClock.elapsedRealtime()
         return getDevices().values

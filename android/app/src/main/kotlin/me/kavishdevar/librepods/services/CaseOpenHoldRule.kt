@@ -20,7 +20,7 @@ internal const val HOLD_RETRY_DELAY_MS = 2_000L
 /** Android's ACL disconnect reason for one it has no name for; HCI 0x14 (the AirPods making room) arrives as it. */
 internal const val DISCONNECT_REASON_UNKNOWN = Int.MAX_VALUE
 
-private fun Set<DeviceComponentState>.anyInEar() = any { it.status == ComponentStatus.IN_EAR }
+internal fun Set<DeviceComponentState>.anyInEar() = any { it.status == ComponentStatus.IN_EAR }
 
 /** Whether AirPods connected to as the case opens have their audio held back: not with a bud already in an ear. */
 internal fun holdsAtCaseOpen(buds: Set<DeviceComponentState>) = !buds.anyInEar()
