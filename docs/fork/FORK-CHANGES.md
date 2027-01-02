@@ -164,16 +164,16 @@ Told apart in one place, `AlertPlatform`: a phone whose boot classpath has `com.
 ## Quick Settings, Shortcuts, Widgets & Dynamic Island
 - **Quick Settings tile (`49ea47d`, `36cb4f3`, `ef5c55d`):**
   - Wired `AirPodsQSService` to `LibrePodsService` with tap-to-reconnect when disconnected and a `TileService.showDialog()` popup when connected.
-  - The popup is a bottom sheet in the new design, also while the old design is on (`TilePopup` in `:ui`): name, battery of the buds and the case, listening modes with the Adaptive slider, Conversation Awareness and a button that opens LibrePods. It follows the app's theme, drags down to close, and follows the AirPods while open.
-  - Holding the tile opens LibrePods instead of Android's App info.
-  - Added *Settings → Notification & Quick Settings → Tap Behavior* (previous design: *Settings → Interaction → Quick Settings tile action*; `Open listening mode dialog` / `Cycle all available modes` / `Cycle selected modes`).
+  - The popup is a bottom sheet in the new design, also while the old design is on (`TilePopup` in `:ui`): name, battery of the buds and the case, a *Connect* button when disconnected (without a Disconnect button), listening modes with the Adaptive slider, Conversation Awareness and a button that opens LibrePods. It follows the app's theme, drags down to close, and follows the AirPods while open.
+  - Battery ring icon on the tile (`BatteryTile.kt`): 3-part ring for buds + case (keeping fixed 3-part positions when only one bud + case are known), left/right halves for buds only, and a full 360° ring for a single part or AirPods Max, with a hollow-tip charging dot (*Charging Indicator*), live preview strip, and configurable *Inside the Ring* (`AirPods` / `L and R` / `Listening Mode` / `Nothing`), *Disconnected Symbol* fallback, *Symbol Size*, and plain uncolored *Tile Name* (`AirPods Name` / `Model Name` / `Listening Mode` / `Battery Levels`, falling back to `AirPods` and showing *Reconnecting…* on ColorOS).
+  - Replaced the tap behavior radio list with *When Tapped* (`Open Sheet` / `Cycle Modes` / `Connect / Disconnect` / `Open App`), *When Disconnected* (`Connect` / `Same as Tap`, greyed out when inapplicable), and *When Held* (`Open Sheet` via translucent `TileSheetActivity` / `Connect / Disconnect` / `Open App`, preserving open pages), with unified listening mode icons in *Modes to Cycle*.
   - Fixed Apple-theme Adaptive mode label clipping in `NoiseControlSettings.kt`.
   - The disconnected tile uses a square copy of the AirPods icon (`ic_airpods_square`): ColorOS fits tile icons into a square without keeping their aspect ratio, which squeezed the wide original sideways.
 - **Dynamic app-icon shortcuts (`30ff029`, `57c2c53`, `ce0b447`, `3910e55`, `ef5c55d`):**
   - Live launcher shortcuts reflecting connection state & model capabilities (supported listening modes including **Off** when `ALLOW_OFF_OPTION` is enabled, plus Connect/Disconnect).
   - Uniform white tint on `#1C222A` adaptive badges via `Icon.createWithAdaptiveBitmap()`.
 - **Notification & Widget improvements (`ef5c55d`):**
-  - Added a *Notification Mode Buttons* toggle (*Settings → Notification & Quick Settings*; previous design: *Settings → Interaction*).
+  - Added *Battery Notification* and *Notification Mode Buttons* toggles (*Settings → Notification & Quick Settings*; disabling *Battery Notification* cancels only the per-device battery notification and disables *Notification Mode Buttons*).
   - Fixed `NoiseControlWidget` (`LibrePodsIntents` action/extra, active-mode highlight, `ALLOW_OFF_OPTION` visibility, live updates) and `BatteryWidget.onUpdate()`.
 - **Dynamic Island & overlay lifecycle polish (`bebd347`, `ba7115b`, overlay lifecycle fix):**
   - Preserves BLE-advertised battery across `loadInitialState()`, fixes single-bud `0%` flash, and hides battery ring/text until a `> 0` level is known.
@@ -184,6 +184,7 @@ Told apart in one place, `AlertPlatform`: a phone whose boot classpath has `com.
 - The Settings tab only has rows that open a page: Appearance, Overlays & Live Alerts and Notification & Quick Settings, then Advanced (Act as an Apple Device, BLE Scanning Settings, New Design, Reset App Settings) and About LibrePods (with the licenses). Debug Mode only changes the previous design and isn't offered.
 - No privacy policy page, in either design. Android gives the heart rate permission only to an app that answers Health Connect's two intents, and takes it back on an update that doesn't, so `HealthPermissionsActivity` answers them and opens the heart rate settings (`HealthPermissionsManifestTest`).
 - *Settings → Advanced → New Design* switches the whole app between the shared COUI pages (`:ui`) and the previous design. Main screen: Devices, AirPods and Settings tabs with search. Pages that aren't finished open the previous ones.
+- *Customize Island* and *Customize Card* now open native COUI pages in `:ui` (`OverlayPages.kt`) with live on-screen preview and Room schema unchanged at v3, fixing the old pages' inverted Compact tap-action labels, broken per-page Reset, and missing Island `endPreview()` cleanup. In `:demo`, `LiveAlertTestGroup` now lives under *Overlays & Live Alerts* with a live *Platform* switcher.
 - *Heart rate* has its page there, under *Privacy & Sensors*, and *Charging Notifications* a switch under *Battery*.
 - *Connect to This Phone* and *Hi-Res Microphone* have pages of their own there. They read and write the same values as the previous pages; how LibrePods connects and records didn't change.
 - Devices lists all paired AirPods (`presentation/airpods/AllAirPods.kt`). A settings page stays with the pair it was opened for. The AirPods tab waits 5 s before it moves on from a pair that dropped.
