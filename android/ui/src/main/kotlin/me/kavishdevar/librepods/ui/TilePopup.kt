@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +86,10 @@ import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Group
 import com.itos.coui.shape.CouiShape
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The window of the Quick Settings tile's popup, for [android.service.quicksettings.TileService.showDialog]. There is no
@@ -173,10 +177,13 @@ private fun ComponentDialog.closeOnHome(context: Context) {
 
 private val TilePopupBlur = 24.dp
 
+/** How long the sheet waits for Quick Settings to fade. Measured on ColorOS 17, where closing takes half a second. */
+private const val ShadeFadeMs = 270L
+
 /**
  * The tile's popup over all of its window: the dim, a sheet at the bottom and their animations. Tapping outside, going
- * back and dragging the sheet down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far it
- * has come in, from 0 to 1.
+ * back and dragging the sheet down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far
+ * the dim has come in, from 0 to 1.
  */
 @Composable
 fun TilePopup(
@@ -190,8 +197,9 @@ fun TilePopup(
     LibrePodsAppTheme(state) { dark ->
         val view = LocalView.current
         val scope = rememberCoroutineScope()
-        // 0 while gone, 1 once in place
+        // 0 while gone, 1 once in place. The dim comes first, see below
         val shown = remember { Animatable(0f) }
+        val dimmed = remember { Animatable(0f) }
         var closing by remember { mutableStateOf(false) }
         var height by remember { mutableFloatStateOf(0f) }
         var dragged by remember { mutableFloatStateOf(0f) }
@@ -217,9 +225,14 @@ fun TilePopup(
             closing = true
             scope.launch {
                 if (height > 0f) {
-                    shown.snapTo((shown.value - dragged / height).coerceIn(0f, 1f))
+                    val pulled = dragged / height
+                    shown.snapTo((shown.value - pulled).coerceIn(0f, 1f))
+                    dimmed.snapTo((dimmed.value - pulled).coerceIn(0f, 1f))
                     dragged = 0f
-                    shown.animateTo(0f, SheetExit, initialVelocity = -velocity / height)
+                    coroutineScope {
+                        launch { dimmed.animateTo(0f, SheetExit, initialVelocity = -velocity / height) }
+                        shown.animateTo(0f, SheetExit, initialVelocity = -velocity / height)
+                    }
                 }
                 dismissed()
             }
@@ -258,8 +271,16 @@ fun TilePopup(
             }
         }
 
-        LaunchedEffect(Unit) { shown.animateTo(1f, SheetEnter) }
-        LaunchedEffect(Unit) { snapshotFlow { shown.value.coerceIn(0f, 1f) }.collect { shownChange(it) } }
+        // While Quick Settings closes, ColorOS keeps drawing a blurred and slightly late picture of what is behind it: a
+        // sheet that moves then is seen twice. Most of it has faded after a quarter of a second, when the spring has only
+        // just begun. The window gets the focus once Quick Settings is gone for good, or right away if it wasn't open
+        val window = LocalWindowInfo.current
+        LaunchedEffect(Unit) {
+            launch { dimmed.animateTo(1f, SheetEnter) }
+            withTimeoutOrNull(ShadeFadeMs) { snapshotFlow { window.isWindowFocused }.first { it } }
+            if (!closing) shown.animateTo(1f, SheetEnter)
+        }
+        LaunchedEffect(Unit) { snapshotFlow { dimmed.value.coerceIn(0f, 1f) }.collect { shownChange(it) } }
 
         PredictiveBackHandler(enabled = !closing) { events ->
             try {
@@ -278,7 +299,7 @@ fun TilePopup(
                     .fillMaxSize()
                     .graphicsLayer {
                         val pulled = if (height > 0f) dragged / height else 0f
-                        alpha = (shown.value - pulled).coerceIn(0f, 1f)
+                        alpha = (dimmed.value - pulled).coerceIn(0f, 1f)
                     }
                     .background(Color.Black.copy(alpha = dim))
                     .clickable(
@@ -449,6 +470,6 @@ private fun DragHandle(dark: Boolean) {
     }
 }
 
-private val SheetEnter = spring<Float>(dampingRatio = 1f, stiffness = 300f, visibilityThreshold = 0.001f)
+private val SheetEnter = spring<Float>(dampingRatio = 1f, stiffness = 450f, visibilityThreshold = 0.001f)
 private val SheetExit = spring<Float>(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.001f)
 private val SheetReturn = spring<Float>(dampingRatio = 0.85f, stiffness = 400f)
