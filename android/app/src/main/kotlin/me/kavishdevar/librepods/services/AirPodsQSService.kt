@@ -24,8 +24,6 @@ import android.annotation.SuppressLint
 import android.app.Dialog
 import android.app.PendingIntent
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Handler
@@ -33,23 +31,8 @@ import android.os.Looper
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
-import android.view.Window
-import android.view.WindowManager
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.runtime.getValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,11 +47,8 @@ import me.kavishdevar.librepods.core.bluetooth.aacp.types.ControlCommandIdentifi
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.core.devices.NoiseControlMode
-import me.kavishdevar.librepods.data.app.Design
-import me.kavishdevar.librepods.data.app.NightTheme
 import me.kavishdevar.librepods.presentation.activities.MainActivity
-import me.kavishdevar.librepods.presentation.components.apple.ListeningModeDialogContent
-import me.kavishdevar.librepods.presentation.design.LibrePodsTheme
+import me.kavishdevar.librepods.ui.tilePopupDialog
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 class AirPodsQSService : TileService() {
@@ -76,7 +56,6 @@ class AirPodsQSService : TileService() {
     private var listeningScope: CoroutineScope? = null
     private var deviceObserveJob: Job? = null
     private var activeDialog: Dialog? = null
-    private var activeDialogLifecycleOwner: QSDialogLifecycleOwner? = null
 
     private var currentDevice: AppleDevice? = null
     private var currentAncMode: Int = NoiseControlMode.TRANSPARENCY.ordinal + 1
@@ -185,118 +164,33 @@ class AirPodsQSService : TileService() {
         } catch (_: Exception) {
         }
         activeDialog = null
-        activeDialogLifecycleOwner?.stop()
-        activeDialogLifecycleOwner = null
     }
 
     private fun showListeningModeDialog() {
         val device = currentDevice ?: return
+        activeDialog?.takeIf { it.isShowing }?.let { open ->
+            // Android refuses a new dialog right after one is dismissed. Showing the open one again only closes the shade
+            runCatching { showDialog(open) }.onFailure { Log.w(TAG, "Failed to show the open QS dialog again", it) }
+            return
+        }
         dismissActiveDialog()
 
-        val appSettingsFlow = (application as? LibrePodsApplication)?.appDataRepository?.settings
-        val lifecycleOwner = QSDialogLifecycleOwner()
-        lifecycleOwner.start()
-        activeDialogLifecycleOwner = lifecycleOwner
-
-        val dialog = Dialog(this).apply {
-            requestWindowFeature(Window.FEATURE_NO_TITLE)
-            setCanceledOnTouchOutside(true)
-            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        }
-
-        val composeView = ComposeView(this).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setViewTreeLifecycleOwner(lifecycleOwner)
-            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
-            setViewTreeViewModelStoreOwner(lifecycleOwner)
-            setContent {
-                val appSettings = appSettingsFlow?.collectAsState()?.value
-                val darkTheme = when (appSettings?.nightMode ?: NightTheme.System) {
-                    NightTheme.Dark -> true
-                    NightTheme.Light -> false
-                    NightTheme.System -> isSystemInDarkTheme()
-                }
-                val design = if (appSettings != null) {
-                    Design(
-                        system = appSettings.designSystem,
-                        colorStyle = appSettings.colorStyle,
-                        overrideMaterialColor = appSettings.overrideMaterialColor,
-                        contrastLevel = appSettings.contrastLevel,
-                        iconStyle = appSettings.iconStyle
-                    )
-                } else {
-                    Design()
-                }
-
-                LibrePodsTheme(
-                    design = design,
-                    accessibilitySettings = appSettings?.accessibilitySettings
-                        ?: me.kavishdevar.librepods.data.app.AccessibilitySettings(),
-                    fontSettings = appSettings?.fontSettings
-                        ?: me.kavishdevar.librepods.data.app.FontSettings(),
-                    darkTheme = darkTheme
-                ) {
-                    ListeningModeDialogContent(
-                        device = device,
-                        onModeSelected = { newMode ->
-                            currentAncMode = newMode
-                            updateTile()
-                            CoroutineScope(Dispatchers.IO).launch {
-                                device.setControlCommand(
-                                    ControlCommandIdentifier.LISTENING_MODE,
-                                    newMode
-                                )
-                            }
-                        },
-                        onAdaptiveStrengthChanged = { strength ->
-                            CoroutineScope(Dispatchers.IO).launch {
-                                device.setControlCommand(
-                                    ControlCommandIdentifier.AUTO_ANC_STRENGTH,
-                                    strength
-                                )
-                            }
-                        },
-                        onConversationAwarenessChanged = { enabled ->
-                            CoroutineScope(Dispatchers.IO).launch {
-                                device.setControlCommand(
-                                    ControlCommandIdentifier.CONVERSATION_DETECT_CONFIG,
-                                    enabled
-                                )
-                            }
-                        },
-                        onOpenApp = {
-                            dismissActiveDialog()
-                            launchMainActivity()
-                        }
-                    )
-                }
-            }
-        }
-
-        dialog.setContentView(composeView)
-        dialog.window?.decorView?.let { decor ->
-            decor.setPadding(0, 0, 0, 0)
-            decor.setViewTreeLifecycleOwner(lifecycleOwner)
-            decor.setViewTreeSavedStateRegistryOwner(lifecycleOwner)
-            decor.setViewTreeViewModelStoreOwner(lifecycleOwner)
-        }
-        dialog.window?.setLayout(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
-        )
-
-        dialog.setOnDismissListener {
-            if (activeDialog === dialog) {
-                activeDialog = null
-            }
-            if (activeDialogLifecycleOwner === lifecycleOwner) {
-                lifecycleOwner.stop()
-                activeDialogLifecycleOwner = null
-            }
-        }
-
-        activeDialog = dialog
         try {
+            // Made here if the app hasn't been opened since the process started
+            val ui = (application as LibrePodsApplication).sharedUi
+            val id = device.macAddress.value
+            val dialog = tilePopupDialog(
+                context = this,
+                state = ui.state,
+                device = {
+                    val devices by ui.airPods.state.collectAsState()
+                    devices.device(id)
+                },
+                actions = ui.airPods,
+                onOpenApp = ::launchMainActivity,
+            )
+            dialog.setOnDismissListener { if (activeDialog === dialog) activeDialog = null }
+            activeDialog = dialog
             showDialog(dialog)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to show QS dialog, falling back to mode cycle", e)
@@ -461,34 +355,5 @@ class AirPodsQSService : TileService() {
         const val MODE_BIT_TRANSPARENCY = 0x04
         const val MODE_BIT_ADAPTIVE = 0x08
         const val DEFAULT_CYCLE_MODES_MASK = MODE_BIT_ANC or MODE_BIT_TRANSPARENCY or MODE_BIT_ADAPTIVE
-    }
-}
-
-private class QSDialogLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
-    private val savedStateRegistryController = SavedStateRegistryController.create(this)
-    private val store = ViewModelStore()
-
-    override val lifecycle: Lifecycle
-        field = LifecycleRegistry(this)
-
-    override val savedStateRegistry: SavedStateRegistry
-        get() = savedStateRegistryController.savedStateRegistry
-
-    override val viewModelStore: ViewModelStore
-        get() = store
-
-    fun start() {
-        savedStateRegistryController.performRestore(null)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-    }
-
-    fun stop() {
-        if (lifecycle.currentState == Lifecycle.State.DESTROYED) return
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-        store.clear()
     }
 }

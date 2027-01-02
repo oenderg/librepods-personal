@@ -9,17 +9,14 @@ import me.kavishdevar.librepods.ui.BatteryCharge
 import me.kavishdevar.librepods.ui.BatteryReading
 import me.kavishdevar.librepods.ui.DeviceBattery
 import me.kavishdevar.librepods.ui.ListeningMode
-import me.kavishdevar.librepods.ui.TilePopupForm
 import me.kavishdevar.librepods.ui.tilePopupDialog
 
 /*
  * The popup of LibrePods's Quick Settings tile, with the simulated AirPods. Over adb:
- * am broadcast -n dev.oenderg.librepods.ui/.TilePopupTestReceiver --es form Sheet --es scene normal
+ * am broadcast -n dev.oenderg.librepods.ui/.TilePopupTestReceiver --es scene normal
  * cmd statusbar add-tile dev.oenderg.librepods.ui/.TilePopupTestService
  * cmd statusbar expand-settings; cmd statusbar click-tile dev.oenderg.librepods.ui/.TilePopupTestService
  */
-
-private var popupForm = TilePopupForm.Sheet
 
 class TilePopupTestService : TileService() {
     override fun onClick() {
@@ -28,7 +25,6 @@ class TilePopupTestService : TileService() {
         showDialog(
             tilePopupDialog(
                 context = this,
-                form = popupForm,
                 state = app.uiState,
                 device = { app.fakeDevices.state.devices.firstOrNull() },
                 actions = app.fakeDevices,
@@ -43,7 +39,6 @@ class TilePopupTestService : TileService() {
 
 class TilePopupTestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        popupForm = intent.getStringExtra("form")?.let(TilePopupForm::valueOf) ?: popupForm
         val devices = (context.applicationContext as LibrePodsUiApplication).fakeDevices
         devices.reset()
         val scene = intent.getStringExtra("scene") ?: return

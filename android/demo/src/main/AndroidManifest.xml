@@ -40,7 +40,7 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <!-- Exported so that the popup's form and AirPods can be chosen over adb -->
+        <!-- Exported so that the popup's simulated AirPods can be chosen over adb -->
         <receiver
             android:name=".TilePopupTestReceiver"
             android:exported="true" />

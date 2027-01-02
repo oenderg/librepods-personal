@@ -6,23 +6,21 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
 import android.view.ViewGroup
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
@@ -56,13 +53,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
@@ -74,8 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -87,27 +87,15 @@ import com.itos.coui.shape.CouiShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The looks of the Quick Settings tile's popup. */
-enum class TilePopupForm {
-    /** A sheet at the bottom that can be dragged down. */
-    Sheet,
-
-    /** The sheet without the pictures of the AirPods and the case. */
-    CompactSheet,
-
-    /** A card in the middle. */
-    Card,
-}
-
 /**
- * The window for [android.service.quicksettings.TileService.showDialog], which has no activity around it. Dialogs of
- * Compose and COUI can't be opened from here, so [TilePopup] draws the dim and the panel itself.
+ * The window of the Quick Settings tile's popup, for [android.service.quicksettings.TileService.showDialog]. There is no
+ * activity around it, so dialogs and sheets of Compose and COUI can't be opened: [TilePopup] draws the dim and the sheet
+ * itself.
  * [device] is composed while the popup is open, so that it follows the AirPods: it can collect the host's flow. The
  * popup closes if there is none anymore.
  */
 fun tilePopupDialog(
     context: Context,
-    form: TilePopupForm,
     state: LibrePodsUiState,
     device: @Composable () -> DeviceUiState?,
     actions: DeviceActions,
@@ -129,7 +117,6 @@ fun tilePopupDialog(
             }
             SideEffect { seen = true }
             TilePopup(
-                form = form,
                 state = state,
                 device = current,
                 actions = actions,
@@ -187,13 +174,12 @@ private fun ComponentDialog.closeOnHome(context: Context) {
 private val TilePopupBlur = 24.dp
 
 /**
- * The whole popup, over all of its window: dim, panel and their animations. Tapping outside, going back and, for the
- * sheets, dragging it down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far it has
- * come in, from 0 to 1.
+ * The tile's popup over all of its window: the dim, a sheet at the bottom and their animations. Tapping outside, going
+ * back and dragging the sheet down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far it
+ * has come in, from 0 to 1.
  */
 @Composable
 fun TilePopup(
-    form: TilePopupForm,
     state: LibrePodsUiState,
     device: DeviceUiState,
     actions: DeviceActions,
@@ -202,7 +188,7 @@ fun TilePopup(
     onShownChange: (Float) -> Unit = {},
 ) {
     LibrePodsAppTheme(state) { dark ->
-        val sheet = form != TilePopupForm.Card
+        val view = LocalView.current
         val scope = rememberCoroutineScope()
         // 0 while gone, 1 once in place
         val shown = remember { Animatable(0f) }
@@ -212,23 +198,67 @@ fun TilePopup(
         var back by remember { mutableFloatStateOf(0f) }
         val dismissed by rememberUpdatedState(onDismissed)
         val shownChange by rememberUpdatedState(onShownChange)
+        val dismissVelocity = with(LocalDensity.current) { 500.dp.toPx() }
+
+        // The theme only does this for an activity. The navigation buttons are on the sheet. The status bar is over the
+        // app behind, which is likely light if the phone is, and stays so under the light theme's thin dim only
+        val lightBehind = !dark && !isSystemInDarkTheme()
+        SideEffect {
+            val status = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            val navigation = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            view.windowInsetsController?.setSystemBarsAppearance(
+                (if (lightBehind) status else 0) or (if (dark) 0 else navigation),
+                status or navigation,
+            )
+        }
 
         fun close(velocity: Float = 0f) {
             if (closing) return
             closing = true
             scope.launch {
-                if (sheet && height > 0f) {
+                if (height > 0f) {
                     shown.snapTo((shown.value - dragged / height).coerceIn(0f, 1f))
                     dragged = 0f
                     shown.animateTo(0f, SheetExit, initialVelocity = -velocity / height)
-                } else {
-                    shown.animateTo(0f, CardExit)
                 }
                 dismissed()
             }
         }
 
-        LaunchedEffect(Unit) { shown.animateTo(1f, if (sheet) SheetEnter else CardEnter) }
+        /** Where a drag ends: closed if it was fast or far enough, else back in place. */
+        suspend fun release(velocity: Float) {
+            if (velocity > dismissVelocity || dragged > height / 2f) {
+                close(velocity)
+            } else {
+                Animatable(dragged).animateTo(0f, SheetReturn, velocity) { dragged = value }
+            }
+        }
+
+        // A sheet taller than the screen scrolls: what the scrolling leaves over moves the sheet
+        val scrolled = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y >= 0f || dragged <= 0f) return Offset.Zero
+                    val used = maxOf(available.y, -dragged)
+                    dragged += used
+                    return Offset(0f, used)
+                }
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                    dragged += available.y
+                    return Offset(0f, available.y)
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (dragged <= 0f) return Velocity.Zero
+                    release(available.y)
+                    return available
+                }
+            }
+        }
+
+        LaunchedEffect(Unit) { shown.animateTo(1f, SheetEnter) }
         LaunchedEffect(Unit) { snapshotFlow { shown.value.coerceIn(0f, 1f) }.collect { shownChange(it) } }
 
         PredictiveBackHandler(enabled = !closing) { events ->
@@ -247,7 +277,7 @@ fun TilePopup(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val pulled = if (sheet && height > 0f) dragged / height else 0f
+                        val pulled = if (height > 0f) dragged / height else 0f
                         alpha = (shown.value - pulled).coerceIn(0f, 1f)
                     }
                     .background(Color.Black.copy(alpha = dim))
@@ -258,80 +288,45 @@ fun TilePopup(
                     ) { close() },
             )
 
-            val surface = popupSurface(dark)
-            if (sheet) {
-                val dismissVelocity = with(LocalDensity.current) { 500.dp.toPx() }
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .widthIn(max = 540.dp)
-                        .fillMaxWidth()
-                        .onSizeChanged { height = it.height.toFloat() }
-                        .graphicsLayer {
-                            // Invisible until it is measured
-                            alpha = if (height > 0f) 1f else 0f
-                            translationY = (1f - shown.value) * height + dragged + back * height * 0.08f
-                        }
-                        .draggable(
-                            orientation = Orientation.Vertical,
-                            enabled = !closing,
-                            state = rememberDraggableState { dragged = (dragged + it).coerceAtLeast(0f) },
-                            onDragStopped = { velocity ->
-                                if (velocity > dismissVelocity || dragged > height / 2f) {
-                                    close(velocity)
-                                } else {
-                                    Animatable(dragged).animateTo(0f, SheetReturn, velocity) { dragged = value }
-                                }
-                            },
-                        )
-                        .background(surface, SheetShape)
-                        // Keeps taps on the panel from reaching the dim behind it
-                        .pointerInput(Unit) {},
-                ) {
-                    val scroll = rememberScrollState()
-                    Column(
-                        Modifier
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .verticalScroll(scroll, enabled = scroll.maxValue > 0),
-                    ) {
-                        DragHandle(dark)
-                        PopupContent(state, device, actions, dark, onOpenApp, compact = form == TilePopupForm.CompactSheet)
-                        Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .widthIn(max = 540.dp)
+                    .fillMaxWidth()
+                    .onSizeChanged { height = it.height.toFloat() }
+                    .graphicsLayer {
+                        // Invisible until it is measured
+                        alpha = if (height > 0f) 1f else 0f
+                        translationY = (1f - shown.value) * height + dragged + back * height * 0.08f
                     }
-                }
-            } else {
-                Box(
+                    .draggable(
+                        orientation = Orientation.Vertical,
+                        enabled = !closing,
+                        state = rememberDraggableState { dragged = (dragged + it).coerceAtLeast(0f) },
+                        onDragStopped = { release(it) },
+                    )
+                    .background(popupSurface(dark), SheetShape)
+                    // Keeps taps on the sheet from reaching the dim behind it
+                    .pointerInput(Unit) {}
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+            ) {
+                DragHandle(dark)
+                val scroll = rememberScrollState()
+                Column(
                     Modifier
-                        .align(Alignment.Center)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(16.dp)
-                        .widthIn(max = 392.dp)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val size = 0.8f + 0.2f * shown.value - 0.05f * back
-                            scaleX = size
-                            scaleY = size
-                            alpha = shown.value.coerceIn(0f, 1f)
-                        }
-                        .clip(CouiDialogDefaults.shape)
-                        .background(surface)
-                        .pointerInput(Unit) {},
+                        .nestedScroll(scrolled)
+                        .verticalScroll(scroll, enabled = scroll.maxValue > 0),
                 ) {
-                    val scroll = rememberScrollState()
-                    Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
-                        // The same to the button's corner as at the sides
-                        Spacer(Modifier.height(16.dp))
-                        PopupContent(state, device, actions, dark, onOpenApp)
-                        Spacer(Modifier.height(16.dp))
-                    }
+                    PopupContent(state, device, actions, dark, onOpenApp)
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
     }
 }
 
-/** What every form shows. [compact] leaves out the pictures of the AirPods and the case. */
+/** What the sheet shows. */
 @Composable
 private fun PopupContent(
     state: LibrePodsUiState,
@@ -339,7 +334,6 @@ private fun PopupContent(
     actions: DeviceActions,
     dark: Boolean,
     onOpenApp: () -> Unit,
-    compact: Boolean = false,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
@@ -386,11 +380,7 @@ private fun PopupContent(
         }
         Spacer(Modifier.height(8.dp))
 
-        if (compact) {
-            BatteryRingRow(info = device.info, battery = device.battery, dark = dark)
-        } else {
-            Ios26HeroHeader(info = device.info, battery = device.battery, dark = dark)
-        }
+        Ios26HeroHeader(info = device.info, battery = device.battery, dark = dark)
 
         device.listeningMode?.let { listening ->
             Box(
@@ -418,86 +408,6 @@ private fun PopupContent(
                     dark = dark,
                     enabled = device.connected,
                 )
-            }
-        }
-    }
-}
-
-/**
- * The rings of [Ios26HeroHeader] without its pictures, so each one says beside it what it is, also the one both AirPods
- * share. The middle of the ring stays free for the bolt. Merged, grey and left out as there.
- */
-@Composable
-private fun BatteryRingRow(info: DeviceInfo, battery: DeviceBattery, dark: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        if (info.overEar) {
-            NamedBatteryRing(battery.headset.orMissing(), LpDeviceIcons.AirPodsMax, 14.dp, info.name, dark)
-            return@Row
-        }
-        if (battery.podsCombined) {
-            NamedBatteryRing(
-                battery.combinedPods,
-                LpDeviceIcons.AirPodsProPair,
-                14.dp,
-                stringResource(R.string.lpui_airpods),
-                dark,
-            )
-        } else {
-            NamedBatteryRing(
-                battery.left.orMissing(),
-                LpDeviceIcons.LeftCircleFill,
-                14.5.dp,
-                stringResource(R.string.lpui_left),
-                dark,
-            )
-            NamedBatteryRing(
-                battery.right.orMissing(),
-                LpDeviceIcons.RightCircleFill,
-                14.5.dp,
-                stringResource(R.string.lpui_right),
-                dark,
-            )
-        }
-        NamedBatteryRing(
-            battery.case.orMissing(),
-            LpDeviceIcons.AirPodsPro3CaseFill,
-            13.5.dp,
-            stringResource(R.string.lpui_case),
-            dark,
-        )
-    }
-}
-
-/** An unknown level is the empty ring alone. */
-@Composable
-private fun NamedBatteryRing(
-    reading: BatteryReading,
-    icon: ImageVector,
-    iconHeight: Dp,
-    name: String,
-    dark: Boolean,
-) {
-    // The colors under the rings on the AirPods page
-    val color = when {
-        reading.stale -> if (dark) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.30f)
-        else -> if (dark) Color(0xFFAEAEB2) else Color(0xFF63636A)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BatteryRing(reading = reading, dark = dark)
-        if (!reading.isUnknown) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = name,
-                    tint = color,
-                    modifier = Modifier.size(width = iconHeight * (icon.viewportWidth / icon.viewportHeight), height = iconHeight),
-                )
-                Text(text = reading.label, fontSize = 13.sp, color = color, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -542,5 +452,3 @@ private fun DragHandle(dark: Boolean) {
 private val SheetEnter = spring<Float>(dampingRatio = 1f, stiffness = 300f, visibilityThreshold = 0.001f)
 private val SheetExit = spring<Float>(dampingRatio = 1f, stiffness = 500f, visibilityThreshold = 0.001f)
 private val SheetReturn = spring<Float>(dampingRatio = 0.85f, stiffness = 400f)
-private val CardEnter = tween<Float>(250, easing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f))
-private val CardExit = tween<Float>(150, easing = CubicBezierEasing(0.3f, 0f, 1f, 1f))
