@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.services
 
+import me.kavishdevar.librepods.core.data.apple.AccessoryState
 import me.kavishdevar.librepods.core.devices.ComponentStatus
 import me.kavishdevar.librepods.core.devices.ComponentStatus.DISCONNECTED
 import me.kavishdevar.librepods.core.devices.ComponentStatus.IN_CASE
@@ -123,6 +124,28 @@ class LyingOutRuleTest {
     @Test
     fun advertsFromBeforeTheBlockAreNotYetSilence() {
         assertNull(ends(after = 30_000, linked = true, heardAgo = 10 * LYING_OUT_QUIET_MS))
+    }
+
+    @Test
+    fun aPutInConnectsAfterABlockWhileOnlyThisPhoneIsLinked() {
+        assertTrue(connectsAfterBlock(blocked = true, linked = true, advert = AccessoryState.Idle))
+    }
+
+    @Test
+    fun withoutALinkOfItsOwnThePutInRulesDecide() {
+        assertFalse(connectsAfterBlock(blocked = true, linked = false, advert = AccessoryState.Idle))
+    }
+
+    @Test
+    fun withAnotherDeviceOnThemOrPlayingThePutInRulesDecide() {
+        AccessoryState.entries.filter { it != AccessoryState.Idle }.forEach {
+            assertFalse(it.name, connectsAfterBlock(blocked = true, linked = true, advert = it))
+        }
+    }
+
+    @Test
+    fun withoutABlockThePutInRulesDecide() {
+        assertFalse(connectsAfterBlock(blocked = false, linked = true, advert = AccessoryState.Idle))
     }
 
     // The profiles on the phone, and the marks as the service uses them

@@ -1,5 +1,6 @@
 package me.kavishdevar.librepods.services
 
+import me.kavishdevar.librepods.core.data.apple.AccessoryState
 import me.kavishdevar.librepods.core.devices.DeviceComponentState
 
 /*
@@ -21,6 +22,15 @@ internal fun staysOffAfterLinkEnd(
     earDetection: Boolean,
     disconnectWhenNotWearing: Boolean
 ) = earDetection && disconnectWhenNotWearing && buds.isNotEmpty() && !buds.anyInEar() && !bothInCase(buds)
+
+/**
+ * Whether a bud going in connects the audio because of the block it ends. Meanwhile the AirPods may have linked up
+ * again and been refused the audio, which they just got before there were blocks. Idle while this phone has a link to
+ * them means it is the one device on them (with two they say Unknown or HangingUp), yet the put-in rules leave Idle
+ * alone, as they can't tell whose device that is.
+ */
+internal fun connectsAfterBlock(blocked: Boolean, linked: Boolean, advert: AccessoryState) =
+    blocked && linked && advert == AccessoryState.Idle
 
 /** What ends a block, besides LibrePods asking for the audio itself, a restart and unpairing. */
 internal enum class BlockEnd(val why: String) {
