@@ -164,6 +164,9 @@ private const val MEDIA_JUST_STARTED_MS = 500L
 private const val DROP_SETTLE_MS = 500L
 private const val DROP_TEARDOWN_TIMEOUT_MS = 5_000L
 
+/** Just before a connect to AirPods that don't answer times out, after 5.1 s. */
+private const val HEADSET_STOP_MS = 4_500L
+
 /** How long a profile disconnecting after [LibrePodsService] stopped its connect counts as that. */
 private const val CONNECT_STOP_WINDOW_MS = 2_000L
 
@@ -885,10 +888,18 @@ class LibrePodsService: Service() {
                     return@launch
                 }
             }
+            val headsetStop = serviceCoroutineScope.launch {
+                delay(HEADSET_STOP_MS)
+                if (press.isOutOfReach(pressedAt, bleManager.lastSeenAt(mac), isLinked(device.bluetoothDevice))) {
+                    stopConnecting(device, headsetProxy)
+                }
+            }
             val connected = device.connect()
+            headsetStop.cancel()
             if (!connected && press.failed(pressedAt, bleManager.lastSeenAt(mac), isLinked(device.bluetoothDevice))) {
                 Log.i(TAG, "Connect: ${mac.toRedactedString()} is out of reach, done with it")
-                stopConnectingAudio(device)
+                audioRequestedAt.remove(mac)
+                stopConnecting(device, a2dpProxy, headsetProxy)
                 return@launch
             }
             // Connecting can take longer than an activation counts as LibrePods' own
@@ -898,14 +909,13 @@ class LibrePodsService: Service() {
     }
 
     /**
-     * Ends the audio connects still under way. Android tries HFP and A2DP one after the other, so the second one starts
-     * when LibrePods' own connect has already failed, and would reach AirPods whose case opens by then.
+     * Ends the audio connects still under way, or they would reach AirPods whose case opens later. Android tries HFP
+     * first, and A2DP once that failed, when LibrePods' own connect has failed too. ColorOS tries HFP again 2.5 s after
+     * it failed, unless it was asked to disconnect before that (see [HEADSET_STOP_MS]).
      */
-    private fun stopConnectingAudio(device: AppleDevice) {
-        val mac = device.macAddress
-        audioRequestedAt.remove(mac)
-        connectsStoppedAt[mac] = SystemClock.elapsedRealtime()
-        listOfNotNull(a2dpProxy, headsetProxy).forEach { proxy ->
+    private fun stopConnecting(device: AppleDevice, vararg profiles: BluetoothProfile?) {
+        connectsStoppedAt[device.macAddress] = SystemClock.elapsedRealtime()
+        profiles.filterNotNull().forEach { proxy ->
             runCatching {
                 if (proxy.getConnectionState(device.bluetoothDevice) == BluetoothProfile.STATE_CONNECTING) {
                     proxy.javaClass.getMethod("disconnect", BluetoothDevice::class.java).invoke(proxy, device.bluetoothDevice)
