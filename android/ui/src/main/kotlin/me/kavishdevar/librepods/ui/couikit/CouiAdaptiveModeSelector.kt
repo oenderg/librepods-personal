@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -190,7 +191,9 @@ fun AdaptiveExpandingSegmentedControl(
         val indicatorHeightPx = (totalHeightPx - paddingPx * 2f).coerceAtLeast(1f)
         val iconBoxDp = 44.dp
         val iconBoxPx = with(density) { iconBoxDp.toPx() }
-        val labelBoxDp = 86.dp
+        // Grows with the font, or a long word is cut off; hardly beyond a mode's share of the width
+        val slotDp = with(density) { (totalWidthPx / count).toDp() }
+        val labelBoxDp = (86.dp * density.fontScale).coerceIn(86.dp, maxOf(86.dp, slotDp + 12.dp))
         val labelBoxPx = with(density) { labelBoxDp.toPx() }
 
         LaunchedEffect(selectedIndex, totalWidthPx) {
@@ -529,7 +532,7 @@ fun AdaptiveExpandingSegmentedControl(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp),
+                        .heightIn(min = 30.dp),
                 ) {
                     for (i in 0 until count) {
                         val labelAlpha = if (count == 4 && i == 0) (1f - e).coerceIn(0f, 1f) else 1f
