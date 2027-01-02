@@ -19,8 +19,10 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
@@ -71,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,10 +87,13 @@ import com.itos.coui.shape.CouiShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** The two looks of the Quick Settings tile's popup. */
+/** The looks of the Quick Settings tile's popup. */
 enum class TilePopupForm {
     /** A sheet at the bottom that can be dragged down. */
     Sheet,
+
+    /** The sheet without the pictures of the AirPods and the case. */
+    CompactSheet,
 
     /** A card in the middle. */
     Card,
@@ -181,7 +188,7 @@ private val TilePopupBlur = 24.dp
 
 /**
  * The whole popup, over all of its window: dim, panel and their animations. Tapping outside, going back and, for the
- * sheet, dragging it down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far it has
+ * sheets, dragging it down close it; [onDismissed] is called once it is gone. [onShownChange] follows how far it has
  * come in, from 0 to 1.
  */
 @Composable
@@ -195,8 +202,7 @@ fun TilePopup(
     onShownChange: (Float) -> Unit = {},
 ) {
     LibrePodsAppTheme(state) { dark ->
-        val sheet = form == TilePopupForm.Sheet
-        val view = LocalView.current
+        val sheet = form != TilePopupForm.Card
         val scope = rememberCoroutineScope()
         // 0 while gone, 1 once in place
         val shown = remember { Animatable(0f) }
@@ -290,7 +296,7 @@ fun TilePopup(
                             .verticalScroll(scroll, enabled = scroll.maxValue > 0),
                     ) {
                         DragHandle(dark)
-                        PopupContent(state, device, actions, dark, onOpenApp)
+                        PopupContent(state, device, actions, dark, onOpenApp, compact = form == TilePopupForm.CompactSheet)
                         Spacer(Modifier.height(16.dp))
                     }
                 }
@@ -325,7 +331,7 @@ fun TilePopup(
     }
 }
 
-/** What both forms show. */
+/** What every form shows. [compact] leaves out the pictures of the AirPods and the case. */
 @Composable
 private fun PopupContent(
     state: LibrePodsUiState,
@@ -333,6 +339,7 @@ private fun PopupContent(
     actions: DeviceActions,
     dark: Boolean,
     onOpenApp: () -> Unit,
+    compact: Boolean = false,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
     val view = LocalView.current
@@ -379,7 +386,11 @@ private fun PopupContent(
         }
         Spacer(Modifier.height(8.dp))
 
-        Ios26HeroHeader(info = device.info, battery = device.battery, dark = dark)
+        if (compact) {
+            BatteryRingRow(info = device.info, battery = device.battery, dark = dark)
+        } else {
+            Ios26HeroHeader(info = device.info, battery = device.battery, dark = dark)
+        }
 
         device.listeningMode?.let { listening ->
             Box(
@@ -407,6 +418,86 @@ private fun PopupContent(
                     dark = dark,
                     enabled = device.connected,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The rings of [Ios26HeroHeader] without its pictures, so each one says beside it what it is, also the one both AirPods
+ * share. The middle of the ring stays free for the bolt. Merged, grey and left out as there.
+ */
+@Composable
+private fun BatteryRingRow(info: DeviceInfo, battery: DeviceBattery, dark: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        if (info.overEar) {
+            NamedBatteryRing(battery.headset.orMissing(), LpDeviceIcons.AirPodsMax, 14.dp, info.name, dark)
+            return@Row
+        }
+        if (battery.podsCombined) {
+            NamedBatteryRing(
+                battery.combinedPods,
+                LpDeviceIcons.AirPodsProPair,
+                14.dp,
+                stringResource(R.string.lpui_airpods),
+                dark,
+            )
+        } else {
+            NamedBatteryRing(
+                battery.left.orMissing(),
+                LpDeviceIcons.LeftCircleFill,
+                14.5.dp,
+                stringResource(R.string.lpui_left),
+                dark,
+            )
+            NamedBatteryRing(
+                battery.right.orMissing(),
+                LpDeviceIcons.RightCircleFill,
+                14.5.dp,
+                stringResource(R.string.lpui_right),
+                dark,
+            )
+        }
+        NamedBatteryRing(
+            battery.case.orMissing(),
+            LpDeviceIcons.AirPodsPro3CaseFill,
+            13.5.dp,
+            stringResource(R.string.lpui_case),
+            dark,
+        )
+    }
+}
+
+/** An unknown level is the empty ring alone. */
+@Composable
+private fun NamedBatteryRing(
+    reading: BatteryReading,
+    icon: ImageVector,
+    iconHeight: Dp,
+    name: String,
+    dark: Boolean,
+) {
+    // The colors under the rings on the AirPods page
+    val color = when {
+        reading.stale -> if (dark) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.30f)
+        else -> if (dark) Color(0xFFAEAEB2) else Color(0xFF63636A)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BatteryRing(reading = reading, dark = dark)
+        if (!reading.isUnknown) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = name,
+                    tint = color,
+                    modifier = Modifier.size(width = iconHeight * (icon.viewportWidth / icon.viewportHeight), height = iconHeight),
+                )
+                Text(text = reading.label, fontSize = 13.sp, color = color, fontWeight = FontWeight.Medium)
             }
         }
     }
