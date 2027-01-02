@@ -42,6 +42,8 @@ data class AppSettings(
     val caseAlert: CaseAlert = CaseAlert.Banner,
     /** With the Island and the card, their rows show the same choices as the live alerts', under other names. */
     val overlayStyle: OverlayStyle = OverlayStyle.LiveAlerts,
+    val island: IslandConfig = IslandConfig(),
+    val card: ProximityCardConfig = ProximityCardConfig(),
     val actAsAppleDevice: Boolean = false,
     /** False if what it needs isn't there. */
     val canActAsAppleDevice: Boolean = true,

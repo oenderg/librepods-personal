@@ -11,6 +11,5 @@
         <item name="android:windowMinWidthMajor">0dp</item>
         <item name="android:windowMinWidthMinor">0dp</item>
     </style>
-    <string name="lpui_open_librepods">Open LibrePods</string>
     <string name="lpui_close_popup">Close</string>
 </resources>

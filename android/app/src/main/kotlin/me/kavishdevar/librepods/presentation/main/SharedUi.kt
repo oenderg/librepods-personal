@@ -16,6 +16,9 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +38,14 @@ import me.kavishdevar.librepods.LibrePodsApplication
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.billing.BillingManager
 import me.kavishdevar.librepods.core.bluetooth.MacAddress
+import me.kavishdevar.librepods.core.devices.AirPodsModel
 import me.kavishdevar.librepods.core.devices.AirPodsSpecs
 import me.kavishdevar.librepods.core.devices.AppleDevice
 import me.kavishdevar.librepods.core.devices.BaseCapability
+import me.kavishdevar.librepods.core.devices.Battery
+import me.kavishdevar.librepods.core.devices.BatteryComponent
+import me.kavishdevar.librepods.core.devices.BatterySource
+import me.kavishdevar.librepods.core.devices.BatteryStatus
 import me.kavishdevar.librepods.core.devices.ConnectionState
 import me.kavishdevar.librepods.data.xposed.XposedRemotePrefProvider
 import me.kavishdevar.librepods.external.ExternalHrm
@@ -49,11 +57,14 @@ import me.kavishdevar.librepods.presentation.airpods.RememberedControls
 import me.kavishdevar.librepods.presentation.airpods.ShownAirPods
 import me.kavishdevar.librepods.presentation.airpods.oldPagesFor
 import me.kavishdevar.librepods.presentation.navigation.Screen
+import me.kavishdevar.librepods.presentation.overlays.IslandState
 import me.kavishdevar.librepods.services.AirPodsPreferences
 import me.kavishdevar.librepods.services.HiResMicManager
+import me.kavishdevar.librepods.services.LibrePodsAccessibilityService
 import me.kavishdevar.librepods.services.LibrePodsNotificationListener
 import me.kavishdevar.librepods.services.LibrePodsService
 import me.kavishdevar.librepods.ui.AppPermission
+import me.kavishdevar.librepods.ui.alerts.CaseConnect
 import me.kavishdevar.librepods.ui.DeviceNotice
 import me.kavishdevar.librepods.ui.DeviceUiState
 import me.kavishdevar.librepods.ui.HostRow
@@ -105,6 +116,9 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
     private val bluetooth: BluetoothAdapter? get() = app.getSystemService(BluetoothManager::class.java)?.adapter
     private val notice = MutableStateFlow(findNotice())
+    private var accessibilityOverlayEnabled by mutableStateOf(LibrePodsAccessibilityService.instance.value != null)
+    private var previewingIsland = false
+    private var previousIslandState: IslandState? = null
 
     private val appleDeviceHook = object : AppleDeviceHook {
         private val prefs = XposedRemotePrefProvider.create()
@@ -174,6 +188,11 @@ internal class SharedUi(private val app: LibrePodsApplication) {
             IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
             Context.RECEIVER_EXPORTED,
         )
+        scope.launch {
+            LibrePodsAccessibilityService.instance.collect {
+                accessibilityOverlayEnabled = it != null
+            }
+        }
     }
 
     /** Once LSPosed answers. It decides about "Act as an Apple Device" and about supported phones. */
@@ -194,6 +213,7 @@ internal class SharedUi(private val app: LibrePodsApplication) {
         appSettings.refresh()
         commonSettings.refresh()
         permissions.refresh()
+        accessibilityOverlayEnabled = LibrePodsAccessibilityService.instance.value != null
         notice.value = findNotice()
         LibrePodsService.instance?.listenForCalls()
         if (app.lpPreferences.newDesign && permissions.granted.bluetooth && LibrePodsService.instance == null && activity != null) {
@@ -314,8 +334,47 @@ internal class SharedUi(private val app: LibrePodsApplication) {
 
         override fun applyPredictiveBack(context: Context, enabled: Boolean) = PredictiveBack.change(app, enabled, activity)
 
-        override fun customizeIsland() = open(Screen.IslandSettings)
-        override fun customizeCard() = open(Screen.ProxCardSettings)
+        override val supportsOverlayPreview = true
+
+        override fun showIslandPreview(expanded: Boolean) {
+            if (!previewingIsland) {
+                previousIslandState = app.islandWindow.islandState
+                previewingIsland = true
+            }
+            app.islandWindow.show(
+                forcedState = if (expanded) IslandState.EXPANDED else IslandState.COMPACT,
+                keepOpen = true,
+            )
+        }
+
+        override fun hideIslandPreview() {
+            if (!previewingIsland) return
+            val previous = previousIslandState ?: IslandState.CLOSE
+            previewingIsland = false
+            previousIslandState = null
+            app.islandWindow.endPreview()
+            if (previous == IslandState.CLOSE) app.islandWindow.close() else app.islandWindow.changeState(previous)
+        }
+
+        override fun showCardPreview() {
+            val now = System.currentTimeMillis()
+            app.proximityCardWindow.show(
+                name = "[Test] AirPods Pro",
+                batteries = setOf(
+                    Battery(BatteryComponent.LEFT, 70, BatteryStatus.CHARGING, BatterySource.AACP, now),
+                    Battery(BatteryComponent.RIGHT, 68, BatteryStatus.NOT_CHARGING, BatterySource.AACP, now),
+                    Battery(BatteryComponent.CASE, 20, BatteryStatus.CHARGING, BatterySource.AACP, now),
+                ),
+                spec = AirPodsSpecs.getSpec(AirPodsModel.AIRPODS_PRO_3),
+                connect = CaseConnect.Offer,
+            )
+        }
+
+        override fun hideCardPreview() = app.proximityCardWindow.close()
+
+        override val isAccessibilityOverlayEnabled get() = accessibilityOverlayEnabled
+
+        override fun openAccessibilitySettings() = open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 
         override fun isGranted(permission: AppPermission) = permissions.granted.has(permission)
         override fun request(permission: AppPermission) = permissions.request(permission)

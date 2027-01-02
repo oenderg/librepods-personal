@@ -737,7 +737,7 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
             }
             if (island) {
                 row(SettingSpecs.CustomizeIsland) {
-                    NavRow(setting = SettingSpecs.CustomizeIsland, dark = dark, onClick = state.host::customizeIsland)
+                    NavRow(setting = SettingSpecs.CustomizeIsland, dark = dark)
                 }
             } else {
                 row(SettingSpecs.ModeChangeAlerts) {
@@ -774,7 +774,7 @@ internal fun AppOverlaysSubPage(state: LibrePodsUiState, dark: Boolean) {
             }
             if (island) {
                 row(SettingSpecs.CustomizeCard) {
-                    NavRow(setting = SettingSpecs.CustomizeCard, dark = dark, onClick = state.host::customizeCard)
+                    NavRow(setting = SettingSpecs.CustomizeCard, dark = dark)
                 }
             }
         }

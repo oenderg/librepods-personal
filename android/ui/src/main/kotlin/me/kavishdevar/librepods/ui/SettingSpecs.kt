@@ -47,23 +47,27 @@ object SettingSpecs {
     private fun link(
         key: String,
         route: SubRoute,
+        @StringRes description: Int? = null,
         @StringRes keywords: Int? = null,
         @StringRes title: Int = route.title,
         badge: SettingBadge? = null,
         needsConnection: Boolean = route.tab == MainTab.AirPods,
         demoOnly: Boolean = false,
         notReady: Boolean = false,
+        reveal: Reveal? = null,
         supportedBy: (DeviceUiState) -> Boolean = { true },
     ) = SettingSpec(
         key = key,
         title = title,
         page = route.parent,
+        description = description,
         keywords = keywords,
         badge = badge,
         opens = route,
         needsConnection = needsConnection,
         demoOnly = demoOnly,
         notReady = notReady,
+        reveal = reveal,
         supportedBy = supportedBy,
     ).also { defined += it }
 
@@ -882,20 +886,261 @@ object SettingSpecs {
         permission = AppPermission.LiveAlerts,
     )
 
-    val CustomizeIsland = setting(
+    val CustomizeIsland = link(
         key = "customize_island",
-        title = R.string.lpui_customize_island,
-        page = SubRoute.AppOverlays,
+        route = SubRoute.AppCustomizeIsland,
         description = R.string.lpui_customize_overlay_description,
         keywords = R.string.lpui_overlay_style_keywords,
         reveal = withIsland,
     )
-    val CustomizeCard = setting(
+    val CustomizeCard = link(
         key = "customize_card",
-        title = R.string.lpui_customize_card,
-        page = SubRoute.AppOverlays,
+        route = SubRoute.AppCustomizeCard,
         description = R.string.lpui_customize_overlay_description,
         keywords = R.string.lpui_overlay_style_keywords,
+        reveal = withIsland,
+    )
+
+    // Customize Island (all redirect to Style while Live Alerts is selected)
+
+    val IslandKeepCompactVisible = setting(
+        key = "island_keep_compact_visible",
+        title = R.string.lpui_island_keep_compact_visible,
+        page = SubRoute.AppCustomizeIsland,
+        description = R.string.lpui_island_keep_compact_visible_description,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandAccessibilityService = setting(
+        key = "island_accessibility_service",
+        title = R.string.lpui_island_accessibility_service,
+        page = SubRoute.AppCustomizeIsland,
+        description = R.string.lpui_island_accessibility_service_description,
+        keywords = R.string.lpui_island_accessibility_keywords,
+        offeredBy = { it.supportsOverlayPreview },
+        reveal = withIsland,
+    )
+    val IslandOffsetX = setting(
+        key = "island_offset_x",
+        title = R.string.lpui_horizontal_offset,
+        page = SubRoute.AppCustomizeIsland,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandOffsetY = setting(
+        key = "island_offset_y",
+        title = R.string.lpui_vertical_offset,
+        page = SubRoute.AppCustomizeIsland,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+
+    val IslandExpandedOpacity = setting(
+        key = "island_expanded_opacity",
+        title = R.string.lpui_opacity,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedIcon = setting(
+        key = "island_expanded_icon",
+        title = R.string.lpui_overlay_icon,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandListeningModeControls = setting(
+        key = "island_listening_mode_controls",
+        title = R.string.lpui_island_listening_mode_controls,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_alert_mode_buttons_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedBatteryStyle = setting(
+        key = "island_expanded_battery_style",
+        title = R.string.lpui_overlay_battery_style,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedTapAction = setting(
+        key = "island_expanded_tap_action",
+        title = R.string.lpui_overlay_on_tap,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandFontSize = setting(
+        key = "island_font_size",
+        title = R.string.lpui_overlay_font_size,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedWidth = setting(
+        key = "island_expanded_width",
+        title = R.string.lpui_overlay_width,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedHeight = setting(
+        key = "island_expanded_height",
+        title = R.string.lpui_overlay_height,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedBorderRadius = setting(
+        key = "island_expanded_border_radius",
+        title = R.string.lpui_overlay_border_radius,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandExpandedBorderWidth = setting(
+        key = "island_expanded_border_width",
+        title = R.string.lpui_overlay_border_width,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_expanded,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+
+    val IslandCompactIcon = setting(
+        key = "island_compact_icon",
+        title = R.string.lpui_overlay_icon,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactBatteryStyle = setting(
+        key = "island_compact_battery_style",
+        title = R.string.lpui_overlay_battery_style,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactTapAction = setting(
+        key = "island_compact_tap_action",
+        title = R.string.lpui_overlay_on_tap,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_island_customize_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactWidth = setting(
+        key = "island_compact_width",
+        title = R.string.lpui_overlay_width,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactHeight = setting(
+        key = "island_compact_height",
+        title = R.string.lpui_overlay_height,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactBorderRadius = setting(
+        key = "island_compact_border_radius",
+        title = R.string.lpui_overlay_border_radius,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val IslandCompactBorderWidth = setting(
+        key = "island_compact_border_width",
+        title = R.string.lpui_overlay_border_width,
+        page = SubRoute.AppCustomizeIsland,
+        section = R.string.lpui_island_compact,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+
+    // Customize Card (all redirect to Style while Live Alerts is selected)
+
+    val CardOpacity = setting(
+        key = "card_opacity",
+        title = R.string.lpui_opacity,
+        page = SubRoute.AppCustomizeCard,
+        keywords = R.string.lpui_card_customize_keywords,
+        reveal = withIsland,
+    )
+    val CardShowCloseButton = setting(
+        key = "card_show_close_button",
+        title = R.string.lpui_card_show_close_button,
+        page = SubRoute.AppCustomizeCard,
+        keywords = R.string.lpui_card_customize_keywords,
+        reveal = withIsland,
+    )
+    val CardShowConnectButton = setting(
+        key = "card_show_connect_button",
+        title = R.string.lpui_card_show_connect_button,
+        page = SubRoute.AppCustomizeCard,
+        keywords = R.string.lpui_card_customize_keywords,
+        reveal = withIsland,
+    )
+    val CardUseVideo = setting(
+        key = "card_use_video",
+        title = R.string.lpui_card_use_video,
+        page = SubRoute.AppCustomizeCard,
+        keywords = R.string.lpui_card_customize_keywords,
+        reveal = withIsland,
+    )
+    val CardOffsetY = setting(
+        key = "card_offset_y",
+        title = R.string.lpui_vertical_offset,
+        page = SubRoute.AppCustomizeCard,
+        section = R.string.lpui_size_and_position,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val CardWidth = setting(
+        key = "card_width",
+        title = R.string.lpui_overlay_width,
+        page = SubRoute.AppCustomizeCard,
+        section = R.string.lpui_size_and_position,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val CardHeight = setting(
+        key = "card_height",
+        title = R.string.lpui_overlay_height,
+        page = SubRoute.AppCustomizeCard,
+        section = R.string.lpui_size_and_position,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val CardBorderRadius = setting(
+        key = "card_border_radius",
+        title = R.string.lpui_overlay_border_radius,
+        page = SubRoute.AppCustomizeCard,
+        section = R.string.lpui_size_and_position,
+        keywords = R.string.lpui_overlay_size_keywords,
+        reveal = withIsland,
+    )
+    val CardBorderWidth = setting(
+        key = "card_border_width",
+        title = R.string.lpui_overlay_border_width,
+        page = SubRoute.AppCustomizeCard,
+        section = R.string.lpui_size_and_position,
+        keywords = R.string.lpui_overlay_size_keywords,
         reveal = withIsland,
     )
 

@@ -176,15 +176,29 @@ class SettingSpecsTest {
     fun aRowOfTheOtherStyleLeadsToTheStyle() {
         val state = LibrePodsUiState(fakePreferences(), FakeHost(), app = SimulatedAppSettings(fakePreferences()))
         val liveOnly = listOf(SettingSpecs.AlertModeButtons, SettingSpecs.ModeChangeAlerts, SettingSpecs.PillSymbols)
-        val islandOnly = listOf(SettingSpecs.CustomizeIsland, SettingSpecs.CustomizeCard)
+        val islandOnly = listOf(
+            SettingSpecs.CustomizeIsland, SettingSpecs.CustomizeCard,
+            SettingSpecs.IslandKeepCompactVisible, SettingSpecs.IslandFontSize,
+            SettingSpecs.IslandCompactTapAction, SettingSpecs.CardOpacity, SettingSpecs.CardBorderWidth,
+        )
         fun shown(settings: List<SettingSpec>) = settings.map { it.isShown(state, null) }
 
         assertEquals(listOf(true, true, true), shown(liveOnly))
-        assertEquals(listOf(false, false), shown(islandOnly))
+        assertEquals(islandOnly.map { false }, shown(islandOnly))
         state.app.update { it.copy(overlayStyle = OverlayStyle.IslandAndCard) }
         assertEquals(listOf(false, false, false), shown(liveOnly))
-        assertEquals(listOf(true, true), shown(islandOnly))
+        assertEquals(islandOnly.map { true }, shown(islandOnly))
         (liveOnly + islandOnly).forEach { assertEquals(SettingSpecs.Style, it.reveal?.by?.invoke()) }
+    }
+
+    @Test
+    fun accessibilityRowOnlyAppearsWithOverlayPreviewSupport() {
+        assertFalse(SettingSpecs.IslandAccessibilityService.isAvailable(demo, fullDevice))
+        assertFalse(SettingSpecs.IslandAccessibilityService.isAvailable(FakeHost(), fullDevice))
+        val previewHost = object : LibrePodsUiHost by FakeHost() {
+            override val supportsOverlayPreview = true
+        }
+        assertTrue(SettingSpecs.IslandAccessibilityService.isAvailable(previewHost, fullDevice))
     }
 
     @Test
@@ -201,7 +215,10 @@ class SettingSpecsTest {
 
     @Test
     fun demoOffersEverythingThatCanBeOpened() {
-        assertEquals(SettingSpecs.all.toSet() - SettingSpecs.NewDesign, offered(demo, fullDevice))
+        assertEquals(
+            SettingSpecs.all.toSet() - SettingSpecs.NewDesign - SettingSpecs.IslandAccessibilityService,
+            offered(demo, fullDevice),
+        )
     }
 
     @Test

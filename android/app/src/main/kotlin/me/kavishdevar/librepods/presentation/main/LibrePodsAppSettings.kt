@@ -8,7 +8,10 @@ import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.core.bluetooth.ble.chosenReportDelay
+import me.kavishdevar.librepods.data.app.IslandSettings
 import me.kavishdevar.librepods.data.app.NightTheme
+import me.kavishdevar.librepods.data.app.OverlayBatteryStyle as AppOverlayBatteryStyle
+import me.kavishdevar.librepods.data.app.ProximityCardSettings
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.services.AirPodsQSService
@@ -18,7 +21,10 @@ import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.AppSettingsStore
 import me.kavishdevar.librepods.ui.BatteryTileLook
 import me.kavishdevar.librepods.ui.BleScanMode
+import me.kavishdevar.librepods.ui.IslandConfig
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.OverlayBatteryStyle
+import me.kavishdevar.librepods.ui.ProximityCardConfig
 import me.kavishdevar.librepods.ui.QsTileDisconnectedAction
 import me.kavishdevar.librepods.ui.QsTileHoldAction
 import me.kavishdevar.librepods.ui.QsTileTapAction
@@ -94,6 +100,8 @@ internal class LibrePodsAppSettings(
             // The same numbers as Android's
             bleScanMode = BleScanMode.entries.getOrElse(saved.bleScanMode) { BleScanMode.Balanced },
             bleReportDelayMs = chosenReportDelay(saved.bleReportDelay).toInt(),
+            island = saved.islandSettings.toUi(),
+            card = saved.proximityCardSettings.toUi(),
             newDesign = prefs.newDesign,
         ).withSavedAlerts(prefs)
     }
@@ -162,13 +170,16 @@ internal class LibrePodsAppSettings(
         }
 
         if (new.themeMode != old.themeMode ||
-            new.bleScanMode != old.bleScanMode || new.bleReportDelayMs != old.bleReportDelayMs
+            new.bleScanMode != old.bleScanMode || new.bleReportDelayMs != old.bleReportDelayMs ||
+            new.island != old.island || new.card != old.card
         ) {
             appData.updateSettings {
                 it.copy(
                     nightMode = if (new.themeMode != old.themeMode) new.themeMode.nightMode else it.nightMode,
                     bleScanMode = if (new.bleScanMode != old.bleScanMode) new.bleScanMode.ordinal else it.bleScanMode,
                     bleReportDelay = if (new.bleReportDelayMs != old.bleReportDelayMs) new.bleReportDelayMs.toLong() else it.bleReportDelay,
+                    islandSettings = if (new.island != old.island) new.island.applyTo(it.islandSettings) else it.islandSettings,
+                    proximityCardSettings = if (new.card != old.card) new.card.applyTo(it.proximityCardSettings) else it.proximityCardSettings,
                 )
             }
         }
@@ -235,3 +246,87 @@ private val ListeningMode.tileBit: Int
         ListeningMode.Transparency -> AirPodsQSService.MODE_BIT_TRANSPARENCY
         ListeningMode.Adaptive -> AirPodsQSService.MODE_BIT_ADAPTIVE
     }
+
+private fun AppOverlayBatteryStyle.toUi(): OverlayBatteryStyle = when (this) {
+    AppOverlayBatteryStyle.NONE -> OverlayBatteryStyle.None
+    AppOverlayBatteryStyle.CIRCLE -> OverlayBatteryStyle.Ring
+    AppOverlayBatteryStyle.TEXT -> OverlayBatteryStyle.Text
+    AppOverlayBatteryStyle.CIRCLE_TEXT -> OverlayBatteryStyle.Both
+}
+
+private fun OverlayBatteryStyle.toApp(): AppOverlayBatteryStyle = when (this) {
+    OverlayBatteryStyle.None -> AppOverlayBatteryStyle.NONE
+    OverlayBatteryStyle.Ring -> AppOverlayBatteryStyle.CIRCLE
+    OverlayBatteryStyle.Text -> AppOverlayBatteryStyle.TEXT
+    OverlayBatteryStyle.Both -> AppOverlayBatteryStyle.CIRCLE_TEXT
+}
+
+private fun IslandSettings.toUi(): IslandConfig = IslandConfig(
+    keepCompactVisible = keepCompactVisible,
+    offsetX = offsetX,
+    offsetY = offsetY,
+    showListeningModeControl = showListeningModeControl,
+    expandedHeight = expandedHeight,
+    expandedWidth = expandedWidth,
+    expandedBorderRadius = expandedBorderRadius,
+    expandedBorderWidth = expandedBorderWidth,
+    expandedBackgroundAlpha = expandedBackgroundAlpha,
+    expandedUseMonochrome = expandedUseMonochrome,
+    expandedOpenAppOnTap = expandedOpenAppOnTap,
+    expandedBatteryStyle = expandedBatteryStyle.toUi(),
+    fontSize = fontSize,
+    compactHeight = compactHeight,
+    compactWidth = compactWidth,
+    compactBorderRadius = compactBorderRadius,
+    compactBorderWidth = compactBorderWidth,
+    compactUseMonochrome = compactUseMonochrome,
+    compactOpenAppOnTap = compactOpenAppOnTap,
+    compactBatteryStyle = compactBatteryStyle.toUi(),
+)
+
+private fun IslandConfig.applyTo(current: IslandSettings): IslandSettings = current.copy(
+    keepCompactVisible = keepCompactVisible,
+    offsetX = offsetX,
+    offsetY = offsetY,
+    showListeningModeControl = showListeningModeControl,
+    expandedHeight = expandedHeight,
+    expandedWidth = expandedWidth,
+    expandedBorderRadius = expandedBorderRadius,
+    expandedBorderWidth = expandedBorderWidth,
+    expandedBackgroundAlpha = expandedBackgroundAlpha,
+    expandedUseMonochrome = expandedUseMonochrome,
+    expandedOpenAppOnTap = expandedOpenAppOnTap,
+    expandedBatteryStyle = expandedBatteryStyle.toApp(),
+    fontSize = fontSize,
+    compactHeight = compactHeight,
+    compactWidth = compactWidth,
+    compactBorderRadius = compactBorderRadius,
+    compactBorderWidth = compactBorderWidth,
+    compactUseMonochrome = compactUseMonochrome,
+    compactOpenAppOnTap = compactOpenAppOnTap,
+    compactBatteryStyle = compactBatteryStyle.toApp(),
+)
+
+private fun ProximityCardSettings.toUi(): ProximityCardConfig = ProximityCardConfig(
+    width = width,
+    height = height,
+    borderRadius = borderRadius,
+    borderWidth = borderWidth,
+    backgroundAlpha = backgroundAlpha,
+    showConnectButton = showConnectButton,
+    offsetY = offsetY,
+    useVideo = useVideo,
+    showCloseButton = showCloseButton,
+)
+
+private fun ProximityCardConfig.applyTo(current: ProximityCardSettings): ProximityCardSettings = current.copy(
+    width = width,
+    height = height,
+    borderRadius = borderRadius,
+    borderWidth = borderWidth,
+    backgroundAlpha = backgroundAlpha,
+    showConnectButton = showConnectButton,
+    offsetY = offsetY,
+    useVideo = useVideo,
+    showCloseButton = showCloseButton,
+)

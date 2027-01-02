@@ -42,6 +42,8 @@ sealed class SubRoute(@param:StringRes override val title: Int, override val par
     // App Settings subpages
     data object AppAppearance : SubRoute(R.string.lpui_appearance, MainTab.Settings)
     data object AppOverlays : SubRoute(R.string.lpui_overlays, MainTab.Settings)
+    data object AppCustomizeIsland : SubRoute(R.string.lpui_customize_island, AppOverlays)
+    data object AppCustomizeCard : SubRoute(R.string.lpui_customize_card, AppOverlays)
     data object AppNotifications : SubRoute(R.string.lpui_notification_and_quick_settings, MainTab.Settings)
     data object AppAdvanced : SubRoute(R.string.lpui_advanced, MainTab.Settings)
     data object AppBleSettings : SubRoute(R.string.lpui_ble_scanning, AppAdvanced)
@@ -78,6 +80,8 @@ fun SubRoute.encode(): Pair<String, Boolean> = when (this) {
     SubRoute.PrivacyAndSensors -> "PrivacyAndSensors" to false
     SubRoute.AppAppearance -> "AppAppearance" to false
     SubRoute.AppOverlays -> "AppOverlays" to false
+    SubRoute.AppCustomizeIsland -> "AppCustomizeIsland" to false
+    SubRoute.AppCustomizeCard -> "AppCustomizeCard" to false
     // The page had only the tile's settings when its key was first saved
     SubRoute.AppNotifications -> "AppQuickSettingsTile" to false
     SubRoute.AppAdvanced -> "AppAdvanced" to false
@@ -105,6 +109,8 @@ fun decodeSubRoute(key: String?, flag: Boolean): SubRoute? = when (key) {
     "PrivacyAndSensors" -> SubRoute.PrivacyAndSensors
     "AppAppearance" -> SubRoute.AppAppearance
     "AppOverlays" -> SubRoute.AppOverlays
+    "AppCustomizeIsland" -> SubRoute.AppCustomizeIsland
+    "AppCustomizeCard" -> SubRoute.AppCustomizeCard
     "AppQuickSettingsTile" -> SubRoute.AppNotifications
     "AppAdvanced" -> SubRoute.AppAdvanced
     "AppBleSettings" -> SubRoute.AppBleSettings

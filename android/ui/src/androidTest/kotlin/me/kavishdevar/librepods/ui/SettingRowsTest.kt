@@ -248,31 +248,39 @@ class SettingRowsTest {
             state.app.update { it.copy(tileTapAction = QsTileTapAction.CycleModes) }
             state.toggleAlwaysCustomAirPodsTabIcon(true)
         }
-        val islandOnly = listOf(SettingSpecs.CustomizeIsland, SettingSpecs.CustomizeCard)
-        val hiddenInitially = listOf(SettingSpecs.HiResMicKeepOn) + islandOnly
-        // Either these or their counterparts are shown, never both
+        val overlayCustomization = SettingSpecs.all.filter {
+            it == SettingSpecs.CustomizeIsland || it == SettingSpecs.CustomizeCard ||
+                it.page == SubRoute.AppCustomizeIsland || it.page == SubRoute.AppCustomizeCard
+        }.toSet()
+        // Either this one or the longest wait is shown, never both; overlay customization hides behind Style
         assertEquals(
-            hiddenInitially.map { it.key },
-            SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key },
+            (setOf(SettingSpecs.HiResMicKeepOn) + overlayCustomization).map { it.key }.toSet(),
+            SettingSpecs.all.filterNot { it.isShown(state, devices.activeDevice) }.map { it.key }.toSet(),
         )
 
-        val reachable = SettingSpecs.all - hiddenInitially.toSet()
-        val missing = reachable.groupBy { it.page }.flatMap { (page, settings) ->
+        val liveReachable = SettingSpecs.all.filter { it != SettingSpecs.HiResMicKeepOn && it !in overlayCustomization }
+        val missingLive = liveReachable.groupBy { it.page }.flatMap { (page, settings) ->
             open(page)
             settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
         }
-        assertEquals(emptyList<String>(), missing.map { it.key })
+        assertEquals(emptyList<String>(), missingLive.map { it.key })
+
+        compose.runOnUiThread { state.app.update { it.copy(overlayStyle = OverlayStyle.IslandAndCard) } }
+        compose.waitForIdle()
+        val islandReachable = overlayCustomization.filter { it != SettingSpecs.IslandAccessibilityService }
+        val missingIsland = islandReachable.groupBy { it.page }.flatMap { (page, settings) ->
+            open(page)
+            settings.filterNot { if (it.opens == null || !it.isReady) lightsUp(it) else opens(it) }
+        }
+        assertEquals(emptyList<String>(), missingIsland.map { it.key })
+
+        open(SubRoute.AppOverlays)
+        assertEquals(0, rowsWith(R.string.lpui_alert_mode_buttons))
 
         changeMic { it.copy(waitForQuiet = false) }
         open(SubRoute.HiResMicrophone)
         assertTrue(lightsUp(SettingSpecs.HiResMicKeepOn))
         assertEquals(0, rowsWith(R.string.lpui_hi_res_mic_max_wait))
-
-        compose.runOnUiThread { state.app.update { it.copy(overlayStyle = OverlayStyle.IslandAndCard) } }
-        open(SubRoute.AppOverlays)
-        assertTrue(lightsUp(SettingSpecs.CustomizeIsland))
-        assertTrue(lightsUp(SettingSpecs.CustomizeCard))
-        assertEquals(0, rowsWith(R.string.lpui_alert_mode_buttons))
     }
 
     private fun changeMic(change: (HiResMicSettings) -> HiResMicSettings) {

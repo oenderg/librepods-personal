@@ -10,14 +10,19 @@ import me.kavishdevar.librepods.FakePreferences
 import me.kavishdevar.librepods.data.app.DesignSystem
 import me.kavishdevar.librepods.data.app.IslandSettings
 import me.kavishdevar.librepods.data.app.NightTheme
+import me.kavishdevar.librepods.data.app.OverlayBackgroundColor
+import me.kavishdevar.librepods.data.app.OverlayBatteryStyle as AppOverlayBatteryStyle
 import me.kavishdevar.librepods.data.app.ProximityCardSettings
 import me.kavishdevar.librepods.database.app.AppSettingsEntity
 import me.kavishdevar.librepods.repository.AppDataRepository
 import me.kavishdevar.librepods.repository.FakeAppData
 import me.kavishdevar.librepods.ui.AppSettings
 import me.kavishdevar.librepods.ui.BleScanMode
+import me.kavishdevar.librepods.ui.IslandConfig
 import me.kavishdevar.librepods.ui.ListeningMode
+import me.kavishdevar.librepods.ui.OverlayBatteryStyle
 import me.kavishdevar.librepods.ui.OverlayStyle
+import me.kavishdevar.librepods.ui.ProximityCardConfig
 import me.kavishdevar.librepods.ui.QsTileDisconnectedAction
 import me.kavishdevar.librepods.ui.QsTileHoldAction
 import me.kavishdevar.librepods.ui.QsTileTapAction
@@ -307,5 +312,103 @@ class LibrePodsAppSettingsTest {
             AppSettings(actAsAppleDevice = true, newDesign = false, takeoverNonMediaSession = true),
             settings.values,
         )
+    }
+
+    @Test
+    fun overlaySettingsMapAndPreserveUnexposedFields() = runTest {
+        val initialIsland = IslandSettings(
+            enableExpanded = false,
+            expandedBackgroundColor = OverlayBackgroundColor.Surface,
+            compactBackgroundColor = OverlayBackgroundColor.Custom(0xFF112233),
+            compactBackgroundAlpha = 0.42f,
+            keepCompactVisible = true,
+            expandedBatteryStyle = AppOverlayBatteryStyle.TEXT,
+            compactBatteryStyle = AppOverlayBatteryStyle.NONE,
+            compactOpenAppOnTap = false,
+            fontSize = 22f,
+        )
+        val initialCard = ProximityCardSettings(
+            backgroundColor = OverlayBackgroundColor.SurfaceContainer,
+            batteryStyle = AppOverlayBatteryStyle.CIRCLE,
+            centerOnTablet = false,
+            requireBothBudsInCase = false,
+            width = 880f,
+            useVideo = true,
+            showCloseButton = false,
+        )
+        val data = FakeAppData(
+            AppSettingsEntity(
+                islandSettings = initialIsland,
+                proximityCardSettings = initialCard,
+            ),
+        )
+        val settings = settings(data = data)
+        assertEquals(true, settings.values.island.keepCompactVisible)
+        assertEquals(OverlayBatteryStyle.Text, settings.values.island.expandedBatteryStyle)
+        assertEquals(OverlayBatteryStyle.None, settings.values.island.compactBatteryStyle)
+        assertEquals(false, settings.values.island.compactOpenAppOnTap)
+        assertEquals(22f, settings.values.island.fontSize)
+        assertEquals(880f, settings.values.card.width)
+        assertEquals(true, settings.values.card.useVideo)
+        assertEquals(false, settings.values.card.showCloseButton)
+
+        val updatedIsland = IslandConfig(
+            keepCompactVisible = false,
+            offsetX = -24f,
+            offsetY = 64f,
+            showListeningModeControl = true,
+            expandedBatteryStyle = OverlayBatteryStyle.Ring,
+            compactBatteryStyle = OverlayBatteryStyle.Both,
+            compactOpenAppOnTap = true,
+            fontSize = 19f,
+        )
+        val updatedCard = ProximityCardConfig(
+            width = 920f,
+            height = 760f,
+            borderRadius = 48f,
+            borderWidth = 2.5f,
+            backgroundAlpha = 0.8f,
+            showConnectButton = false,
+            offsetY = 30f,
+            useVideo = false,
+            showCloseButton = true,
+        )
+        settings.update { it.copy(island = updatedIsland, card = updatedCard) }
+        runCurrent()
+
+        val saved = checkNotNull(data.settings)
+        assertEquals(false, saved.islandSettings.enableExpanded)
+        assertEquals(OverlayBackgroundColor.Surface, saved.islandSettings.expandedBackgroundColor)
+        assertEquals(OverlayBackgroundColor.Custom(0xFF112233), saved.islandSettings.compactBackgroundColor)
+        assertEquals(0.42f, saved.islandSettings.compactBackgroundAlpha)
+        assertEquals(-24f, saved.islandSettings.offsetX)
+        assertEquals(64f, saved.islandSettings.offsetY)
+        assertEquals(true, saved.islandSettings.showListeningModeControl)
+        assertEquals(AppOverlayBatteryStyle.CIRCLE, saved.islandSettings.expandedBatteryStyle)
+        assertEquals(AppOverlayBatteryStyle.CIRCLE_TEXT, saved.islandSettings.compactBatteryStyle)
+        assertEquals(true, saved.islandSettings.compactOpenAppOnTap)
+        assertEquals(19f, saved.islandSettings.fontSize)
+
+        assertEquals(OverlayBackgroundColor.SurfaceContainer, saved.proximityCardSettings.backgroundColor)
+        assertEquals(AppOverlayBatteryStyle.CIRCLE, saved.proximityCardSettings.batteryStyle)
+        assertEquals(false, saved.proximityCardSettings.centerOnTablet)
+        assertEquals(false, saved.proximityCardSettings.requireBothBudsInCase)
+        assertEquals(920f, saved.proximityCardSettings.width)
+        assertEquals(760f, saved.proximityCardSettings.height)
+        assertEquals(48f, saved.proximityCardSettings.borderRadius)
+        assertEquals(2.5f, saved.proximityCardSettings.borderWidth)
+        assertEquals(0.8f, saved.proximityCardSettings.backgroundAlpha)
+        assertEquals(false, saved.proximityCardSettings.showConnectButton)
+        assertEquals(30f, saved.proximityCardSettings.offsetY)
+        assertEquals(false, saved.proximityCardSettings.useVideo)
+        assertEquals(true, saved.proximityCardSettings.showCloseButton)
+
+        settings.reset()
+        runCurrent()
+        val afterReset = checkNotNull(data.settings)
+        assertEquals(IslandConfig(), settings.values.island)
+        assertEquals(ProximityCardConfig(), settings.values.card)
+        assertEquals(IslandSettings(), afterReset.islandSettings)
+        assertEquals(ProximityCardSettings(), afterReset.proximityCardSettings)
     }
 }

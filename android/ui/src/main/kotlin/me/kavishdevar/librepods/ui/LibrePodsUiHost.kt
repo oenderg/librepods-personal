@@ -35,11 +35,26 @@ interface LibrePodsUiHost {
     /** What the phone makes of a live update, which decides what the alerts offer. */
     val alertPlatform: AlertPlatform get() = AlertPlatform.current
 
-    /** Opens the pages for the look, size and position of the Island. The demo has none. */
-    fun customizeIsland() = Unit
+    /** True if the host can show live Island and card overlays while customizing them. The demo can't. */
+    val supportsOverlayPreview: Boolean get() = false
 
-    /** Opens the pages for the look, size and position of the card. */
-    fun customizeCard() = Unit
+    /** Shows a live preview of the Island overlay. [expanded] chooses expanded vs. compact form. */
+    fun showIslandPreview(expanded: Boolean) = Unit
+
+    /** Ends any active Island preview and restores its prior state. */
+    fun hideIslandPreview() = Unit
+
+    /** Shows a live preview of the Proximity Card overlay with sample battery data. */
+    fun showCardPreview() = Unit
+
+    /** Closes any active Proximity Card preview. */
+    fun hideCardPreview() = Unit
+
+    /** True when the accessibility overlay service is active (lets the Island draw over the status bar). */
+    val isAccessibilityOverlayEnabled: Boolean get() = false
+
+    /** Opens Android's Accessibility settings screen. */
+    fun openAccessibilitySettings() = Unit
 
     /** For the About page. */
     val appVersion: String
