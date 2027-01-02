@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,6 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -569,16 +574,26 @@ private fun OverlayPageScaffold(
                 navigationIcon = { BackButton(onBack, dark) },
             )
         },
-        bottomBar = { bottomBar?.invoke() },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .appVerticalScroll(scrollState)
-                .padding(innerPadding)
-                .padding(bottom = 24.dp),
-            content = content,
-        )
+        val layoutDirection = LocalLayoutDirection.current
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Keep the scrollable area strictly above the bar so content never overlaps or bleeds behind it
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .appVerticalScroll(scrollState)
+                    .padding(
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        top = innerPadding.calculateTopPadding(),
+                        bottom = if (bottomBar == null) innerPadding.calculateBottomPadding() + 24.dp else 24.dp,
+                    ),
+                content = content,
+            )
+            bottomBar?.invoke()
+        }
     }
 }
 
@@ -590,10 +605,11 @@ private fun OverlayPreviewBar(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors(dark)
+    val barColor = pageColors.card.compositeOver(pageColors.background)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(pageColors.card)
+            .background(barColor)
             .navigationBarsPadding(),
     ) {
         Divider()

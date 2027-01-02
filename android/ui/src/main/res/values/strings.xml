@@ -538,6 +538,7 @@
     <string name="lpui_style_island">Island &amp; Card</string>
     <string name="lpui_style_island_description">LibrePods\' own windows over other apps</string>
     <string name="lpui_style_island_footer">Low battery warnings are still live alerts.</string>
+    <string name="lpui_style_island_warning">Old and ugly, not recommended!</string>
     <string name="lpui_style_island_permission">Allow Display Over Other Apps</string>
     <string name="lpui_style_island_permission_note">The Island and the card don\'t show without it</string>
     <string name="lpui_island_expanded">Expanded</string>

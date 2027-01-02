@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -806,6 +808,37 @@ private fun OverlayStyleGroup(
                     dark = dark,
                     onClick = { onSelect(style) },
                 )
+                if (style == OverlayStyle.IslandAndCard) {
+                    val warningColor = if (dark) Color(0xFFFFD60A) else Color(0xFFB26A00)
+                    AnimatedVisibility(
+                        visible = selected == OverlayStyle.IslandAndCard,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(warningColor.copy(alpha = if (dark) 0.14f else 0.10f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = warningColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            CouiText(
+                                text = stringResource(R.string.lpui_style_island_warning),
+                                kind = CouiTextKind.ItemSummary,
+                                color = warningColor,
+                            )
+                        }
+                    }
+                }
             }
             if (askToDisplayOverApps && selected == OverlayStyle.IslandAndCard) {
                 Divider()
