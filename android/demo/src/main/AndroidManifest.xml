@@ -29,6 +29,21 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- The tile to try the popup of LibrePods's tile -->
+        <service
+            android:name=".TilePopupTestService"
+            android:exported="true"
+            android:icon="@drawable/ic_airpods_chip"
+            android:label="Popup Test"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- Exported so that the popup's form and AirPods can be chosen over adb -->
+        <receiver
+            android:name=".TilePopupTestReceiver"
+            android:exported="true" />
         <!-- Exported so that it can be opened over adb -->
         <activity
             android:name=".FullScreenTestActivity"

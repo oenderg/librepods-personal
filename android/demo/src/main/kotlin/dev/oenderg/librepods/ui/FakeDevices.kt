@@ -50,6 +50,11 @@ internal class FakeDevices(
     var state by mutableStateOf(DevicesUiState(devices = InitialDevices, selectedDeviceId = InitialDevices.first().id))
         private set
 
+    /** Back to how the demo starts. */
+    fun reset() {
+        state = DevicesUiState(devices = InitialDevices, selectedDeviceId = InitialDevices.first().id)
+    }
+
     override fun select(deviceId: String) {
         state = state.copy(selectedDeviceId = deviceId)
     }
@@ -165,7 +170,7 @@ internal class FakeDevices(
         }
     }
 
-    private fun update(deviceId: String, change: (DeviceUiState) -> DeviceUiState) {
+    fun update(deviceId: String, change: (DeviceUiState) -> DeviceUiState) {
         state = state.copy(devices = state.devices.map { if (it.id == deviceId) change(it) else it })
     }
 
