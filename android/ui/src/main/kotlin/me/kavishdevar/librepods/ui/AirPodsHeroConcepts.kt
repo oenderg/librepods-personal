@@ -120,6 +120,24 @@ private fun DarkPillStyle.palette(): DarkModePillPalette = when (this) {
     )
 }
 
+/** What the selectors with and without Adaptive share, so that they look alike. */
+private data class ModeSelectorColors(val container: Color, val pill: Color, val selectedIcon: Color)
+
+@Composable
+private fun modeSelectorColors(dark: Boolean, darkPillStyle: DarkPillStyle): ModeSelectorColors {
+    val accent = CouiTheme.colorSchemeFor(dark).controlAccent
+    if (!dark) return ModeSelectorColors(Color(0x14000000), Color(0xFFFDFDFD), accent)
+    val palette = darkPillStyle.palette()
+    val blue = darkPillStyle == DarkPillStyle.Blue
+    // Translucent white like CouiSegmentedControlDefaults.containerColor(dark = true), so the outer pill and the
+    // nested adaptive sub-track stay clearly visible on Dark, AMOLED, Material You Dark, and inside cards alike
+    return ModeSelectorColors(
+        container = Color(0x1FFFFFFF),
+        pill = if (blue) accent else palette.pill,
+        selectedIcon = if (blue) Color.White else palette.activeIcon,
+    )
+}
+
 /** The listening mode selector for a device: with the Adaptive slider, or a plain one for models without Adaptive. */
 @Composable
 internal fun ListeningModeSelector(
@@ -146,6 +164,7 @@ internal fun ListeningModeSelector(
             selectedMode = listening.mode,
             modes = listening.modes,
             dark = dark,
+            darkPillStyle = darkPillStyle,
             onSelect = { if (enabled) onSelect(it) },
         )
     }
@@ -166,19 +185,8 @@ private fun ListeningModeBarExpanding(
     val adaptiveIndex = modes.indexOf(ListeningMode.Adaptive)
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val pageColors = CouiPageDefaults.themeColors(dark)
-    val couiColors = CouiTheme.colorSchemeFor(dark)
-    val darkPalette = darkPillStyle.palette()
-    // Use translucent white layers matching CouiSegmentedControlDefaults.containerColor(dark = true)
-    // so the outer pill and nested adaptive sub-track stay clearly visible on Dark, AMOLED,
-    // Material You Dark, and inside Devices tab cards alike.
-    val darkContainer = Color(0x1FFFFFFF)
+    val colors = modeSelectorColors(dark, darkPillStyle)
     val darkSubTrack = Color(0x1EFFFFFF)
-    val darkPill = if (darkPillStyle == DarkPillStyle.Blue) couiColors.controlAccent else darkPalette.pill
-    val accent = if (dark) {
-        if (darkPillStyle == DarkPillStyle.Blue) Color.White else darkPalette.activeIcon
-    } else {
-        couiColors.controlAccent
-    }
     val view = LocalView.current
 
     key(modes) {
@@ -194,8 +202,8 @@ private fun ListeningModeBarExpanding(
             modifier = Modifier.fillMaxWidth(),
             height = 58.dp,
             dark = dark,
-            containerColor = if (dark) darkContainer else Color(0x14000000),
-            indicatorColor = if (dark) darkPill else Color(0xFFFDFDFD),
+            containerColor = colors.container,
+            indicatorColor = colors.pill,
             subTrackColor = if (dark) darkSubTrack else Color(0x14000000),
             enabled = enabled,
             labelContent = if (showLabels) {
@@ -218,7 +226,7 @@ private fun ListeningModeBarExpanding(
         ) { index, selected ->
             val mode = modes[index]
             val tint by animateColorAsState(
-                targetValue = if (selected) accent else pageColors.summary,
+                targetValue = if (selected) colors.selectedIcon else pageColors.summary,
                 label = "expandTint",
             )
             ListeningModeIcon(mode = mode, tint = tint, size = 28.dp)
@@ -296,12 +304,13 @@ private fun ListeningModeBar(
     selectedMode: ListeningMode,
     modes: List<ListeningMode>,
     dark: Boolean,
+    darkPillStyle: DarkPillStyle = DarkPillStyle.Blue,
     onSelect: (ListeningMode) -> Unit,
     showLabels: Boolean = true,
 ) {
     val selectedIndex = modes.indexOf(selectedMode).coerceAtLeast(0)
     val pageColors = CouiPageDefaults.themeColors(dark)
-    val accent = CouiTheme.colorSchemeFor(dark).controlAccent
+    val colors = modeSelectorColors(dark, darkPillStyle)
     val view = LocalView.current
     val selectorHeight = 58.dp
     val iconSize = selectorHeight * 0.50f
@@ -325,6 +334,8 @@ private fun ListeningModeBar(
                     },
                     dark = dark,
                     small = false,
+                    containerColor = colors.container,
+                    indicatorColor = colors.pill,
                 )
                 Row(
                     modifier = Modifier
@@ -335,7 +346,7 @@ private fun ListeningModeBar(
                     modes.forEach { mode ->
                         val isSelected = mode == selectedMode
                         val tint by animateColorAsState(
-                            targetValue = if (isSelected) accent else pageColors.summary,
+                            targetValue = if (isSelected) colors.selectedIcon else pageColors.summary,
                             label = "nativeModeTint",
                         )
                         Box(
